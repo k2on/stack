@@ -1,7 +1,6 @@
 [package]
 name = "platform-ios"
-version.workspace = true
-edition.workspace = true
+edition = "2024"
 
 [dependencies]
-base.workspace = true
+base.path = "../base"

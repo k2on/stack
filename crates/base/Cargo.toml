@@ -1,6 +1,3 @@
 [package]
 name = "base"
-version.workspace = true
-edition.workspace = true
-
-[dependencies]
+edition = "2024"
