@@ -3,4 +3,4 @@ name = "ui-platform-web"
 edition = "2024"
 
 [dependencies]
-ui-base.path = "../ui-base"
+ui.path = "../ui"
