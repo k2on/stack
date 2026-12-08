@@ -1,8 +1,9 @@
-pub struct SwiftUi;
+use base::View;
 
-impl base::Platform for SwiftUi {
-    type Node = String;
-    fn text(&mut self, s: &str) -> String { format!("Text({s:?})") }
-    fn vstack(&mut self, children: Vec<String>) -> String { format!("VStack {{\n{}\n}}", children.join("\n")) }
-    fn hstack(&mut self, children: Vec<String>) -> String { format!("HStack {{\n{}\n}}", children.join("\n")) }
+pub fn swiftui(view: &View) -> String {
+    match view {
+        View::Text(s) => format!("Text({s:?})"),
+        View::VStack(c) => format!("VStack {{\n{}\n}}", c.iter().map(swiftui).collect::<Vec<_>>().join("\n")),
+        View::HStack(c) => format!("HStack {{\n{}\n}}", c.iter().map(swiftui).collect::<Vec<_>>().join("\n")),
+    }
 }
