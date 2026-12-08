@@ -1,5 +1,5 @@
 [package]
-name = "platform-ios"
+name = "platform-apple"
 edition = "2024"
 
 [dependencies]

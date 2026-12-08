@@ -7,7 +7,7 @@ name = "base"
 version = "0.0.0"
 
 [[package]]
-name = "platform-ios"
+name = "platform-apple"
 version = "0.0.0"
 dependencies = [
  "base",
