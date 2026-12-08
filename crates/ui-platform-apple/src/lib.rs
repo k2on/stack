@@ -1,4 +1,4 @@
-use base::View;
+use ui_base::View;
 
 pub fn swiftui(view: &View) -> String {
     match view {

@@ -3,19 +3,19 @@
 version = 4
 
 [[package]]
-name = "base"
+name = "ui-base"
 version = "0.0.0"
 
 [[package]]
-name = "platform-apple"
+name = "ui-platform-apple"
 version = "0.0.0"
 dependencies = [
- "base",
+ "ui-base",
 ]
 
 [[package]]
-name = "platform-web"
+name = "ui-platform-web"
 version = "0.0.0"
 dependencies = [
- "base",
+ "ui-base",
 ]

@@ -1,6 +1,0 @@
-[package]
-name = "platform-web"
-edition = "2024"
-
-[dependencies]
-base.path = "../base"
