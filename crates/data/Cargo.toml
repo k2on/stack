@@ -1,0 +1,3 @@
+[package]
+name = "data"
+edition = "2024"

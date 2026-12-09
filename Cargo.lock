@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "data"
+version = "0.0.0"
+
+[[package]]
 name = "docs"
 version = "0.0.0"
 dependencies = [
@@ -15,6 +19,7 @@ dependencies = [
 name = "router"
 version = "0.0.0"
 dependencies = [
+ "data",
  "router-macros",
  "ui",
 ]
