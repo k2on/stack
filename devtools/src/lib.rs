@@ -2,13 +2,33 @@
 //   cargo build -p devtools --release --target wasm32-unknown-unknown
 //   wasm-bindgen --target web --no-typescript --out-dir devtools/extension --out-name app target/wasm32-unknown-unknown/release/devtools.wasm
 
-use data::{Db, Value};
+use data::{Db, Replica, Value};
+use std::cell::RefCell;
 use ui::{View, hstack, text, vstack};
 use wasm_bindgen::prelude::wasm_bindgen;
 
+thread_local! {
+    static REPLICA: RefCell<Replica> = RefCell::default();
+}
+
+/// Applies a patch from the app and returns the panel's HTML.
 #[wasm_bindgen]
-pub fn render(log: &str) -> String {
-    ui_platform_web::html(&view(&data::decode(log)))
+pub fn receive(patch: &str) -> String {
+    if let Some(patch) = data::decode(patch) {
+        REPLICA.with(|r| r.replace_with(|r| r.apply(&patch)));
+    }
+    html()
+}
+
+/// Forgets the log, e.g. when the inspected page navigates away.
+#[wasm_bindgen]
+pub fn reset() -> String {
+    REPLICA.with(|r| r.take());
+    html()
+}
+
+fn html() -> String {
+    REPLICA.with(|r| ui_platform_web::html(&view(&r.borrow().db)))
 }
 
 fn view(db: &Db) -> View {

@@ -31,15 +31,52 @@ impl Db {
     }
 }
 
-pub fn encode(db: &Db) -> String {
-    db.0.iter().map(|d| {
-        let v = match &d.v { Value::Str(s) => format!("s{}", escape(s)), Value::Int(i) => format!("i{i}"), Value::Bool(b) => format!("b{b}") };
-        format!("{}\t{}\t{v}\n", d.e, escape(&d.a))
-    }).collect()
+/// The facts of a log from position `from` on. `id` names the log, so a
+/// replica can tell a new log (e.g. after a page reload) from the one it holds.
+#[derive(Clone, Debug, Default)]
+pub struct Patch {
+    pub id: u64,
+    pub from: usize,
+    pub datoms: Vec<Datom>,
 }
 
-pub fn decode(s: &str) -> Db {
-    Db(s.lines().filter_map(|line| {
+impl Db {
+    pub fn patch(&self, id: u64, from: usize) -> Patch {
+        Patch { id, from, datoms: self.0.get(from..).unwrap_or_default().to_vec() }
+    }
+}
+
+/// A copy of another log, kept up to date by applying its patches.
+#[derive(Clone, Debug, Default)]
+pub struct Replica {
+    pub id: u64,
+    pub db: Db,
+}
+
+impl Replica {
+    /// Patches for another log only apply from the start; patches that would
+    /// leave a gap are ignored.
+    pub fn apply(&self, patch: &Patch) -> Replica {
+        let base: &[Datom] = if patch.id == self.id { &self.db.0 } else { &[] };
+        match base.get(..patch.from) {
+            Some(kept) => Replica { id: patch.id, db: Db(kept.iter().chain(&patch.datoms).cloned().collect()) },
+            None => self.clone(),
+        }
+    }
+}
+
+pub fn encode(patch: &Patch) -> String {
+    let datoms = patch.datoms.iter().map(|d| {
+        let v = match &d.v { Value::Str(s) => format!("s{}", escape(s)), Value::Int(i) => format!("i{i}"), Value::Bool(b) => format!("b{b}") };
+        format!("{}\t{}\t{v}\n", d.e, escape(&d.a))
+    });
+    format!("{}\t{}\n", patch.id, patch.from) + &datoms.collect::<String>()
+}
+
+pub fn decode(s: &str) -> Option<Patch> {
+    let mut lines = s.lines();
+    let (id, from) = lines.next()?.split_once('\t')?;
+    let datoms = lines.map(|line| {
         let mut fields = line.splitn(3, '\t');
         let e = fields.next()?.parse().ok()?;
         let a = unescape(fields.next()?);
@@ -50,7 +87,8 @@ pub fn decode(s: &str) -> Db {
             _ => return None,
         };
         Some(Datom { e, a, v })
-    }).collect())
+    });
+    Some(Patch { id: id.parse().ok()?, from: from.parse().ok()?, datoms: datoms.collect::<Option<_>>()? })
 }
 
 fn escape(s: &str) -> String {
