@@ -25,7 +25,10 @@ jobs:
       - run: cargo build -p docs -p devtools --release --target wasm32-unknown-unknown
       - run: wasm-bindgen --target web --no-typescript --out-dir target/docs --out-name app target/wasm32-unknown-unknown/release/docs.wasm
       - run: wasm-bindgen --target web --no-typescript --out-dir devtools/extension --out-name app target/wasm32-unknown-unknown/release/devtools.wasm
-      - run: cd devtools/extension && zip -r ../../target/docs/stack-explorer.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stack-explorer
+          path: devtools/extension
       - uses: actions/upload-pages-artifact@v4
         with:
           path: target/docs
