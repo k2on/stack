@@ -1,16 +1,13 @@
-use std::any::Any;
-use ui::View;
+use ui::{Render, View, render};
 
-pub fn html(view: &View) -> String {
-    html_with(view, &|_| panic!("no renderer for custom view"))
-}
-
-pub fn html_with(view: &View, custom: &dyn Fn(&dyn Any) -> String) -> String {
-    let children = |c: &[View]| c.iter().map(|v| html_with(v, custom)).collect::<String>();
-    match view {
-        View::Text(s) => format!("<span>{}</span>", s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")),
-        View::VStack(c) => format!("<div style=\"display:flex;flex-direction:column\">{}</div>", children(c)),
-        View::HStack(c) => format!("<div style=\"display:flex;flex-direction:row\">{}</div>", children(c)),
-        View::Custom(x) => custom(x.as_ref()),
+pub fn primitives(view: &View, render: Render) -> Option<String> {
+    let children = || view.children.iter().map(render).collect::<String>();
+    match view.kind {
+        "text" => Some(format!("<span>{}</span>", view.prop("value").replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;"))),
+        "vstack" => Some(format!("<div style=\"display:flex;flex-direction:column\">{}</div>", children())),
+        "hstack" => Some(format!("<div style=\"display:flex;flex-direction:row\">{}</div>", children())),
+        _ => None,
     }
 }
+
+pub fn html(view: &View) -> String { render(&[&primitives], view) }

@@ -1,10 +1,13 @@
-use ui::View;
+use ui::{Render, View, render};
 
-pub fn swiftui(view: &View) -> String {
-    match view {
-        View::Text(s) => format!("Text({s:?})"),
-        View::VStack(c) => format!("VStack {{\n{}\n}}", c.iter().map(swiftui).collect::<Vec<_>>().join("\n")),
-        View::HStack(c) => format!("HStack {{\n{}\n}}", c.iter().map(swiftui).collect::<Vec<_>>().join("\n")),
-        View::Custom(_) => unimplemented!("custom views"),
+pub fn primitives(view: &View, render: Render) -> Option<String> {
+    let children = || view.children.iter().map(render).collect::<Vec<_>>().join("\n");
+    match view.kind {
+        "text" => Some(format!("Text({:?})", view.prop("value"))),
+        "vstack" => Some(format!("VStack {{\n{}\n}}", children())),
+        "hstack" => Some(format!("HStack {{\n{}\n}}", children())),
+        _ => None,
     }
 }
+
+pub fn swiftui(view: &View) -> String { render(&[&primitives], view) }
