@@ -1,3 +1,5 @@
+pub use router_macros::routes;
+
 use ui::View;
 
 pub struct Route {

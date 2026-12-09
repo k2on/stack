@@ -3,4 +3,5 @@ name = "router"
 edition = "2024"
 
 [dependencies]
+router-macros.path = "../router-macros"
 ui.path = "../ui"
