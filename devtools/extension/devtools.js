@@ -1,1 +1,1 @@
-chrome.devtools.panels.create("Stack", "", "panel.html");
+chrome.devtools.panels.create("Stack", "icon.svg", "panel.html");
