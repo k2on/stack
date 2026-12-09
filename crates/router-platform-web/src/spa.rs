@@ -63,6 +63,10 @@ fn route_path(router: &Router, pathname: &str) -> Option<String> {
 }
 
 fn publish() {
-    let log = DB.with(|db| data::encode(&db.borrow()));
-    js_sys::Reflect::set(&window().unwrap(), &"__STACK_DB__".into(), &log.into()).unwrap();
+    let log: JsValue = DB.with(|db| data::encode(&db.borrow())).into();
+    js_sys::Reflect::set(&window().unwrap(), &"__STACK_DB__".into(), &log).unwrap();
+    let init = web_sys::CustomEventInit::new();
+    init.set_detail(&log);
+    let event = web_sys::CustomEvent::new_with_event_init_dict("stack:db", &init).unwrap();
+    window().unwrap().dispatch_event(&event).unwrap();
 }
