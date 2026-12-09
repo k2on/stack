@@ -1,0 +1,13 @@
+[package]
+name = "devtools"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+data.path = "../crates/data"
+ui.path = "../crates/ui"
+ui-platform-web.path = "../crates/ui-platform-web"
+wasm-bindgen = "0.2.130"

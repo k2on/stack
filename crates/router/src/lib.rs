@@ -16,7 +16,7 @@ pub fn link(to: impl Into<String>, child: View) -> View { View { kind: "link", p
 const NAV: data::Entity = 0;
 
 pub fn navigate(db: &data::Db, path: &str) -> data::Db {
-    db.transact([data::Datom { e: NAV, a: "router/path", v: data::Value::Str(path.into()) }])
+    db.transact([data::Datom { e: NAV, a: "router/path".into(), v: data::Value::Str(path.into()) }])
 }
 
 pub fn current(db: &data::Db) -> &str {

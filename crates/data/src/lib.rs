@@ -10,7 +10,7 @@ pub enum Value {
 #[derive(Clone, Debug)]
 pub struct Datom {
     pub e: Entity,
-    pub a: &'static str,
+    pub a: String,
     pub v: Value,
 }
 
@@ -29,4 +29,34 @@ impl Db {
     pub fn history(&self, e: Entity, a: &str) -> impl Iterator<Item = &Value> {
         self.0.iter().rev().filter(move |d| d.e == e && d.a == a).map(|d| &d.v)
     }
+}
+
+pub fn encode(db: &Db) -> String {
+    db.0.iter().map(|d| {
+        let v = match &d.v { Value::Str(s) => format!("s{}", escape(s)), Value::Int(i) => format!("i{i}"), Value::Bool(b) => format!("b{b}") };
+        format!("{}\t{}\t{v}\n", d.e, escape(&d.a))
+    }).collect()
+}
+
+pub fn decode(s: &str) -> Db {
+    Db(s.lines().filter_map(|line| {
+        let mut fields = line.splitn(3, '\t');
+        let e = fields.next()?.parse().ok()?;
+        let a = unescape(fields.next()?);
+        let v = match fields.next()?.split_at_checked(1)? {
+            ("s", s) => Value::Str(unescape(s)),
+            ("i", i) => Value::Int(i.parse().ok()?),
+            ("b", b) => Value::Bool(b.parse().ok()?),
+            _ => return None,
+        };
+        Some(Datom { e, a, v })
+    }).collect())
+}
+
+fn escape(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n")
+}
+
+fn unescape(s: &str) -> String {
+    s.split("\\\\").map(|p| p.replace("\\t", "\t").replace("\\n", "\n")).collect::<Vec<_>>().join("\\")
 }

@@ -1,1 +1,3 @@
 /target
+/devtools/extension/app.js
+/devtools/extension/app_bg.wasm

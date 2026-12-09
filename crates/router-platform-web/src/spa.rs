@@ -14,6 +14,7 @@ pub fn start(router: Router) {
     if let Some(path) = route_path(router, &location.pathname().unwrap()) {
         DB.with(|db| db.replace_with(|db| router::navigate(db, &path)));
     }
+    publish();
 
     let on_click = Closure::<dyn Fn(MouseEvent)>::new(move |e: MouseEvent| {
         if e.default_prevented() || e.button() != 0 || e.meta_key() || e.ctrl_key() || e.shift_key() || e.alt_key() { return; }
@@ -47,6 +48,7 @@ fn go(router: &Router, path: &str) {
         db.replace_with(|db| router::navigate(db, path));
         db.borrow().clone()
     });
+    publish();
     let current = router::current(&db);
     if let Some(route) = router.0.iter().find(|r| r.path == current) {
         let doc = window().unwrap().document().unwrap();
@@ -58,4 +60,9 @@ fn go(router: &Router, path: &str) {
 fn route_path(router: &Router, pathname: &str) -> Option<String> {
     let name = match pathname.rsplit('/').next() { Some("") | None => "index.html", Some(n) => n };
     router.0.iter().find(|r| file(&r.path) == name).map(|r| r.path.clone())
+}
+
+fn publish() {
+    let log = DB.with(|db| data::encode(&db.borrow()));
+    js_sys::Reflect::set(&window().unwrap(), &"__STACK_DB__".into(), &log.into()).unwrap();
 }

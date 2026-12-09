@@ -19,6 +19,16 @@ name = "data"
 version = "0.0.0"
 
 [[package]]
+name = "devtools"
+version = "0.0.0"
+dependencies = [
+ "data",
+ "ui",
+ "ui-platform-web",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "docs"
 version = "0.0.0"
 dependencies = [
@@ -104,6 +114,7 @@ name = "router-platform-web"
 version = "0.0.0"
 dependencies = [
  "data",
+ "js-sys",
  "router",
  "ui",
  "ui-platform-web",
