@@ -1,0 +1,6 @@
+[package]
+name = "router"
+edition = "2024"
+
+[dependencies]
+ui.path = "../ui"
