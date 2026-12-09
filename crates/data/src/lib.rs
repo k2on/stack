@@ -63,6 +63,11 @@ impl Replica {
             None => self.clone(),
         }
     }
+
+    /// Applies an encoded patch; text that isn't a patch changes nothing.
+    pub fn receive(&self, encoded: &str) -> Replica {
+        decode(encoded).map_or_else(|| self.clone(), |patch| self.apply(&patch))
+    }
 }
 
 pub fn encode(patch: &Patch) -> String {

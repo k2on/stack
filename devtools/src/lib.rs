@@ -14,9 +14,7 @@ thread_local! {
 /// Applies a patch from the app and returns the panel's HTML.
 #[wasm_bindgen]
 pub fn receive(patch: &str) -> String {
-    if let Some(patch) = data::decode(patch) {
-        REPLICA.with(|r| r.replace_with(|r| r.apply(&patch)));
-    }
+    REPLICA.with(|r| r.replace_with(|r| r.receive(patch)));
     html()
 }
 
