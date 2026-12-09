@@ -28,6 +28,7 @@ name = "router-platform-web"
 version = "0.0.0"
 dependencies = [
  "router",
+ "ui",
  "ui-platform-web",
 ]
 

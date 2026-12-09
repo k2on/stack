@@ -4,4 +4,5 @@ edition = "2024"
 
 [dependencies]
 router.path = "../router"
+ui.path = "../ui"
 ui-platform-web.path = "../ui-platform-web"
