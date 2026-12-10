@@ -17,6 +17,7 @@ pub fn start(router: Router) {
     }
     publish(0);
 
+    let on_pull = Closure::<dyn Fn()>::new(|| publish(0));
     let on_click = Closure::<dyn Fn(MouseEvent)>::new(move |e: MouseEvent| {
         if e.default_prevented() || e.button() != 0 || e.meta_key() || e.ctrl_key() || e.shift_key() || e.alt_key() { return; }
         let Some(a) = e.target()
@@ -40,6 +41,8 @@ pub fn start(router: Router) {
     let doc = window().unwrap().document().unwrap();
     doc.add_event_listener_with_callback("click", on_click.as_ref().unchecked_ref()).unwrap();
     window().unwrap().add_event_listener_with_callback("popstate", on_popstate.as_ref().unchecked_ref()).unwrap();
+    window().unwrap().add_event_listener_with_callback("stack:pull", on_pull.as_ref().unchecked_ref()).unwrap();
+    on_pull.forget();
     on_click.forget();
     on_popstate.forget();
 }
@@ -64,16 +67,11 @@ fn route_path(router: &Router, pathname: &str) -> Option<String> {
     router.0.iter().find(|r| file(&r.path) == name).map(|r| r.path.clone())
 }
 
-/// Exposes the whole log for readers that join late, and sends what changed
-/// since `from` to those already listening.
+/// Sends what changed since `from`. A `stack:pull` event asks for everything.
 fn publish(from: usize) {
-    let (all, new) = DB.with(|db| {
-        let (db, id) = (db.borrow(), ID.with(|id| *id));
-        (data::encode(&db.patch(id, 0)), data::encode(&db.patch(id, from)))
-    });
-    js_sys::Reflect::set(&window().unwrap(), &"__STACK_DB__".into(), &all.into()).unwrap();
+    let patch = DB.with(|db| data::encode(&db.borrow().patch(ID.with(|id| *id), from)));
     let init = web_sys::CustomEventInit::new();
-    init.set_detail(&new.into());
+    init.set_detail(&patch.into());
     let event = web_sys::CustomEvent::new_with_event_init_dict("stack:db", &init).unwrap();
     window().unwrap().dispatch_event(&event).unwrap();
 }
