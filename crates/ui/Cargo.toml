@@ -1,3 +1,6 @@
 [package]
 name = "ui"
 edition = "2024"
+
+[dependencies]
+ui-macros.path = "../ui-macros"
