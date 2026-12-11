@@ -1,7 +1,8 @@
 use crate::Route;
 use router::link;
-use ui::{View, text, vstack};
+use ui::{View, view, text, vstack};
 
+#[view]
 pub fn page() -> View {
     vstack([
         link(Route::Text, text("Text")),
