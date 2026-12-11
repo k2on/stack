@@ -24,12 +24,15 @@ pub fn routes(input: TokenStream) -> TokenStream {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum Route {{ {variants} }}
 
+        impl ::router::Path for Route {{
+            fn path(self) -> &'static str {{ match self {{ {paths} }} }}
+        }}
+
         impl Route {{
             pub const ALL: &[Route] = &[{all}];
-            pub fn path(self) -> &'static str {{ match self {{ {paths} }} }}
             pub fn view(self) -> ::ui::View {{ match self {{ {views} }} }}
             pub fn router() -> ::router::Router {{
-                ::router::router(Route::ALL.iter().map(|r| ::router::route(r.path(), r.view())).collect::<Vec<_>>())
+                ::router::router(Route::ALL.iter().map(|r| ::router::route(::router::Path::path(*r), r.view())).collect::<Vec<_>>())
             }}
         }}
     ", all = variants.lines().map(|v| format!("Route::{v}")).collect::<String>()).parse().unwrap()
