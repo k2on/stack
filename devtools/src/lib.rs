@@ -11,11 +11,17 @@ thread_local! {
     static REPLICA: RefCell<Replica> = RefCell::default();
 }
 
-/// Applies a patch from the app and returns the panel's HTML.
+/// Applies a message from the app and returns the panel's HTML.
 #[wasm_bindgen]
-pub fn receive(patch: &str) -> String {
-    REPLICA.with(|r| r.replace_with(|r| r.receive(patch)));
+pub fn receive(message: &str) -> String {
+    if let Some(m) = data::decode(message) { REPLICA.with(|r| r.replace_with(|r| r.receive(&m))); }
     html()
+}
+
+/// The message that asks the app for its whole log.
+#[wasm_bindgen]
+pub fn pull() -> String {
+    data::encode(&data::Message::Pull)
 }
 
 /// Forgets the log, e.g. when the inspected page navigates away.

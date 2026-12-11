@@ -46,6 +46,35 @@ impl Db {
     }
 }
 
+/// What peers send each other: a request for the whole log, or part of one.
+#[derive(Clone, Debug)]
+pub enum Message {
+    Pull,
+    Patch(Patch),
+}
+
+/// The log being shared. Each update returns the patch to send.
+#[derive(Clone, Debug, Default)]
+pub struct Source {
+    pub id: u64,
+    pub db: Db,
+}
+
+impl Source {
+    pub fn update(&self, f: impl FnOnce(&Db) -> Db) -> (Source, Message) {
+        let next = Source { id: self.id, db: f(&self.db) };
+        let patch = next.db.patch(self.id, self.db.0.len());
+        (next, Message::Patch(patch))
+    }
+
+    pub fn answer(&self, message: &Message) -> Option<Message> {
+        match message {
+            Message::Pull => Some(Message::Patch(self.db.patch(self.id, 0))),
+            Message::Patch(_) => None,
+        }
+    }
+}
+
 /// A copy of another log, kept up to date by applying its patches.
 #[derive(Clone, Debug, Default)]
 pub struct Replica {
@@ -64,23 +93,28 @@ impl Replica {
         }
     }
 
-    /// Applies an encoded patch; text that isn't a patch changes nothing.
-    pub fn receive(&self, encoded: &str) -> Replica {
-        decode(encoded).map_or_else(|| self.clone(), |patch| self.apply(&patch))
+    pub fn receive(&self, message: &Message) -> Replica {
+        match message {
+            Message::Patch(patch) => self.apply(patch),
+            Message::Pull => self.clone(),
+        }
     }
 }
 
-pub fn encode(patch: &Patch) -> String {
+pub fn encode(message: &Message) -> String {
+    let Message::Patch(patch) = message else { return "pull\n".into() };
     let datoms = patch.datoms.iter().map(|d| {
         let v = match &d.v { Value::Str(s) => format!("s{}", escape(s)), Value::Int(i) => format!("i{i}"), Value::Bool(b) => format!("b{b}") };
         format!("{}\t{}\t{v}\n", d.e, escape(&d.a))
     });
-    format!("{}\t{}\n", patch.id, patch.from) + &datoms.collect::<String>()
+    format!("patch\t{}\t{}\n", patch.id, patch.from) + &datoms.collect::<String>()
 }
 
-pub fn decode(s: &str) -> Option<Patch> {
+pub fn decode(s: &str) -> Option<Message> {
     let mut lines = s.lines();
-    let (id, from) = lines.next()?.split_once('\t')?;
+    let header = lines.next()?;
+    if header == "pull" { return Some(Message::Pull) }
+    let (id, from) = header.strip_prefix("patch\t")?.split_once('\t')?;
     let datoms = lines.map(|line| {
         let mut fields = line.splitn(3, '\t');
         let e = fields.next()?.parse().ok()?;
@@ -93,7 +127,7 @@ pub fn decode(s: &str) -> Option<Patch> {
         };
         Some(Datom { e, a, v })
     });
-    Some(Patch { id: id.parse().ok()?, from: from.parse().ok()?, datoms: datoms.collect::<Option<_>>()? })
+    Some(Message::Patch(Patch { id: id.parse().ok()?, from: from.parse().ok()?, datoms: datoms.collect::<Option<_>>()? }))
 }
 
 fn escape(s: &str) -> String {
