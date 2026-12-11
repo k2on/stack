@@ -16,7 +16,8 @@ pub trait Path: Copy {
 
 pub fn route(path: impl Into<String>, view: View) -> Route { Route { path: path.into(), view } }
 pub fn router(routes: impl Into<Vec<Route>>) -> Router { Router(routes.into()) }
-pub fn link(to: impl Path, child: View) -> View { View { kind: "link", props: vec![("to", to.path().into())], children: vec![child] } }
+#[ui::primitive]
+pub fn link(to: impl Path, children: impl Into<Vec<View>>) -> View { View { kind: "link", props: vec![("to", to.path().into())], children: children.into() } }
 
 const NAV: data::Entity = 0;
 

@@ -1,28 +1,34 @@
 //! `#[view]` splits a view function into a fixed `TEMPLATE` and a `slots`
 //! function that computes only what changes, so platforms can build the
-//! shape ahead of time. The body may contain primitives, other `#[view]`
-//! functions, string literals, any expression as a prop, and `if`/`else`.
+//! shape ahead of time. `#[primitive]` does the same for the functions that
+//! make the nodes themselves, so `#[view]` needs no list of primitives.
+//!
+//! In a view body, a call is a primitive or another `#[view]` function. Its
+//! `[...]` arguments are children and the rest are values. `if`/`else`
+//! chains pick between views.
 
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
-use quote::quote;
-use syn::{Block, Error, Expr, FnArg, ItemFn, Lit, Pat, Result, Stmt, spanned::Spanned};
+use quote::{ToTokens, quote, quote_spanned};
+use syn::{Block, Error, Expr, FnArg, ItemFn, Lit, Pat, PatType, Result, Stmt, spanned::Spanned};
 
 #[proc_macro_attribute]
 pub fn view(_: TokenStream, item: TokenStream) -> TokenStream {
-    expand(syn::parse_macro_input!(item as ItemFn)).unwrap_or_else(Error::into_compile_error).into()
+    expand_view(syn::parse_macro_input!(item as ItemFn)).unwrap_or_else(Error::into_compile_error).into()
 }
 
-fn expand(f: ItemFn) -> Result<Tokens> {
+#[proc_macro_attribute]
+pub fn primitive(_: TokenStream, item: TokenStream) -> TokenStream {
+    expand_primitive(syn::parse_macro_input!(item as ItemFn)).unwrap_or_else(Error::into_compile_error).into()
+}
+
+fn expand_view(f: ItemFn) -> Result<Tokens> {
     let (vis, sig, block, name) = (&f.vis, &f.sig, &f.block, &f.sig.ident);
     let (template, slots) = node(single(block)?, 0)?;
-    let args = sig.inputs.iter().map(|arg| match arg {
-        FnArg::Typed(t) => match &*t.pat { Pat::Ident(p) => Ok(&p.ident), p => Err(Error::new(p.span(), "use a plain name")) },
-        a => Err(Error::new(a.span(), "#[view] can't take self")),
-    }).collect::<Result<Vec<_>>>()?;
+    let names = params(sig)?.iter().map(|p| name_of(p)).collect::<Result<Vec<_>>>()?;
     let (generics, inputs) = (&sig.generics, &sig.inputs);
     Ok(quote! {
-        #vis #sig { ::ui::instantiate(&#name::TEMPLATE, &#name::slots(#(#args),*)) }
+        #vis #sig { ::ui::instantiate(&#name::TEMPLATE, &#name::slots(#(#names),*)) }
 
         #[doc(hidden)]
         #vis mod #name {
@@ -34,6 +40,38 @@ fn expand(f: ItemFn) -> Result<Tokens> {
             /// Checks the body as ordinary Rust.
             #[allow(dead_code)]
             fn check #generics(#inputs) -> ::ui::View #block
+        }
+    })
+}
+
+/// A primitive's parameters with `View` in their type are its children;
+/// the others are props named after the parameter.
+fn expand_primitive(f: ItemFn) -> Result<Tokens> {
+    let (vis, name) = (&f.vis, &f.sig.ident);
+    let params = params(&f.sig)?;
+    let is_children = |p: &PatType| p.ty.to_token_stream().into_iter().any(|t| t.to_string() == "View");
+    let props: Vec<&PatType> = params.iter().copied().filter(|p| !is_children(p)).collect();
+    let prop_names = props.iter().map(|p| name_of(p).map(|n| n.to_string())).collect::<Result<Vec<_>>>()?;
+    let args = params.iter().map(|p| if is_children(p) { Ok(quote!(::std::vec::Vec::<::ui::View>::new())) } else { name_of(p).map(|n| quote!(#n)) }).collect::<Result<Vec<_>>>()?;
+    let children = params.iter().any(|p| is_children(p)).then(|| quote!(::ui::Template::Children));
+    let indexes = 0..props.len();
+    let kind = name.to_string();
+    Ok(quote! {
+        #f
+
+        #[doc(hidden)]
+        #vis mod #name {
+            #[allow(unused_imports)]
+            use super::*;
+            pub const TEMPLATE: ::ui::Template = ::ui::Template::Node {
+                kind: #kind,
+                props: &[#((#prop_names, ::ui::Prop::Slot(#indexes))),*],
+                children: &[#children],
+            };
+            pub fn slots(#(#props),*) -> ::std::vec::Vec<::ui::Slot> {
+                let view = super::#name(#(#args),*);
+                ::std::vec![#(::ui::Slot::Text(view.prop(#prop_names).into())),*]
+            }
         }
     })
 }
@@ -55,60 +93,21 @@ fn node(e: &Expr, first: usize) -> Result<(Tokens, Vec<Tokens>)> {
         }
         Expr::Call(call) => {
             let Expr::Path(path) = &*call.func else { return Err(unsupported(e)) };
-            let name = path.path.segments.last().unwrap().ident.to_string();
-            let args: Vec<&Expr> = call.args.iter().collect();
-            match primitive(&name) {
-                Some(layout) if layout.len() == args.len() => primitive_node(&name, layout, &args, first),
-                Some(layout) => Err(Error::new(call.span(), format!("`{name}` takes {} argument(s)", layout.len()))),
-                None => {
-                    let path = &path.path;
-                    Ok((quote!(::ui::Template::Component { slot: #first, template: &#path::TEMPLATE }),
-                        vec![quote!(::ui::Slot::Component(#path::slots(#(#args),*)))]))
-                }
-            }
+            let path = &path.path;
+            let (values, arrays): (Vec<&Expr>, Vec<&Expr>) = call.args.iter().partition(|a| !matches!(a, Expr::Array(_)));
+            let literals = values.iter().map(|v| match v {
+                Expr::Lit(l) if matches!(l.lit, Lit::Str(_)) => quote!(::std::option::Option::Some(#l)),
+                _ => quote!(::std::option::Option::None),
+            });
+            let elems = arrays.iter().flat_map(|a| match a { Expr::Array(a) => a.elems.iter(), _ => unreachable!() });
+            let (children, slots) = elems.into_iter().try_fold((vec![], vec![quote_spanned!(call.span()=> ::ui::Slot::Call(#path::slots(#(#values),*)))]), |(children, slots), e| {
+                let (t, s) = node(e, first + slots.len())?;
+                Ok::<_, Error>(([children, vec![t]].concat(), [slots, s].concat()))
+            })?;
+            Ok((quote!(::ui::Template::Call { slot: #first, template: &#path::TEMPLATE, literals: &[#(#literals),*], children: &[#(#children),*] }), slots))
         }
         _ => Err(unsupported(e)),
     }
-}
-
-enum Arg { Prop(&'static str), Child, Children }
-
-/// The primitives `#[view]` knows, and what each argument is.
-fn primitive(name: &str) -> Option<&'static [Arg]> {
-    match name {
-        "text" => Some(&[Arg::Prop("value")]),
-        "vstack" | "hstack" => Some(&[Arg::Children]),
-        "link" => Some(&[Arg::Prop("to"), Arg::Child]),
-        _ => None,
-    }
-}
-
-/// Turns a prop expression into the text the view stores.
-fn convert(kind: &str, e: &Expr) -> Tokens {
-    match kind {
-        "link" => quote!(::std::string::String::from(::router::Path::path(#e))),
-        _ => quote!(::std::convert::Into::<::std::string::String>::into(#e)),
-    }
-}
-
-fn primitive_node(kind: &str, layout: &[Arg], args: &[&Expr], first: usize) -> Result<(Tokens, Vec<Tokens>)> {
-    let (props, children, slots) = layout.iter().zip(args).try_fold((vec![], vec![], vec![]), |(props, children, slots), (arg, e)| {
-        let next = first + slots.len();
-        Ok::<_, Error>(match (arg, e) {
-            (Arg::Prop(p), Expr::Lit(l)) if matches!(l.lit, Lit::Str(_)) => ([props, vec![quote!((#p, ::ui::Prop::Text(#l)))]].concat(), children, slots),
-            (Arg::Prop(p), e) => {
-                let value = convert(kind, e);
-                ([props, vec![quote!((#p, ::ui::Prop::Slot(#next)))]].concat(), children, [slots, vec![quote!(::ui::Slot::Text(#value))]].concat())
-            }
-            (Arg::Child, e) => { let (t, s) = node(e, next)?; (props, [children, vec![t]].concat(), [slots, s].concat()) }
-            (Arg::Children, Expr::Array(a)) => a.elems.iter().try_fold((props, children, slots), |(props, children, slots), e| {
-                let (t, s) = node(e, first + slots.len())?;
-                Ok::<_, Error>((props, [children, vec![t]].concat(), [slots, s].concat()))
-            })?,
-            (Arg::Children, e) => return Err(Error::new(e.span(), "children must be an array: [a, b, ...]")),
-        })
-    })?;
-    Ok((quote!(::ui::Template::Node { kind: #kind, props: &[#(#props),*], children: &[#(#children),*] }), slots))
 }
 
 /// The conditions and bodies of an `if`/`else if`/`else` chain.
@@ -124,6 +123,17 @@ fn branches(i: &syn::ExprIf) -> Result<Vec<(Option<&Expr>, &Expr)>> {
     }
 }
 
+fn params(sig: &syn::Signature) -> Result<Vec<&PatType>> {
+    sig.inputs.iter().map(|arg| match arg {
+        FnArg::Typed(t) => Ok(t),
+        a => Err(Error::new(a.span(), "views can't take self")),
+    }).collect()
+}
+
+fn name_of(p: &PatType) -> Result<&syn::Ident> {
+    match &*p.pat { Pat::Ident(i) => Ok(&i.ident), p => Err(Error::new(p.span(), "use a plain name")) }
+}
+
 /// The one expression a block holds.
 fn single(b: &Block) -> Result<&Expr> {
     match b.stmts.as_slice() {
@@ -133,5 +143,5 @@ fn single(b: &Block) -> Result<&Expr> {
 }
 
 fn unsupported(e: &Expr) -> Error {
-    Error::new(e.span(), "a view can only contain primitives, #[view] functions, literals and if/else")
+    Error::new(e.span(), "a view can only contain calls to primitives or #[view] functions, and if/else")
 }

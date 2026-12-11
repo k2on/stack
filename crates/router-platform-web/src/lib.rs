@@ -40,6 +40,6 @@ fn up(from: &str) -> String {
 
 fn links(from: &str) -> impl Fn(&View, Render) -> Option<String> + '_ {
     move |view, render| (view.kind == "link").then(|| {
-        format!("<a href=\"{}{}\">{}</a>", up(from), file(view.prop("to")), render(&view.children[0]))
+        format!("<a href=\"{}{}\">{}</a>", up(from), file(view.prop("to")), view.children.iter().map(render).collect::<String>())
     })
 }

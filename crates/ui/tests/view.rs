@@ -25,10 +25,13 @@ fn builds_the_same_view_as_plain_code() {
 
 #[test]
 fn only_slots_change_at_run_time() {
-    assert!(matches!(page::TEMPLATE, Template::Node { kind: "vstack", children: [Template::Component { slot: 0, .. }, Template::Component { slot: 1, .. }, Template::Node { kind: "text", .. }], .. }));
+    assert!(matches!(page::TEMPLATE, Template::Call { template: Template::Node { kind: "vstack", .. }, children: [Template::Call { slot: 1, .. }, Template::Call { slot: 2, .. }, Template::Call { slot: 3, literals: [Some("end")], .. }], .. }));
     assert!(matches!(badge::TEMPLATE, Template::If { slot: 0, branches: [_, _, _] }));
+    let text = |s: &str| Slot::Call(vec![Slot::Text(s.into())]);
     assert_eq!(page::slots("Ada", 7), vec![
-        Slot::Component(vec![Slot::Text("Ada".into())]),
-        Slot::Component(vec![Slot::Branch(2, vec![Slot::Text("7".into())])]),
+        Slot::Call(vec![]),
+        Slot::Call(vec![Slot::Call(vec![]), text("Hello, "), text("Ada")]),
+        Slot::Call(vec![Slot::Branch(2, vec![Slot::Call(vec![]), text("many: "), text("7")])]),
+        text("end"),
     ]);
 }
