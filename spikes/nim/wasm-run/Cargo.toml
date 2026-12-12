@@ -1,0 +1,10 @@
+[package]
+name = "wasm-run"
+edition = "2024"
+publish = false
+
+# Runs a player .wasm in the wasmi interpreter: the dev-mode runtime.
+[dependencies]
+wasmi = "1"
+
+[workspace]
