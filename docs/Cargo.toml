@@ -1,9 +1,0 @@
-[package]
-name = "docs"
-edition = "2024"
-publish = false
-
-[dependencies]
-router.path = "../crates/router"
-router-platform-web.path = "../crates/router-platform-web"
-ui.path = "../crates/ui"
