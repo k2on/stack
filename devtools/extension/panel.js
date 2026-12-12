@@ -1,6 +1,5 @@
-import init, { receive, reset, pull } from "./app.js";
-
-await init();
+// app.js (devtools/panel.nim compiled with nim js) defines globalThis.stack.
+const { receive, reset, pull } = globalThis.stack;
 
 const theme = t => { if (t === "light" || t === "dark") document.documentElement.style.colorScheme = t; };
 theme(chrome.devtools.panels.themeName);

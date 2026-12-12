@@ -10,30 +10,41 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  NIM_VERSION: 2.4.2
 
 jobs:
   build:
-    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: rustup target add wasm32-unknown-unknown
-      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
-      - run: cargo run -p docs
-      - run: cargo build -p docs -p devtools --release --target wasm32-unknown-unknown
-      - run: wasm-bindgen --target web --no-typescript --out-dir target/docs --out-name app target/wasm32-unknown-unknown/release/docs.wasm
-      - run: wasm-bindgen --target web --no-typescript --out-dir devtools/extension --out-name app target/wasm32-unknown-unknown/release/devtools.wasm
-      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Nim
+        run: |
+          curl -fsSL "https://nim-lang.org/download/nim-$NIM_VERSION-linux_x64.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/nim-$NIM_VERSION/bin" >> "$GITHUB_PATH"
+      - run: nim r --hints:off tests/tstack.nim
+      - run: nim js -r --hints:off -d:nodejs tests/tstack.nim
+      - run: nim r --hints:off docs/main.nim
+      - run: nim js --hints:off -d:release -o:build/docs/app.js docs/main.nim
+      - run: nim js --hints:off -d:release -o:devtools/extension/app.js devtools/panel.nim
+      - if: github.ref_name == github.event.repository.default_branch
+        uses: actions/upload-artifact@v4
         with:
           name: stack-explorer
           path: devtools/extension
-      - uses: actions/upload-pages-artifact@v4
+      - if: github.ref_name == github.event.repository.default_branch
+        uses: actions/upload-pages-artifact@v4
         with:
-          path: target/docs
+          path: build/docs
 
   deploy:
+    if: github.ref_name == github.event.repository.default_branch
     needs: build
     runs-on: ubuntu-latest
     environment:
