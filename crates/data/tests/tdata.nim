@@ -1,9 +1,6 @@
-## Tests for the stack modules. Run with: nim r tests/tstack.nim (and nim js -r -d:nodejs for the JS backend).
+## Run with: nim r crates/data/tests/tdata.nim
 import std/[options, unittest]
-import stack/[data, router, ui, ui_apple, ui_web]
-
-type Place = enum home
-proc path(p: Place): string = "/home"
+import data
 
 suite "data":
   let db = Db().transact([datom(1, "name", value("a")), datom(1, "name", value("b")), datom(2, "n", value(3'i64))])
@@ -55,24 +52,3 @@ suite "data":
     let s = Source(id: 3, db: db)
     check s.answer(pull()).get.patch.datoms == db.datoms
     check s.answer(message(Patch())).isNone
-
-suite "ui":
-  let v = vstack(text("a<b>&c"), hstack(text("1"), text("\"2\"\n")))
-
-  test "html":
-    check html(v) == "<div style=\"display:flex;flex-direction:column\"><span>a&lt;b&gt;&amp;c</span>" &
-      "<div style=\"display:flex;flex-direction:row\"><span>1</span><span>\"2\"\n</span></div></div>"
-
-  test "swiftui":
-    check swiftui(v) == "VStack {\nText(\"a<b>&c\")\nHStack {\nText(\"1\")\nText(\"\\\"2\\\"\\n\")\n}\n}"
-
-  test "an unknown kind is an error":
-    expect ValueError: discard html(View(kind: "nope"))
-
-suite "router":
-  test "navigate and current":
-    check current(Db()) == "/"
-    check current(Db().navigate("/a").navigate("/b")) == "/b"
-
-  test "link takes anything with a path":
-    check link(home, text("Home")).prop("to") == "/home"

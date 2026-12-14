@@ -1,9 +1,9 @@
 ## The Stack Explorer panel's logic: a replica of the inspected page's fact log, shown as a table.
 ## Build into the extension:
-##   nim js -d:release -o:devtools/extension/app.js devtools/panel.nim
+##   nim js -d:release -o:devtools/extension/app.js devtools/src/devtools.nim
 ## panel.js calls stack.receive, stack.pull and stack.reset, which return strings.
 import std/options
-import stack/[data, ui, ui_web]
+import data, ui, ui_platform_web
 
 var replica: Replica
 
