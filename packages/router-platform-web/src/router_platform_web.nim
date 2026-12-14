@@ -1,23 +1,14 @@
 ## The router on the web. Natively, it writes each route as an HTML file. Compiled to JavaScript (nim js), `start`
 ## turns those pages into a single-page app: links and back/forward render the route in place, and every
 ## navigation goes through the shared fact log, which devtools can read.
-import std/[options, strutils]
+import std/strutils
 import data, ui, ui_platform_web, router
-
-proc file*(path: string): string =
-  let p = path.strip(trailing = false, chars = {'/'})
-  (if p == "": "index" else: p) & ".html"
-
-proc up(source: string): string = "../".repeat(file(source).count('/'))
-
-proc links(source: string): Rule =
-  result = proc (view: View, render: Render): Option[string] =
-    if view.kind != "link": return none(string)
-    some("<a href=\"" & up(source) & file(view.prop("to")) & "\"" & attributes(view) & ">" & render(view.children[0]) & "</a>")
+import router_platform_web/paths, router_platform_web/primitives/link
+export paths.file
 
 proc html*(router: Router, page: Page, db: Db): string =
   ## The page as the data has it, in the router's layout.
-  render([links(page.path), Rule(primitives)], router.show(page, db))
+  render([linkHtml(page.path), Rule(primitives)], router.show(page, db))
 
 when not defined(js):
   import std/os
@@ -66,4 +57,5 @@ when not defined(js):
     ## Pages that load app.js, styled by the theme, or themes.
 
 else:
-  include spa
+  import std/options
+  include router_platform_web/spa

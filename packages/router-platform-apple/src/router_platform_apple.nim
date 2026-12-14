@@ -1,8 +1,8 @@
-## The router in SwiftUI: how router's primitives are drawn, for ui_platform_apple.
+## The router in SwiftUI: how router's primitives are drawn, for ui_platform_apple. One file each in
+## router_platform_apple/primitives.
 import std/options
-import ui_platform_apple
+import router_platform_apple/primitives/link
 
 proc primitives*(view: string, props: seq[(string, string)], children: string): Option[string] =
-  ## link(to, child): a NavigationLink whose value is the path.
-  if view != "link": return none(string)
-  some("NavigationLink(value: " & props.prop("to").get("\"\"") & ") {\n" & children & "\n}")
+  ## The router's primitives.
+  linkSwift(view, props, children)
