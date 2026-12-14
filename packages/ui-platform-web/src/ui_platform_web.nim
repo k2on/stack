@@ -40,18 +40,22 @@ proc colorFallback(role: string): string =
   of "surface": "Canvas"
   else: "CanvasText"
 
-proc classes*(view: View, base = ""): string =
-  ## The class attribute for an element showing this view: its base class (the primitive's, e.g. vstack), then
-  ## one per modifier ui declares, e.g. font-title or fg-secondary. `stylesheet` styles them.
+proc attributes*(view: View, base = ""): string =
+  ## The attributes for an element showing this view: the class attribute, with its base class (the primitive's,
+  ## e.g. vstack) then one per modifier ui declares, e.g. font-title or fg-secondary, which `stylesheet` styles;
+  ## and data-theme for the theme it shows, which the themes' stylesheet styles.
   var names = if base == "": @[] else: @[base]
+  var theme = ""
   for m in view.modifiers:
     case m.name
     of "font": names.add "font-" & m.prop("style")
     of "fontDesign": names.add "design-" & m.prop("design")
     of "foregroundStyle": names.add "fg-" & m.prop("color")
     of "background": names.add "bg-" & m.prop("color")
+    of "theme": theme = m.prop("name")
     else: discard
-  if names.len == 0: "" else: " class=\"" & names.join(" ") & "\""
+  if names.len > 0: result.add " class=\"" & names.join(" ") & "\""
+  if theme != "": result.add " data-theme=\"" & escapeAttribute(theme) & "\""
 
 proc primitives*(view: View, render: Render): Option[string] =
   proc children(): string =
@@ -61,16 +65,16 @@ proc primitives*(view: View, render: Render): Option[string] =
     # text with a font style is the matching element: largeTitle is <h1>, title <h2>, body <p>, caption <small>
     let font = view.getModifier("font")
     let tag = if font.isSome: fontStyle(font.get.prop("style")).tag else: "span"
-    some("<" & tag & classes(view) & ">" & escapeHtml(view.prop("value")) & "</" & tag & ">")
-  of "vstack": some("<div" & classes(view, "vstack") & ">" & children() & "</div>")
-  of "hstack": some("<div" & classes(view, "hstack") & ">" & children() & "</div>")
+    some("<" & tag & attributes(view) & ">" & escapeHtml(view.prop("value")) & "</" & tag & ">")
+  of "vstack": some("<div" & attributes(view, "vstack") & ">" & children() & "</div>")
+  of "hstack": some("<div" & attributes(view, "hstack") & ">" & children() & "</div>")
   of "picker":
     # the option with the picker's value is selected; data-selection names what choosing sets, for the app
     var options = ""
     for o in view.children:
       options.add "<option value=\"" & escapeAttribute(o.prop("value")) & "\"" &
         (if o.prop("value") == view.prop("value"): " selected" else: "") & ">" & escapeHtml(o.prop("label")) & "</option>"
-    some("<label" & classes(view, "picker") & "><span>" & escapeHtml(view.prop("label")) & "</span><select " &
+    some("<label" & attributes(view, "picker") & "><span>" & escapeHtml(view.prop("label")) & "</span><select " &
          "data-selection=\"" & escapeAttribute(view.prop("selection")) & "\">" & options & "</select></label>")
   else: none(string)
 
@@ -206,19 +210,14 @@ proc declarations(t, over: Theme): seq[string] =
     if v != under[i]: result.add v
 
 proc stylesheet*(themes: Themes): string =
-  ## The themes as CSS variables: the default's on :root and each other one's under its data-theme, with the dark
-  ## colors under prefers-color-scheme, so the browser switches them live.
+  ## The themes as CSS variables: the default's on :root, and each one's for an element showing it (its
+  ## data-theme) and for the page holding that element, so the page's colors follow; the dark colors under
+  ## prefers-color-scheme, so the browser switches them live.
   check(themes)
+  result = "\n" & rule("[data-theme]", ["color: var(--stack-primary)", "font-family: var(--stack-design)"])
   for i, t in all(themes):
-    let sel = if i == 0: ":root" else: ":root[data-theme=\"" & t.name & "\"]"
+    let named = "[data-theme=\"" & t.name & "\"]"
+    let sel = (if i == 0: ":root, " else: "") & ":root:has(" & named & "), " & named
     result.add "\n" & ruleSet(sel, declarations(t, if i == 0: Theme() else: themes.default))
     if t.adapts:
       result.add "\n@media (prefers-color-scheme: dark) {\n" & ruleSet(sel, colors(t.dark)).strip(leading = false).indent(2) & "\n}\n"
-
-when defined(js):
-  proc setTheme(name: cstring) {.importjs: "(n => n ? document.documentElement.dataset.theme = n : " &
-    "delete document.documentElement.dataset.theme)(#)".}
-
-  proc showTheme*(name: string) =
-    ## Shows the theme with this name, or the default for "". Only the CSS variables change: nothing re-renders.
-    setTheme(cstring(name))

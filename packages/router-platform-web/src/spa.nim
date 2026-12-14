@@ -22,7 +22,6 @@ proc isNil(a: Element): bool {.importjs: "(# == null)".}
 proc target(a: Element): cstring {.importjs: "#.target".}
 proc origin(a: Element): cstring {.importjs: "#.origin".}
 proc pathname(a: Element): cstring {.importjs: "#.pathname".}
-proc href(a: Element): cstring {.importjs: "#.href".}
 proc detail(e: Event): cstring {.importjs: "String(#.detail)".}
 proc emit(kind, detail: cstring) {.importjs: "window.dispatchEvent(new CustomEvent(#, { detail: # }))".}
 
@@ -55,16 +54,18 @@ proc routePath(router: Router, path: string): Option[string] =
   for page in router.pages:
     if file(page.path) == name: return some(page.path)
 
-proc pages(router: Router, shown: string): proc (db: Db) =
+proc pages(router: Router, base, shown: string): proc (db: Db) =
   ## The router's view: the page at the path the data names, drawn from the data after every message, so all it
-  ## shows comes from there. A new page starts at the top.
+  ## shows comes from there, the address bar too (base is the site's folder in it). A new page starts at the top.
   var shown = shown
   result = proc (db: Db) =
     let now = current(db)
     for page in router.pages:
       if page.path == now:
-        setMain(cstring(html(page, db)))
-        if now != shown: scrollTop()
+        setMain(cstring(html(router, page, db)))
+        if now != shown:
+          if routePath(router, $pathname()) != some(now): pushState(cstring(base & file(now)))
+          scrollTop()
         shown = now
         return
 
@@ -72,7 +73,10 @@ proc start*(router: Router) =
   ## Runs the app: the page in the address bar, served as written, is already shown.
   source = Source(id: uint64(randomId()))
   let first = routePath(router, $pathname())
-  subscribe(pages(router, first.get("")))
+  # the site's folder: the address without the first page's file
+  var base = $pathname()
+  if first.isSome and base.endsWith(file(first.get)): base.setLen(base.len - file(first.get).len)
+  subscribe(pages(router, base, first.get("")))
   if first.isSome: dispatch(navigate(first.get))
 
   windowObject().addEventListener("stack:in", proc (e: Event) =
@@ -88,7 +92,6 @@ proc start*(router: Router) =
     let path = routePath(router, $a.pathname)
     if path.isSome:
       e.preventDefault()
-      pushState(a.href)
       dispatch(navigate(path.get)))
 
   documentObject().addEventListener("change", proc (e: Event) =

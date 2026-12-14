@@ -6,23 +6,21 @@ const terminal* = Theme(name: "terminal", design: monospaced,
                         light: Palette(primary: "#1a7f37"), dark: darkPalette(primary = "#3fb950"))
 const themes* = switchable(default = standard, options = [terminal])
 
-const theme* = attribute[string]("docs/theme")
+const chosenTheme* = attribute[string]("docs/theme")
   ## The theme's name, or "" for the default. The picker below sets it.
 
-proc selectTheme*(name: string): Msg = theme.msg(name)
+proc selectTheme*(name: string): Msg = chosenTheme.msg(name)
   ## The message to switch theme, as navigate is the message to switch page.
 
-proc selectedTheme*(db: Db): string = db.latest(theme, "")
+proc selectedTheme*(db: Db): string = db.latest(chosenTheme, "")
 
-when defined(js):
-  import router_platform_web, ui_platform_web
-  # Show the theme the data names.
-  subscribe(proc (db: Db) = showTheme(selectedTheme(db)))
+proc layout*(db: Db, page: View): View = page.theme(selectedTheme(db))
+  ## Every page, in the theme the data names.
 
 proc page*(db: Db): View =
   vstack(
     hstack(link(Route.index, text("Stack")),
-           picker("Theme", theme, db.latest(theme, "standard"), option("standard", "Standard"), option("terminal", "Terminal"))),
+           picker("Theme", chosenTheme, db.latest(chosenTheme, "standard"), option("standard", "Standard"), option("terminal", "Terminal"))),
     vstack(
       link(Route.text, text("Text")),
       link(Route.vstack, text("VStack")),

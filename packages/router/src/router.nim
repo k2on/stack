@@ -2,10 +2,11 @@
 ## proc. Two macros turn the folder into typed routes:
 ##
 ##   routes.nim:  routeEnum("app")   the `Route` enum, its paths and toProp, so pages can link to a Route
-##   main.nim:    routePages("app")  imports the pages, and defines view(Route) and router()
+##   main.nim:    routePages("app")  imports the pages, and defines view(Route, Db) and router()
 ##
-## Every proc returning View in a page is a component (see ui), with no pragma: a page is plain Nim, so editors check
-## it as it is, and routePages compiles it as components. Errors point at the page itself.
+## Every proc returning View in a page is a component (see ui), with no pragma, except one that takes a View (a
+## layout): a page is plain Nim, so editors check it as it is, and routePages compiles it as components. Errors
+## point at the page itself.
 import std/[algorithm, hashes, macros, options, os, strutils]
 import data, ui
 export data  # its API is in data's terms: navigate is a Msg, current reads a Db
@@ -14,8 +15,11 @@ type
   Page* = object
     path*: string
     view*: proc (db: Db): View  ## the page, from the app's data
+  Layout* = proc (db: Db, page: View): View
+    ## What every page is shown in, from the app's data: a header, or the theme in use.
   Router* = object
     pages*: seq[Page]
+    layout*: Layout  ## nil for none
 
 # A link to a path, or to a route: link(Route.text, text("Text")).
 primitive link(to: string, child: View)
@@ -23,7 +27,12 @@ primitive link(to: string, child: View)
 proc page*(path: string, view: proc (db: Db): View): Page = Page(path: path, view: view)
 proc page*(path: string, view: View): Page = Page(path: path, view: proc (db: Db): View = view)
   ## A page that is the same whatever the data.
-proc router*(pages: openArray[Page]): Router = Router(pages: @pages)
+proc router*(pages: openArray[Page], layout: Layout = nil): Router = Router(pages: @pages, layout: layout)
+
+proc show*(router: Router, page: Page, db: Db): View =
+  ## The page as the data has it, in the layout.
+  result = page.view(db)
+  if router.layout != nil: result = router.layout(db, result)
 
 const location* = attribute[string]("router/path")
   ## The path shown.
@@ -111,16 +120,24 @@ proc pageCode(file: string): NimNode =
     of nnkFromStmt, nnkImportExceptStmt: st[0] = absolute(st[0], dir)
     else: discard
 
+proc wrapsViews(def: NimNode): bool =
+  ## Whether a proc takes a View, as a layout does: it wraps views it is given, so it is plain Nim, not a component.
+  for p in def.params[1 .. ^1]:
+    if p[^2].kind == nnkIdent and p[^2].eqIdent("View"): return true
+
+proc isComponent(st: NimNode): bool = isViewProc(st) and not wrapsViews(st)
+
 macro pageBody*(file: static string): untyped =
-  ## The page's code after its imports, with every proc returning View made a component.
+  ## The page's code after its imports, with every proc returning View made a component, except those that take a
+  ## View (a layout).
   result = newStmtList()
   let code = pageCode(file)
   var views: seq[string]
   for st in code:
-    if isViewProc(st): views.add procName(st)
+    if isComponent(st): views.add procName(st)
   for st in code:
     if st.kind in {nnkImportStmt, nnkFromStmt, nnkImportExceptStmt}: continue
-    result.add(if isViewProc(st): viewComponent(st, views) else: st)
+    result.add(if isComponent(st): viewComponent(st, views) else: st)
 
 macro pageModule*(file: static string): untyped =
   ## A page's code, with every proc returning View made a component. It is read from the page file, so errors in it
@@ -134,7 +151,8 @@ macro pageModule*(file: static string): untyped =
   result.add newCall(bindSym"pageBody", newLit(file))
 
 macro routePages*(dir: untyped): untyped =
-  ## Imports every page as <name>Page, then defines view(Route, Db): View and router(): Router. A page is
+  ## Imports every page as <name>Page, then defines view(Route, Db): View, and router(): Router and
+  ## router(layout): Router. A page is
   ## `page*(db: Db): View` if it shows the app's data, else `page*(): View`. Each page comes in through a module in
   ## the user's cache folder that runs pageModule on it.
   let base = folder(dir)
@@ -155,4 +173,5 @@ macro routePages*(dir: untyped): untyped =
                           nnkElse.newTree(newCall(page))))))
   result.add parseStmt("proc router*(): Router =\n  var pages: seq[Page]\n" &
                        "  proc routeView(r: Route): proc (db: Db): View = (proc (db: Db): View = view(r, db))\n" &
-                       "  for r in allRoutes: pages.add page(path(r), routeView(r))\n  router(pages)")
+                       "  for r in allRoutes: pages.add page(path(r), routeView(r))\n  router(pages)\n" &
+                       "proc router*(layout: Layout): Router =\n  result = router()\n  result.layout = layout")

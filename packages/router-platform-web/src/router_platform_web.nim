@@ -13,10 +13,11 @@ proc up(source: string): string = "../".repeat(file(source).count('/'))
 proc links(source: string): Rule =
   result = proc (view: View, render: Render): Option[string] =
     if view.kind != "link": return none(string)
-    some("<a href=\"" & up(source) & file(view.prop("to")) & "\"" & classes(view) & ">" & render(view.children[0]) & "</a>")
+    some("<a href=\"" & up(source) & file(view.prop("to")) & "\"" & attributes(view) & ">" & render(view.children[0]) & "</a>")
 
-proc html*(page: Page, db: Db): string = render([links(page.path), Rule(primitives)], page.view(db))
-  ## The page as the data has it.
+proc html*(router: Router, page: Page, db: Db): string =
+  ## The page as the data has it, in the router's layout.
+  render([links(page.path), Rule(primitives)], router.show(page, db))
 
 when not defined(js):
   import std/os
@@ -26,7 +27,7 @@ when not defined(js):
     let name = page.path.strip(chars = {'/'})
     if name == "": site elif site == "": name else: name & " · " & site
 
-  proc document(page: Page, site, css, script: string): string =
+  proc document(router: Router, page: Page, site, css, script: string): string =
     ## The page as a whole HTML document, indented to read.
     var style = "\n"
     for line in css.strip(leading = false).splitLines: style.add (if line == "": "\n" else: "    " & line & "\n")
@@ -35,7 +36,7 @@ when not defined(js):
       "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" &
       "  <title>" & escapeHtml(title(page, site)) & "</title>\n" &
       "  <style>" & style & "  </style>\n" &
-      "</head>\n<body>\n" & pretty("<main>" & html(page, Db()) & "</main>", 1) & "\n" &
+      "</head>\n<body>\n" & pretty("<main>" & html(router, page, Db()) & "</main>", 1) & "\n" &
       (if script == "": "" else: "  <script src=\"" & up(page.path) & script & "\"></script>\n") &
       "</body>\n</html>\n"
 
@@ -44,13 +45,13 @@ when not defined(js):
     ## any page uses.
     var siteClasses: seq[string]
     for page in router.pages:
-      for c in classesIn(html(page, Db())):
+      for c in classesIn(html(router, page, Db())):
         if c notin siteClasses: siteClasses.add c
     for page in router.pages:
-      let used = if script == "": classesIn(html(page, Db())) else: siteClasses
+      let used = if script == "": classesIn(html(router, page, Db())) else: siteClasses
       let path = dir / file(page.path)
       createDir(parentDir(path))
-      writeFile(path, document(page, site, pageStylesheet() & stylesheet(used) & themeCss, script))
+      writeFile(path, document(router, page, site, pageStylesheet() & stylesheet(used) & themeCss, script))
 
   proc write*(router: Router, dir: string, title = "") = writePages(router, dir, title, "", "")
     ## Static pages, with plain links between them; title is the site's.
