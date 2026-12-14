@@ -2,3 +2,7 @@
 import ../view
 
 primitive spacer()
+
+runnableExamples:
+  import ui
+  let view = hstack(text("Left"), spacer(), text("Right"))

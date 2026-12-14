@@ -1,5 +1,5 @@
 import data, router, ui
-import ../routes
+import ../[routes, primitive_pages]
 
 # The docs' themes, and which one is in use: app state, in the data like the path.
 const mono* = Theme(name: "mono", design: some(monospaced))
@@ -11,15 +11,12 @@ const chosenTheme* = attribute[string]("docs/theme")
 proc selectedTheme*(db: Db): string = db.latest(chosenTheme, "")
 
 proc layout*(db: Db, page: View): View =
-  ## Every page: the header, then the sidebar beside the page, in the theme the data names.
+  ## Every page: the header, then a sidebar of the primitives beside the page, in the theme the data names.
   vstack(
     hstack(link(Route.index, text("Stack")),
            spacer(),
            picker("Theme", chosenTheme, db.latest(chosenTheme, "standard"), option("standard", "Standard"), option("mono", "Mono"))),
     hstack(
-      vstack(
-        link(Route.text, text("Text")),
-        link(Route.vstack, text("VStack")),
-        link(Route.hstack, text("HStack"))),
+      vstack(for p in primitives: link(p.path, text(p.name))),
       page)
   ).theme(selectedTheme(db))

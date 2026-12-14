@@ -6,3 +6,7 @@ task docs, "Write the docs site to build/docs, with its app.js":
 
 task devtools, "Build the Stack Explorer extension's app.js":
   exec "nim js --hints:off -d:release -o:devtools/extension/app.js devtools/src/devtools.nim"
+
+task examples, "Run ui's runnableExamples, which the docs show":
+  for f in listFiles("packages/ui/src/ui/primitives"):
+    if f[^4 .. ^1] == ".nim": exec "nim doc --hints:off --outdir:build/api " & f

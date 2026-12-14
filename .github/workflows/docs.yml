@@ -25,6 +25,7 @@ jobs:
         run: |
           curl -fsSL "https://nim-lang.org/download/nim-$NIM_VERSION-linux_x64.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/nim-$NIM_VERSION/bin" >> "$GITHUB_PATH"
+      - run: nim examples
       - run: nim docs
       - run: nim devtools
       - if: github.ref_name == github.event.repository.default_branch
