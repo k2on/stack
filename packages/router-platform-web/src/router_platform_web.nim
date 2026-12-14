@@ -13,34 +13,49 @@ proc up(source: string): string = "../".repeat(file(source).count('/'))
 proc links(source: string): Rule =
   result = proc (view: View, render: Render): Option[string] =
     if view.kind != "link": return none(string)
-    some("<a href=\"" & up(source) & file(view.prop("to")) & "\"" & style(view) & ">" & render(view.children[0]) & "</a>")
+    some("<a href=\"" & up(source) & file(view.prop("to")) & "\"" & classes(view) & ">" & render(view.children[0]) & "</a>")
 
 proc html*(page: Page): string = render([links(page.path), Rule(primitives)], page.view)
 
 when not defined(js):
   import std/os
 
-  proc writeWith(router: Router, dir: string, wrap: proc (page: Page, body: string): string) =
+  proc title(page: Page, site: string): string =
+    ## The page's title: the site's for the index, else the page's name and the site's.
+    let name = page.path.strip(chars = {'/'})
+    if name == "": site elif site == "": name else: name & " · " & site
+
+  proc document(page: Page, site, css, script: string): string =
+    ## The page as a whole HTML document, indented to read.
+    var style = "\n"
+    for line in css.strip(leading = false).splitLines: style.add (if line == "": "\n" else: "    " & line & "\n")
+    "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n" &
+      "  <meta charset=\"utf-8\">\n" &
+      "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" &
+      "  <title>" & escapeHtml(title(page, site)) & "</title>\n" &
+      "  <style>" & style & "  </style>\n" &
+      "</head>\n<body>\n" & pretty("<main>" & html(page) & "</main>", 1) & "\n" &
+      (if script == "": "" else: "  <script src=\"" & up(page.path) & script & "\"></script>\n") &
+      "</body>\n</html>\n"
+
+  proc writePages(router: Router, dir, site, css, script: string) =
     for page in router.pages:
       let path = dir / file(page.path)
       createDir(parentDir(path))
-      writeFile(path, wrap(page, html(page)))
+      writeFile(path, document(page, site, css, script))
 
-  proc writeStatic(router: Router, dir, head: string) =
-    writeWith(router, dir, proc (page: Page, body: string): string = "<!DOCTYPE html>" & head & body)
+  const base = pageStylesheet() & stylesheet()
 
-  proc writeApp(router: Router, dir, head: string) =
-    writeWith(router, dir, proc (page: Page, body: string): string =
-      "<!DOCTYPE html>" & head & "<main>" & body & "</main><script src=\"" & up(page.path) & "app.js\"></script>")
-
-  proc write*(router: Router, dir: string) = writeStatic(router, dir, "")
-    ## Static pages, with plain links between them.
-  proc write*(router: Router, dir: string, theme: Themes) = writeStatic(router, dir, themeHead(theme))
+  proc write*(router: Router, dir: string, title = "") = writePages(router, dir, title, base, "")
+    ## Static pages, with plain links between them; title is the site's.
+  proc write*(router: Router, dir: string, theme: Themes, title = "") =
+    writePages(router, dir, title, base & stylesheet(theme), "")
     ## Static pages styled by the theme, or themes.
 
-  proc writeSpa*(router: Router, dir: string) = writeApp(router, dir, "")
+  proc writeSpa*(router: Router, dir: string, title = "") = writePages(router, dir, title, base, "app.js")
     ## Pages that load app.js, the app compiled with nim js, which calls start.
-  proc writeSpa*(router: Router, dir: string, theme: Themes) = writeApp(router, dir, themeHead(theme))
+  proc writeSpa*(router: Router, dir: string, theme: Themes, title = "") =
+    writePages(router, dir, title, base & stylesheet(theme), "app.js")
     ## Pages that load app.js, styled by the theme, or themes.
 
 else:

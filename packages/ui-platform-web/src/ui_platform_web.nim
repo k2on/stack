@@ -1,4 +1,4 @@
-## Renders views as HTML, styled by a theme's CSS variables (see `themeHead`).
+## Renders views as HTML with classes (see `stylesheet`), styled by a theme's CSS variables.
 import std/[options, sequtils, strutils]
 import ui
 
@@ -26,10 +26,10 @@ proc rem(px: int): string =
 
 proc fontFamily*(design: string): string =
   case design
-  of "monospaced": "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
-  of "serif": "ui-serif,Georgia,serif"
-  of "rounded": "ui-rounded,system-ui,sans-serif"
-  else: "system-ui,sans-serif"
+  of "monospaced": "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+  of "serif": "ui-serif, Georgia, serif"
+  of "rounded": "ui-rounded, system-ui, sans-serif"
+  else: "system-ui, sans-serif"
 
 proc colorFallback(role: string): string =
   ## The CSS system color for a role, for pages without a theme; these follow light and dark mode too.
@@ -39,32 +39,18 @@ proc colorFallback(role: string): string =
   of "surface": "Canvas"
   else: "CanvasText"
 
-proc css*(view: View): string =
-  ## CSS for the view's modifiers that ui declares. Values come from the theme's variables, with the platform's
-  ## defaults when a page has no theme. Inherited modifiers are CSS properties that inherit too, so they reach
-  ## everything inside. Sizes are in rem, so they follow the reader's text size.
-  var parts: seq[string]
+proc classes*(view: View, base = ""): string =
+  ## The class attribute for an element showing this view: its base class (the primitive's, e.g. vstack), then
+  ## one per modifier ui declares, e.g. font-title or fg-secondary. `stylesheet` styles them.
+  var names = if base == "": @[] else: @[base]
   for m in view.modifiers:
     case m.name
-    of "font":
-      let style = m.prop("style")
-      let f = fontStyle(style)
-      parts.add "font-size:var(--stack-" & style & "-size," & rem(f.size) & ");font-weight:var(--stack-" & style &
-        "-weight," & $f.weight & ");font-family:var(--stack-" & style & "-face,inherit);margin:0"
-    of "fontDesign": parts.add "font-family:" & fontFamily(m.prop("design"))
-    of "foregroundStyle":
-      let role = m.prop("color")
-      parts.add "color:var(--stack-" & role & "," & colorFallback(role) & ")"
-    of "background":
-      let role = m.prop("color")
-      parts.add "background:var(--stack-" & role & "," & colorFallback(role) & ")"
+    of "font": names.add "font-" & m.prop("style")
+    of "fontDesign": names.add "design-" & m.prop("design")
+    of "foregroundStyle": names.add "fg-" & m.prop("color")
+    of "background": names.add "bg-" & m.prop("color")
     else: discard
-  parts.join(";")
-
-proc style*(view: View, base = ""): string =
-  ## The style attribute for an element showing this view: base CSS, then its modifiers'.
-  let all = [base, css(view)].filterIt(it != "").join(";")
-  if all == "": "" else: " style=\"" & all & "\""
+  if names.len == 0: "" else: " class=\"" & names.join(" ") & "\""
 
 proc primitives*(view: View, render: Render): Option[string] =
   proc children(): string =
@@ -74,45 +60,129 @@ proc primitives*(view: View, render: Render): Option[string] =
     # text with a font style is the matching element: largeTitle is <h1>, title <h2>, body <p>, caption <small>
     let font = view.getModifier("font")
     let tag = if font.isSome: fontStyle(font.get.prop("style")).tag else: "span"
-    some("<" & tag & style(view) & ">" & escapeHtml(view.prop("value")) & "</" & tag & ">")
-  of "vstack": some("<div" & style(view, "display:flex;flex-direction:column") & ">" & children() & "</div>")
-  of "hstack": some("<div" & style(view, "display:flex;flex-direction:row") & ">" & children() & "</div>")
+    some("<" & tag & classes(view) & ">" & escapeHtml(view.prop("value")) & "</" & tag & ">")
+  of "vstack": some("<div" & classes(view, "vstack") & ">" & children() & "</div>")
+  of "hstack": some("<div" & classes(view, "hstack") & ">" & children() & "</div>")
   else: none(string)
 
 proc html*(view: View): string = render([Rule(primitives)], view)
 
-# ---- themes ----
+# ---- formatting ----
 
-proc colors(p: Palette): string =
-  for role in ColorRole: result.add ";--stack-" & $role & ":" & p.colorOf(role)
+const blockTags = ["html", "head", "body", "main", "div", "section", "nav", "header", "footer", "ul", "ol"]
 
-proc declarations(t: Theme): string =
-  ## A theme's type and light colors as CSS variables. Every variable is set, so switching theme leaves nothing of
-  ## the last one.
-  result = "color-scheme:" & (if t.adapts: "light dark" elif t.isDark: "dark" else: "light") & ";--stack-design:" & fontFamily($t.design)
-  result.add colors(t.light)
+type Node = object
+  tag: string    ## "" for text
+  open: string   ## the start tag as written, or the text
+  kids: seq[Node]
+
+proc parse(html: string, i: var int, tag: string): seq[Node] =
+  ## The nodes up to </tag>, from HTML as views render it: escaped text and balanced tags.
+  while i < html.len:
+    if html[i] != '<':
+      let j = html.find('<', i)
+      let stop = if j < 0: html.len else: j
+      result.add Node(open: html[i ..< stop])
+      i = stop
+    elif html.continuesWith("</", i):
+      i = html.find('>', i) + 1
+      return
+    else:
+      var j = i + 1
+      var quote = '\0'
+      while j < html.len and (html[j] != '>' or quote != '\0'):
+        if html[j] == '"' and quote == '\0': quote = '"'
+        elif html[j] == quote: quote = '\0'
+        inc j
+      let open = html[i .. j]
+      var name = ""
+      for c in open[1 .. ^1]:
+        if c in {'a'..'z', 'A'..'Z', '0'..'9'}: name.add c
+        else: break
+      i = j + 1
+      result.add Node(tag: name, open: open, kids: parse(html, i, name))
+
+proc isBlock(n: Node): bool = n.tag in blockTags or n.kids.anyIt(it.isBlock)
+
+proc format(n: Node, depth: int): string =
+  let pad = "  ".repeat(depth)
+  if n.tag == "": return pad & n.open
+  if not n.isBlock:
+    result = pad & n.open
+    for k in n.kids: result.add format(k, 0)
+    return result & "</" & n.tag & ">"
+  result = pad & n.open & "\n"
+  for k in n.kids: result.add format(k, depth + 1) & "\n"
+  result.add pad & "</" & n.tag & ">"
+
+proc pretty*(html: string, depth = 0): string =
+  ## The HTML indented, an element to a line, with text and elements inside text kept on their line.
+  var i = 0
+  parse(html, i, "").mapIt(format(it, depth)).join("\n")
+
+# ---- stylesheets ----
+
+proc rule(selector: string, declarations: openArray[string]): string =
+  selector & " { " & declarations.join("; ") & " }\n"
+
+proc ruleSet(selector: string, declarations: openArray[string]): string =
+  selector & " {\n" & declarations.mapIt("  " & it & ";\n").join("") & "}\n"
+
+proc stylesheet*(): string =
+  ## The classes views render with (see `classes`). Values come from the theme's variables, with the platform's
+  ## defaults when a page has no theme. Inherited modifiers are CSS properties that inherit too, so they reach
+  ## everything inside. Sizes are in rem, so they follow the reader's text size.
+  result = rule(".vstack", ["display: flex", "flex-direction: column"]) &
+    rule(".hstack", ["display: flex", "flex-direction: row"])
+  for style in TextStyle:
+    let f = fontStyle($style)
+    let v = "--stack-" & $style
+    result.add rule(".font-" & $style, ["font-size: var(" & v & "-size, " & rem(f.size) & ")",
+      "font-weight: var(" & v & "-weight, " & $f.weight & ")", "font-family: var(" & v & "-face, inherit)", "margin: 0"])
+  for design in FontDesign: result.add rule(".design-" & $design, ["font-family: " & fontFamily($design)])
+  for role in ColorRole:
+    result.add rule(".fg-" & $role, ["color: var(--stack-" & $role & ", " & colorFallback($role) & ")"])
+  for role in ColorRole:
+    result.add rule(".bg-" & $role, ["background: var(--stack-" & $role & ", " & colorFallback($role) & ")"])
+
+proc pageStylesheet*(): string =
+  ## A whole page's look: the theme's colors and design for its body and links.
+  rule("body", ["margin: 0", "color: var(--stack-primary, CanvasText)", "background: var(--stack-surface, Canvas)",
+                "font-family: var(--stack-design, system-ui, sans-serif)"]) &
+    rule("a", ["color: var(--stack-accent, LinkText)"])
+
+proc colors(p: Palette): seq[string] =
+  for role in ColorRole: result.add "--stack-" & $role & ": " & p.colorOf(role)
+
+proc typeVars(t: Theme): seq[string] =
+  ## A theme's design and text styles as CSS variables.
+  result = @["--stack-design: " & fontFamily($t.design)]
   for style in TextStyle:
     let base = fontStyle($style)
     let tok = t.typeToken(style)
-    result.add ";--stack-" & $style & "-size:" & rem(if tok.size > 0: tok.size else: base.size)
-    result.add ";--stack-" & $style & "-weight:" & $(if tok.weight > 0: tok.weight else: base.weight)
+    result.add "--stack-" & $style & "-size: " & rem(if tok.size > 0: tok.size else: base.size)
+    result.add "--stack-" & $style & "-weight: " & $(if tok.weight > 0: tok.weight else: base.weight)
     # initial leaves the variable unset, so text keeps the font around it
-    result.add ";--stack-" & $style & "-face:" & (if tok.face != "": "\"" & tok.face & "\"" else: "initial")
+    result.add "--stack-" & $style & "-face: " & (if tok.face != "": "\"" & tok.face & "\"" else: "initial")
+
+proc declarations(t, over: Theme): seq[string] =
+  ## A theme's light colors, and the type that differs from what it is over: the platform's defaults for the
+  ## default theme, the default theme for the others (whose variables it still sets on :root).
+  result = @["color-scheme: " & (if t.adapts: "light dark" elif t.isDark: "dark" else: "light")]
+  result.add colors(t.light)
+  let under = typeVars(over)
+  for i, v in typeVars(t):
+    if v != under[i]: result.add v
 
 proc stylesheet*(themes: Themes): string =
-  ## The themes as CSS: variables for the default on :root and for each other one under its data-theme, with the
-  ## dark colors under prefers-color-scheme, so the browser switches them live.
+  ## The themes as CSS variables: the default's on :root and each other one's under its data-theme, with the dark
+  ## colors under prefers-color-scheme, so the browser switches them live.
   check(themes)
   for i, t in all(themes):
     let sel = if i == 0: ":root" else: ":root[data-theme=\"" & t.name & "\"]"
-    result.add sel & "{" & declarations(t) & "}"
-    if t.adapts: result.add "@media (prefers-color-scheme:dark){" & sel & "{" & colors(t.dark)[1 .. ^1] & "}}"
-  result.add "body{margin:0;color:var(--stack-primary);background:var(--stack-surface);font-family:var(--stack-design)}" &
-    "a{color:var(--stack-accent)}"
-
-proc themeHead*(themes: Themes): string =
-  ## What a page needs for the themes: their stylesheet. The default shows until the app shows another one.
-  "<style>" & stylesheet(themes) & "</style>"
+    result.add "\n" & ruleSet(sel, declarations(t, if i == 0: Theme() else: themes.default))
+    if t.adapts:
+      result.add "\n@media (prefers-color-scheme: dark) {\n" & ruleSet(sel, colors(t.dark)).strip(leading = false).indent(2) & "\n}\n"
 
 when defined(js):
   proc setTheme(name: cstring) {.importjs: "(n => n ? document.documentElement.dataset.theme = n : " &

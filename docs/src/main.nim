@@ -9,4 +9,4 @@ routePages("app")
 when defined(js):
   start(router())
 else:
-  writeSpa(router(), "build/docs", indexPage.themes)
+  writeSpa(router(), "build/docs", indexPage.themes, title = "Stack")

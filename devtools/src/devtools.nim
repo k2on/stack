@@ -14,7 +14,9 @@ proc view(db: Db): View =
     rows.add hstack(text("#" & $i), text(" · "), text($d.e), text(" · "), text(d.a), text(" · "), text($d.v))
   vstack(rows)
 
-proc html(): string = html(view(replica.db))
+const css = "<style>" & stylesheet() & "</style>"
+
+proc html(): string = css & html(view(replica.db))
 
 proc receive(message: cstring): cstring =
   ## Applies a message from the app and returns the panel's HTML.
