@@ -1,5 +1,5 @@
 // Theme colors by role, for .foregroundStyle and .background.
-// Read into the generated Swift by color.nim; it uses StackTheme, which the app's themes generate.
+// Read into the generated Swift by color.nim; it reads the theme in use (see themes.swift).
 
 #if canImport(UIKit)
 private typealias PlatformColor = UIColor
@@ -8,7 +8,7 @@ private typealias PlatformColor = NSColor
 #endif
 
 /// Colors by role, which the theme fills in.
-enum StackColor: Int {
+enum ColorRole: Int {
     case primary, secondary, accent, surface
 
     init(named name: String) {
@@ -22,7 +22,7 @@ enum StackColor: Int {
 }
 
 private extension PlatformColor {
-    convenience init(stackRGB c: UInt32) {
+    convenience init(rgb c: UInt32) {
         self.init(red: CGFloat(c >> 16 & 255) / 255, green: CGFloat(c >> 8 & 255) / 255,
                   blue: CGFloat(c & 255) / 255, alpha: 1)
     }
@@ -30,21 +30,21 @@ private extension PlatformColor {
 
 extension Color {
     /// A theme color. It resolves as it draws, so it follows light and dark mode live.
-    static func stack(_ role: StackColor) -> Color {
+    init(role: ColorRole) {
         #if canImport(UIKit)
-        Color(UIColor { traits in
-            let t = StackTheme.current
-            return UIColor(stackRGB: (traits.userInterfaceStyle == .dark ? t.dark : t.light)[role.rawValue])
+        self.init(UIColor { traits in
+            let t = Theme.current
+            return UIColor(rgb: (traits.userInterfaceStyle == .dark ? t.dark : t.light)[role.rawValue])
         })
         #else
-        Color(NSColor(name: nil) { appearance in
-            let t = StackTheme.current
+        self.init(NSColor(name: nil) { appearance in
+            let t = Theme.current
             let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            return NSColor(stackRGB: (dark ? t.dark : t.light)[role.rawValue])
+            return NSColor(rgb: (dark ? t.dark : t.light)[role.rawValue])
         })
         #endif
     }
 
     /// A theme color from its role's name in a model.
-    static func stack(named name: String) -> Color { stack(StackColor(named: name)) }
+    init(roleNamed name: String) { self.init(role: ColorRole(named: name)) }
 }

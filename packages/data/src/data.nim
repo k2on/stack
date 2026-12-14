@@ -1,8 +1,8 @@
 ## The fact log: an append-only list of (entity, attribute, value) facts, the patches that copy it from one peer to
 ## another, and their wire format.
 ##
-## An app runs on it the Elm way: the log is the model, a Msg says what happened, update applies it, and views read
-## the latest facts. Every package's messages are the same kind of thing, the facts they record:
+## An app runs on it the Elm way, as in Crux: the log is the model, a Msg says what happened, update applies it, and
+## views read the latest facts. A Core holds the log for a platform's shell (see the end). Every package's messages are the same kind of thing, the facts they record:
 ##
 ##   const path* = attribute[string]("router/path")
 ##   proc navigate*(to: string): Msg = path.msg(to)     # a message
@@ -253,3 +253,164 @@ proc decode*(s: string): Option[Message] =
     else: return none(Message)
     p.datoms.add d
   some(message(p))
+
+# ---- binary format ----
+# What crosses to a native shell, as small and quick to read as it can be: no field names or tags, as both sides
+# are generated from one schema. An unsigned int is a varint (7 bits a byte, low first, the high bit set on all but
+# the last), a signed one zigzag first (so small negatives stay small), a bool one byte, a string its byte length
+# then its UTF-8, a list its length then its items, and an object its fields in order. A Msg is its facts' count,
+# then each fact's entity, attribute and value, the value a tag byte (0 string, 1 int, 2 bool) then the value.
+
+proc putVarint*(b: var string, x: uint64) =
+  var x = x
+  while x >= 0x80:
+    b.add char(x and 0x7f or 0x80)
+    x = x shr 7
+  b.add char(x)
+
+proc putInt*(b: var string, x: int64) = b.putVarint(cast[uint64](x shl 1) xor cast[uint64](x shr 63))
+proc putBool*(b: var string, x: bool) = b.add char(ord(x))
+proc putString*(b: var string, s: string) =
+  b.putVarint(uint64(s.len))
+  b.add s
+
+proc putBinary*[T](b: var string, x: T) =
+  ## x in the binary format: a string, bool, integer, seq of these, or object of these.
+  when T is string: b.putString(x)
+  elif T is bool: b.putBool(x)
+  elif T is SomeInteger: b.putInt(int64(x))
+  elif T is seq:
+    b.putVarint(uint64(x.len))
+    for item in x: b.putBinary(item)
+  elif T is object:
+    for f in fields(x): b.putBinary(f)
+  else: {.error: "no binary format for " & $T.}
+
+proc binary*[T](x: T): string =
+  ## x in the binary format.
+  result.putBinary(x)
+
+proc putBinary*(b: var string, m: Msg) =
+  b.putVarint(uint64(m.facts.len))
+  for d in m.facts:
+    b.putVarint(d.e)
+    b.putString(d.a)
+    case d.v.kind
+    of vkStr:
+      b.add '\0'
+      b.putString(d.v.s)
+    of vkInt:
+      b.add '\1'
+      b.putInt(d.v.i)
+    of vkBool:
+      b.add '\2'
+      b.putBool(d.v.b)
+
+when not defined(js):
+  # reading takes raw bytes from a native shell, which the JavaScript backend has none of
+  type Reader* = object
+    ## Reads the binary format from bytes it doesn't own; `ok` turns false, for good, at the first bad or missing byte.
+    data*: ptr UncheckedArray[byte]
+    len*, at*: int
+    ok*: bool
+
+  proc reader*(data: pointer, len: int): Reader = Reader(data: cast[ptr UncheckedArray[byte]](data), len: len, ok: true)
+
+  proc getByte(r: var Reader): byte =
+    if r.at >= r.len:
+      r.ok = false
+      return 0
+    result = r.data[r.at]
+    inc r.at
+
+  proc getVarint*(r: var Reader): uint64 =
+    for shift in countup(0, 63, 7):
+      let b = r.getByte
+      result = result or (uint64(b and 0x7f) shl shift)
+      if (b and 0x80) == 0: return
+    r.ok = false
+
+  proc getInt*(r: var Reader): int64 =
+    let z = r.getVarint
+    cast[int64](z shr 1) xor -cast[int64](z and 1)
+
+  proc getBool*(r: var Reader): bool =
+    case r.getByte
+    of 0: false
+    of 1: true
+    else:
+      r.ok = false
+      false
+
+  proc getString*(r: var Reader): string =
+    let n = r.getVarint
+    if not r.ok or n > uint64(r.len - r.at):
+      r.ok = false
+      return ""
+    result = newString(int(n))
+    if n > 0: copyMem(addr result[0], addr r.data[r.at], int(n))
+    r.at += int(n)
+
+  proc getMsg*(r: var Reader): Option[Msg] =
+    ## A Msg in the binary format, or none if the bytes aren't one.
+    let n = r.getVarint
+    var m: Msg
+    for _ in 0'u64 ..< n:
+      if not r.ok: break
+      var d = Datom(e: r.getVarint, a: r.getString)
+      case r.getByte
+      of 0: d.v = value(r.getString)
+      of 1: d.v = value(r.getInt)
+      of 2: d.v = value(r.getBool)
+      else: r.ok = false
+      m.facts.add d
+    if r.ok and r.at == r.len: some(m) else: none(Msg)
+
+# ---- the core ----
+# The app's core, the same on every platform, as in Crux: it holds the app's data, applies messages to it, and says
+# what the platform's shell should do about it (its effects). The shell shows the core's view model, and turns what
+# the reader does into messages. A shell in the same process (the web app) calls it directly; a native one (SwiftUI)
+# goes through two C functions, with messages and view models in the binary format:
+#
+#   uint32_t core_update(const uint8_t *msg, size_t len);  // the effects, a bit each
+#   const uint8_t *core_view(size_t *len);                 // valid until the next core_update
+
+type
+  Effect* = enum
+    render  ## the view model changed: the shell shows core.view
+  Core*[M] = object
+    source*: Source       ## the data, and its log for peers such as the devtools
+    patch*: Message       ## the last update's change to the log, for peers
+    view: proc (db: Db): M
+    shown: M
+
+proc initCore*[M](view: proc (db: Db): M, id = 0'u64): Core[M] =
+  ## A core with no data yet, whose view model comes from its data through view.
+  result = Core[M](source: Source(id: id), view: view)
+  result.shown = view(result.source.db)
+
+proc db*[M](c: Core[M]): Db = c.source.db
+
+proc view*[M](c: Core[M]): M = c.shown
+  ## The view model, for the shell to show.
+
+proc update*[M](c: var Core[M], m: Msg): set[Effect] =
+  ## Applies the message to the data and returns what the shell should do: render if the view model changed.
+  let (next, patch) = c.source.update(proc (db: Db): Db = db.update(m))
+  c.source = next
+  c.patch = patch
+  let shown = c.view(next.db)
+  if shown != c.shown:
+    c.shown = shown
+    result.incl render
+
+when not defined(js):
+  proc update*[M](c: var Core[M], msg: pointer, len: int): set[Effect] =
+    ## The same for a message in the binary format, as a native shell sends it; nothing for bytes that aren't one.
+    var r = reader(msg, len)
+    let m = r.getMsg
+    if m.isSome: c.update(m.get) else: {}
+
+proc bits*(effects: set[Effect]): uint32 =
+  ## The effects as the C function returns them: render is 1.
+  for e in effects: result = result or (1'u32 shl ord(e))

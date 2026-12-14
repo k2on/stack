@@ -1,10 +1,10 @@
-// A picker's selection, bound to the app.
-// Read into the generated Swift by picker.nim, in apps that use a picker; they export stack_select.
+// A picker's selection, bound to the core.
+// Read into the generated Swift by picker.nim.
 
-@_silgen_name("stack_select") private func stackSelect(_ name: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>)
-
-/// A picker's selection: the value from the model, and choosing sends the app the message that sets `name`
-/// (see exportSelect). The app's new state comes back down in the model.
-func stackSelection(_ name: String, _ value: String) -> Binding<String> {
-    Binding(get: { value }, set: { stackSelect(name, $0) })
+extension Core {
+    /// A picker's selection: the value from the model, and choosing sends the core the message that sets `name`.
+    /// The core's new state comes back down in the model.
+    func selection(_ name: String, _ value: String) -> Binding<String> {
+        Binding(get: { value }, set: { self.update(.set(name, $0)) })
+    }
 }

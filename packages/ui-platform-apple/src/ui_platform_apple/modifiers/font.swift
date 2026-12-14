@@ -1,26 +1,29 @@
 // Theme fonts by text style, for .font.
-// Read into the generated Swift by font.nim; it uses StackTheme, which the app's themes generate.
+// Read into the generated Swift by font.nim; it reads the theme in use (see themes.swift).
 
 extension Font {
     /// A text style as the theme has it. A face scales with the reader's text size; a size in the system font is
     /// fixed.
-    static func stack(_ style: Font.TextStyle) -> Font {
-        guard let t = StackTheme.current.typography[style] else { return .system(style) }
+    init(style: Font.TextStyle) {
+        guard let t = Theme.current.typography[style] else {
+            self = .system(style)
+            return
+        }
         var font: Font = !t.face.isEmpty ? .custom(t.face, size: t.size, relativeTo: style)
             : t.size > 0 ? .system(size: t.size) : .system(style)
         if t.weight > 0 {
             let weights: [Font.Weight] = [.ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black]
             font = font.weight(weights[min(max(t.weight / 100, 1), 9) - 1])
         }
-        return font
+        self = font
     }
 
     /// A text style from its name in a model.
-    static func stack(named style: String) -> Font {
+    init(styleNamed name: String) {
         let styles: [String: Font.TextStyle] = [
             "largeTitle": .largeTitle, "title": .title, "title2": .title2, "title3": .title3, "headline": .headline,
             "subheadline": .subheadline, "callout": .callout, "footnote": .footnote, "caption": .caption,
             "caption2": .caption2]
-        return stack(styles[style] ?? .body)
+        self.init(style: styles[name] ?? .body)
     }
 }

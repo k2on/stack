@@ -46,6 +46,6 @@ proc classesIn*(html: string): seq[string] =
 
 proc pageStylesheet*(): string =
   ## A whole page's look: the theme's colors and design for its body and links.
-  rule("body", ["margin: 0", "color: var(--stack-primary, CanvasText)", "background: var(--stack-surface, Canvas)",
-                "font-family: var(--stack-design, system-ui, sans-serif)"]) &
-    rule("a", ["color: var(--stack-accent, LinkText)"])
+  rule("body", ["margin: 0", "color: var(--primary, CanvasText)", "background: var(--surface, Canvas)",
+                "font-family: var(--design, system-ui, sans-serif)"]) &
+    rule("a", ["color: var(--accent, LinkText)"])

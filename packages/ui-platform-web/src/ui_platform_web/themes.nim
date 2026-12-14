@@ -7,18 +7,18 @@ proc ruleSet(selector: string, declarations: openArray[string]): string =
   selector & " {\n" & declarations.mapIt("  " & it & ";\n").join("") & "}\n"
 
 proc colors(p: Palette): seq[string] =
-  for role in ColorRole: result.add "--stack-" & $role & ": " & p.colorOf(role)
+  for role in ColorRole: result.add "--" & $role & ": " & p.colorOf(role)
 
 proc typeVars(t: Theme): seq[string] =
   ## A theme's design and text styles as CSS variables.
-  result = @["--stack-design: " & fontFamily($t.design)]
+  result = @["--design: " & fontFamily($t.design)]
   for style in TextStyle:
     let base = fontStyle($style)
     let tok = t.typeToken(style)
-    result.add "--stack-" & $style & "-size: " & rem(if tok.size > 0: tok.size else: base.size)
-    result.add "--stack-" & $style & "-weight: " & $(if tok.weight > 0: tok.weight else: base.weight)
+    result.add "--" & $style & "-size: " & rem(if tok.size > 0: tok.size else: base.size)
+    result.add "--" & $style & "-weight: " & $(if tok.weight > 0: tok.weight else: base.weight)
     # initial leaves the variable unset, so text keeps the font around it
-    result.add "--stack-" & $style & "-face: " & (if tok.face != "": "\"" & tok.face & "\"" else: "initial")
+    result.add "--" & $style & "-face: " & (if tok.face != "": "\"" & tok.face & "\"" else: "initial")
 
 proc declarations(t, over: Theme): seq[string] =
   ## A theme's light colors, and the type that differs from what it is over: the platform's defaults for the
@@ -34,7 +34,7 @@ proc stylesheet*(themes: Themes): string =
   ## data-theme) and for the page holding that element, so the page's colors follow; the dark colors under
   ## prefers-color-scheme, so the browser switches them live.
   check(themes)
-  result = "\n" & rule("[data-theme]", ["color: var(--stack-primary)", "font-family: var(--stack-design)"])
+  result = "\n" & rule("[data-theme]", ["color: var(--primary)", "font-family: var(--design)"])
   for i, t in all(themes):
     let named = "[data-theme=\"" & t.name & "\"]"
     let sel = (if i == 0: ":root, " else: "") & ":root:has(" & named & "), " & named

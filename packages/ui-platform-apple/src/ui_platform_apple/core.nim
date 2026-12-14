@@ -1,0 +1,22 @@
+## The app's core for the SwiftUI shell, as in Crux: the C functions core.h declares, over data's Core, with
+## messages and view models in data's binary format; and the Swift that calls them (core.swift).
+import data
+
+const coreHeader* = staticRead("core.h")
+  ## The C header, for the app's bridging header.
+
+const coreSupport* = staticRead("core.swift")
+  ## Reader, Msg and Core: the only Swift that touches the C functions or bytes.
+
+template exportCore*(viewModel: untyped) =
+  ## Exports core_update and core_view (see core.h) for a core whose view model is `viewModel`, a proc from the app's
+  ## data to the root component's model.
+  var appCore = initCore(viewModel)
+  var viewBytes = binary(appCore.view)
+  proc coreUpdate(msg: pointer, len: csize_t): uint32 {.exportc: "core_update".} =
+    let effects = appCore.update(msg, int(len))
+    if render in effects: viewBytes = binary(appCore.view)
+    effects.bits
+  proc coreView(len: ptr csize_t): pointer {.exportc: "core_view".} =
+    len[] = csize_t(viewBytes.len)
+    if viewBytes.len == 0: nil else: addr viewBytes[0]

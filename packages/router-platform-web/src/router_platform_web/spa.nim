@@ -29,24 +29,15 @@ proc selection(e: Event): cstring {.importjs: "(e => e.target instanceof HTMLSel
   "e.target.dataset.selection ?? null : null)(#)".}
 proc chosen(e: Event): cstring {.importjs: "#.target.value".}
 
-var source: Source
-var listeners: seq[proc (db: Db)]
+type Screen = object
+  ## The web app's view model: the page's path, and its HTML as the data has it.
+  path, html: string
+
+var core: Core[Screen]
 
 proc send(m: Message) =
   ## Hands a message to whoever listens on the page, e.g. the devtools extension.
-  emit("stack:out", cstring(encode(m)))
-
-proc subscribe*(view: proc (db: Db)) =
-  ## Calls view with the data after every message, to show what it says. The router's pages are one.
-  listeners.add view
-
-proc dispatch*(m: Msg) =
-  ## The Elm loop: the update applies the message to the data, the change goes to peers (e.g. the devtools),
-  ## and every subscriber shows the new data.
-  let (next, patch) = source.update(proc (db: Db): Db = db.update(m))
-  source = next
-  send(patch)
-  for view in listeners: view(next.db)
+  emit("devtools:out", cstring(encode(m)))
 
 proc routePath(router: Router, path: string): Option[string] =
   let last = path[path.rfind('/') + 1 .. ^1]
@@ -54,35 +45,48 @@ proc routePath(router: Router, path: string): Option[string] =
   for page in router.pages:
     if file(page.path) == name: return some(page.path)
 
-proc pages(router: Router, base, shown: string): proc (db: Db) =
-  ## The router's view: the page at the path the data names, drawn from the data after every message, so all it
-  ## shows comes from there, the address bar too (base is the site's folder in it). A new page starts at the top.
-  var shown = shown
-  result = proc (db: Db) =
+var show: proc (screen: Screen)
+
+proc dispatch*(m: Msg) =
+  ## The shell's side of the Elm loop: the core applies the message, the change goes to peers (e.g. the devtools),
+  ## and the shell does what the core asks: shows the new view model when it changed.
+  let effects = core.update(m)
+  send(core.patch)
+  if render in effects: show(core.view)
+
+proc screen(router: Router): proc (db: Db): Screen =
+  ## The core's view: the page at the path the data names, drawn from the data.
+  result = proc (db: Db): Screen =
     let now = current(db)
     for page in router.pages:
-      if page.path == now:
-        setMain(cstring(html(router, page, db)))
-        if now != shown:
-          if routePath(router, $pathname()) != some(now): pushState(cstring(base & file(now)))
-          scrollTop()
-        shown = now
-        return
+      if page.path == now: return Screen(path: now, html: html(router, page, db))
+    Screen(path: now)
+
+proc shower(router: Router, base, shown: string): proc (screen: Screen) =
+  ## How the shell shows a view model: the page's HTML, and for a new page its address (base is the site's
+  ## folder in it), starting at the top.
+  var shown = shown
+  result = proc (screen: Screen) =
+    setMain(cstring(screen.html))
+    if screen.path != shown:
+      if routePath(router, $pathname()) != some(screen.path): pushState(cstring(base & file(screen.path)))
+      scrollTop()
+      shown = screen.path
 
 proc start*(router: Router) =
   ## Runs the app: the page in the address bar, served as written, is already shown.
-  source = Source(id: uint64(randomId()))
+  core = initCore(screen(router), id = uint64(randomId()))
   let first = routePath(router, $pathname())
   # the site's folder: the address without the first page's file
   var base = $pathname()
   if first.isSome and base.endsWith(file(first.get)): base.setLen(base.len - file(first.get).len)
-  subscribe(pages(router, base, first.get("")))
+  show = shower(router, base, first.get(""))
   if first.isSome: dispatch(navigate(first.get))
 
-  windowObject().addEventListener("stack:in", proc (e: Event) =
+  windowObject().addEventListener("devtools:in", proc (e: Event) =
     let m = decode($e.detail)
     if m.isSome:
-      let reply = source.answer(m.get)
+      let reply = core.source.answer(m.get)
       if reply.isSome: send(reply.get))
 
   documentObject().addEventListener("click", proc (e: Event) =

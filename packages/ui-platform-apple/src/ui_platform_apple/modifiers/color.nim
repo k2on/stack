@@ -5,9 +5,9 @@ import ../swift
 
 proc colorSwift*(name: string, props: seq[(string, string)]): Option[string] =
   case name
-  of "foregroundStyle": some(".foregroundStyle(" & themed(props.prop("color").get(".primary"), "Color") & ")")
-  of "background": some(".background(" & themed(props.prop("color").get(".surface"), "Color") & ")")
+  of "foregroundStyle": some(".foregroundStyle(" & themed(props.prop("color").get(".primary"), "Color", "role") & ")")
+  of "background": some(".background(" & themed(props.prop("color").get(".surface"), "Color", "role") & ")")
   else: none(string)
 
 const colorSupport* = staticRead("color.swift")
-  ## StackColor and Color.stack, which read the theme in use.
+  ## ColorRole and Color(role:), which read the theme in use.

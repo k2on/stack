@@ -3,12 +3,12 @@
 
 extension Font.Design {
     /// A font design from its name in a model.
-    static func stack(named design: String) -> Font.Design {
-        switch design {
-        case "rounded": return .rounded
-        case "serif": return .serif
-        case "monospaced": return .monospaced
-        default: return .default
+    init(named name: String) {
+        switch name {
+        case "rounded": self = .rounded
+        case "serif": self = .serif
+        case "monospaced": self = .monospaced
+        default: self = .default
         }
     }
 }

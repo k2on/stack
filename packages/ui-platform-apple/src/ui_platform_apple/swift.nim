@@ -29,6 +29,7 @@ proc prop*(props: seq[(string, string)], name: string): Option[string] =
   for (k, v) in props:
     if k == name: return some(v)
 
-proc themed*(value, typ: string): string =
-  ## A prop enum's value as the theme's: .title as .stack(.title), a model's String as .stack(named: model.x).
-  if value.startsWith("."): typ & ".stack(" & value & ")" else: typ & ".stack(named: " & value & ")"
+proc themed*(value, typ, label: string): string =
+  ## A prop enum's value as the theme's: .title as Font(style: .title), a model's String as
+  ## Font(styleNamed: model.x).
+  if value.startsWith("."): typ & "(" & label & ": " & value & ")" else: typ & "(" & label & "Named: " & value & ")"

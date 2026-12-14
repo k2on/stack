@@ -89,17 +89,17 @@ type
     typ*: string       ## for a prop: "string" or "int"
     optional*: bool    ## for a prop: given by name, or left out
 
-const primitives = CacheTable"stack.primitives"  # name: its params, as (name, kind, typ, optional) tuples
-const primitiveNames = CacheSeq"stack.primitiveNames"
-const modifiers = CacheTable"stack.modifiers"    # name: its params, as for primitives
-const enums = CacheTable"stack.enums"            # name: its values
-const types = CacheTable"stack.types"            # a primitive's or a modifier's name: the type it gives or takes
+const primitives = CacheTable"ui.primitives"  # name: its params, as (name, kind, typ, optional) tuples
+const primitiveNames = CacheSeq"ui.primitiveNames"
+const modifiers = CacheTable"ui.modifiers"    # name: its params, as for primitives
+const enums = CacheTable"ui.enums"            # name: its values
+const types = CacheTable"ui.types"            # a primitive's or a modifier's name: the type it gives or takes
 
 proc viewType*(name: string): string {.compileTime.} =
   ## The type a primitive gives, or the type a modifier goes on: View, or a primitive's own type like Text.
   if types.hasKey(name): types[name].strVal else: "View"
 
-const inheritedModifiers = CacheTable"stack.inherited"  # name: true, for modifiers that are inherited
+const inheritedModifiers = CacheTable"ui.inherited"  # name: true, for modifiers that are inherited
 
 proc isModifier*(name: string): bool {.compileTime.} = modifiers.hasKey(name)
 proc isInherited*(name: string): bool {.compileTime.} = inheritedModifiers.hasKey(name)

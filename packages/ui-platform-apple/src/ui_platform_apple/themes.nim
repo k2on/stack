@@ -4,7 +4,7 @@ import ui
 import swift
 
 const themesSupport* = staticRead("themes.swift")
-  ## StackTokens, and the theme in use, which the modifiers' Swift reads.
+  ## ThemeTokens, and the theme in use, which the modifiers' Swift reads.
 
 proc swiftDesign(d: FontDesign): string =
   case d
@@ -35,7 +35,7 @@ proc swiftTokens(t: Theme): string =
       let size = if tok.size > 0: tok.size elif tok.face != "": pointSize(style) else: 0
       typography.add "." & $style & ": (face: " & swiftString(tok.face) & ", size: " & $size & ", weight: " &
         $tok.weight & ")"
-  "StackTokens(\n" &
+  "ThemeTokens(\n" &
     "            light: " & colors(t.light) & ",\n" &
     "            dark: " & colors(t.dark) & ",\n" &
     "            colorScheme: " & (if t.adapts: "nil" elif t.isDark: ".dark" else: ".light") & ",\n" &
@@ -45,8 +45,8 @@ proc swiftTokens(t: Theme): string =
 proc swiftTheme*(themes: Themes): string =
   ## The themes as Swift: every one is compiled in, by name.
   check(themes)
-  result = "/// The app's themes, by name.\nenum StackTheme {\n" &
+  result = "/// The app's themes, by name.\nenum Theme {\n" &
     "    static let defaultName = " & swiftString(themes.default.name) & "\n" &
-    "    static let all: [String: StackTokens] = [\n"
+    "    static let all: [String: ThemeTokens] = [\n"
   result.add all(themes).mapIt("        " & swiftString(it.name) & ": " & swiftTokens(it)).join(",\n")
   result.add "\n    ]\n}\n"

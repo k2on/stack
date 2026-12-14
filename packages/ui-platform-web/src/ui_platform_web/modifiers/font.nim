@@ -10,6 +10,6 @@ proc fontAttribute*(m: Modifier): Option[HtmlAttribute] =
 proc fontCss*(): seq[ClassRule] =
   for style in TextStyle:
     let f = fontStyle($style)
-    let v = "--stack-" & $style
+    let v = "--" & $style
     result.add ("font-" & $style, ".font-" & $style, @["font-size: var(" & v & "-size, " & rem(f.size) & ")",
       "font-weight: var(" & v & "-weight, " & $f.weight & ")", "font-family: var(" & v & "-face, inherit)", "margin: 0"])

@@ -157,7 +157,7 @@ macro routePages*(dir: untyped): untyped =
   ## the user's cache folder that runs pageModule on it.
   let base = folder(dir)
   let names = pageNames(base)
-  let stubs = getEnv("XDG_CACHE_HOME", getHomeDir() / ".cache") / "nim" / "stack-pages" / $abs(hash(base))
+  let stubs = getEnv("XDG_CACHE_HOME", getHomeDir() / ".cache") / "nim" / "router-pages" / $abs(hash(base))
   discard staticExec("mkdir -p '" & stubs & "'")
   result = newStmtList()
   for name in names:

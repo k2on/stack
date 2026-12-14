@@ -1,5 +1,5 @@
-// app.js (devtools/panel.nim compiled with nim js) defines globalThis.stack.
-const { receive, reset, pull } = globalThis.stack;
+// app.js (devtools/panel.nim compiled with nim js) defines globalThis.devtools.
+const { receive, reset, pull } = globalThis.devtools;
 
 const theme = t => { if (t === "light" || t === "dark") document.documentElement.style.colorScheme = t; };
 theme(chrome.devtools.panels.themeName);

@@ -1,7 +1,7 @@
 ## The Stack Explorer panel's logic: a replica of the inspected page's fact log, shown as a table.
 ## Build into the extension:
 ##   nim js -d:release -o:devtools/extension/app.js devtools/src/devtools.nim
-## panel.js calls stack.receive, stack.pull and stack.reset, which return strings.
+## panel.js calls devtools.receive, devtools.pull and devtools.reset, which return strings.
 import std/options
 import data, ui, ui_platform_web
 
@@ -33,4 +33,4 @@ proc reset(): cstring =
   replica = Replica()
   cstring(html())
 
-{.emit: "globalThis.stack = { receive: `receive`, pull: `pull`, reset: `reset` };".}
+{.emit: "globalThis.devtools = { receive: `receive`, pull: `pull`, reset: `reset` };".}

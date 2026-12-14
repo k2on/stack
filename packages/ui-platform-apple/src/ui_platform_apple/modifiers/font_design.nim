@@ -6,7 +6,7 @@ proc fontDesignSwift*(name: string, props: seq[(string, string)]): Option[string
   if name != "fontDesign": return none(string)
   let design = props.prop("design").get(".sansSerif")
   some(".fontDesign(" & (if design == ".sansSerif": ".default" elif design.startsWith("."): design
-                         else: "Font.Design.stack(named: " & design & ")") & ")")
+                         else: "Font.Design(named: " & design & ")") & ")")
 
 const fontDesignSupport* = staticRead("font_design.swift")
-  ## Font.Design.stack, for a design from the model.
+  ## Font.Design(named:), for a design from the model.

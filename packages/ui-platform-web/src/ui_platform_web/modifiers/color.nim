@@ -12,6 +12,6 @@ proc colorAttribute*(m: Modifier): Option[HtmlAttribute] =
 
 proc colorCss*(): seq[ClassRule] =
   for role in ColorRole:
-    result.add ("fg-" & $role, ".fg-" & $role, @["color: var(--stack-" & $role & ", " & colorFallback($role) & ")"])
+    result.add ("fg-" & $role, ".fg-" & $role, @["color: var(--" & $role & ", " & colorFallback($role) & ")"])
   for role in ColorRole:
-    result.add ("bg-" & $role, ".bg-" & $role, @["background: var(--stack-" & $role & ", " & colorFallback($role) & ")"])
+    result.add ("bg-" & $role, ".bg-" & $role, @["background: var(--" & $role & ", " & colorFallback($role) & ")"])
