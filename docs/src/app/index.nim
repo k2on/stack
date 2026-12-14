@@ -20,6 +20,7 @@ proc layout*(db: Db, page: View): View = page.theme(selectedTheme(db))
 proc page*(db: Db): View =
   vstack(
     hstack(link(Route.index, text("Stack")),
+           spacer(),
            picker("Theme", chosenTheme, db.latest(chosenTheme, "standard"), option("standard", "Standard"), option("terminal", "Terminal"))),
     vstack(
       link(Route.text, text("Text")),

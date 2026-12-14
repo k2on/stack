@@ -34,7 +34,7 @@ proc parse(html: string, i: var int, tag: string): seq[Node] =
       i = j + 1
       result.add Node(tag: name, open: open, kids: parse(html, i, name))
 
-proc isBlock(n: Node): bool = n.tag in blockTags or n.kids.anyIt(it.isBlock)
+proc isBlock(n: Node): bool = (n.tag in blockTags and n.kids.len > 0) or n.kids.anyIt(it.isBlock)
 
 proc format(n: Node, depth: int): string =
   let pad = "  ".repeat(depth)

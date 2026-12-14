@@ -157,7 +157,7 @@ proc props(b: var ComponentBuilder, call: NimNode, params: seq[Param], model: in
            props: var seq[ShapeProp], modifier: string): NimNode =
   ## The props a call gives: fixed ones go in the shape, the rest in model fields that `target` fills.
   result = newStmtList()
-  let first = params[0].name
+  let first = if params.len > 0: params[0].name else: ""
   for (p, arg) in bindArgs(call, params):
     if p.kind != pkProp: continue
     let fixed = if p.typ == "int": (if arg.kind in {nnkIntLit .. nnkInt64Lit}: $arg.intVal else: "")

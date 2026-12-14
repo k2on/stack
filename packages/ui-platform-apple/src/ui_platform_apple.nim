@@ -3,11 +3,11 @@
 import std/[options, sequtils, strutils]
 import ui
 import ui_platform_apple/[swift, themes, core]
-import ui_platform_apple/primitives/[text, vstack, hstack, picker]
+import ui_platform_apple/primitives/[text, vstack, hstack, spacer, picker]
 import ui_platform_apple/modifiers/[font, font_design, color, theme_name]
 export swift, themes.swiftTheme, core.coreHeader, core.exportCore
 
-const primitiveRules = [textSwift, vstackSwift, hstackSwift, pickerSwift]
+const primitiveRules = [textSwift, vstackSwift, hstackSwift, spacerSwift, pickerSwift]
 const modifierRules = [fontSwift, fontDesignSwift, colorSwift, themeSwift]
 
 proc primitives*(view: string, props: seq[(string, string)], children: string): Option[string] =

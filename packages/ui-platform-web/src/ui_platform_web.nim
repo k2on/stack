@@ -3,11 +3,11 @@
 import std/[options, strutils]
 import ui
 import ui_platform_web/[common, attributes, pretty, themes]
-import ui_platform_web/primitives/[text, vstack, hstack, picker]
+import ui_platform_web/primitives/[text, vstack, hstack, spacer, picker]
 export common.escapeHtml, common.escapeAttribute, common.fontStyle, common.fontFamily, attributes.attributes,
   pretty.pretty, themes.stylesheet
 
-const rules = [textHtml, vstackHtml, hstackHtml, pickerHtml]
+const rules = [textHtml, vstackHtml, hstackHtml, spacerHtml, pickerHtml]
 
 proc primitives*(view: View, render: Render): Option[string] =
   ## ui's own primitives.
@@ -19,7 +19,7 @@ proc html*(view: View): string = render([Rule(primitives)], view)
 
 # ---- stylesheets ----
 
-proc classRules(): seq[ClassRule] = vstackCss() & hstackCss() & pickerCss() & modifierCss()
+proc classRules(): seq[ClassRule] = vstackCss() & hstackCss() & spacerCss() & pickerCss() & modifierCss()
   ## Every class views render with: the class, the selector of a rule for it, and the rule's declarations.
 
 proc stylesheet*(used: openArray[string]): string =
