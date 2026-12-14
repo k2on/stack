@@ -29,28 +29,28 @@ proc render*(rules: openArray[Rule], view: View): string =
 
 # ---- components ----
 #
-#   component row(db: Db, i: int):
+#   component item(db: Db, i: int):
 #     hstack:
-#       text marker(db, i)
-#       text title(db, i)
+#       if done(db, i):
+#         text "✓"
+#       text name(db, i)
 #
-#   component player(db: Db):
+#   component list(db: Db):
 #     vstack:
-#       text status(db)
-#       if playing(db):
-#         text "Playing"
+#       text title(db)
+#       if empty(db):
+#         text "Nothing to do"
 #       else:
-#         text "Paused"
-#       for i in 0 ..< trackCount(db):
-#         row(db, i)
+#         for i in 0 ..< count(db):
+#           item(db, i)
 #
 # A component's body has vstack: and hstack: blocks, `text expr`, if/elif/else, `for x in ...:`, and calls to other
-# components. For `player` the macro defines:
-#   PlayerModel        every value and condition the view shows, with child components' models nested inside
-#   playerModel(db)    computes it; values inside a branch are only computed when that branch is taken
-#   playerView(model)  the View for a model, so every platform renders the same data
-#   player(db)         playerView(playerModel(db))
-#   playerShape        the view's structure, which platforms turn into native code (ui_platform_apple: SwiftUI)
+# components. For `list` the macro defines:
+#   ListModel          every value and condition the view shows, with child components' models nested inside
+#   listModel(db)      computes it; values inside a branch are only computed when that branch is taken
+#   listView(model)    the View for a model, so every platform renders the same data
+#   list(db)           listView(listModel(db))
+#   listShape          the view's structure, which platforms turn into native code (ui_platform_apple: SwiftUI)
 # A screen is then one call: the root model, which holds the models of everything nested in it.
 
 type
