@@ -8,18 +8,21 @@
 ## it as it is, and routePages compiles it as components. Errors point at the page itself.
 import std/[algorithm, hashes, macros, options, os, strutils]
 import data, ui
+export data  # its API is in data's terms: navigate is a Msg, current reads a Db
 
 type
   Page* = object
     path*: string
-    view*: View
+    view*: proc (db: Db): View  ## the page, from the app's data
   Router* = object
     pages*: seq[Page]
 
 # A link to a path, or to a route: link(Route.text, text("Text")).
 primitive link(to: string, child: View)
 
-proc page*(path: string, view: View): Page = Page(path: path, view: view)
+proc page*(path: string, view: proc (db: Db): View): Page = Page(path: path, view: view)
+proc page*(path: string, view: View): Page = Page(path: path, view: proc (db: Db): View = view)
+  ## A page that is the same whatever the data.
 proc router*(pages: openArray[Page]): Router = Router(pages: @pages)
 
 const location* = attribute[string]("router/path")
@@ -131,8 +134,9 @@ macro pageModule*(file: static string): untyped =
   result.add newCall(bindSym"pageBody", newLit(file))
 
 macro routePages*(dir: untyped): untyped =
-  ## Imports every page as <name>Page, then defines view(Route): View and router(): Router. Each page comes in
-  ## through a module in the user's cache folder that runs pageModule on it.
+  ## Imports every page as <name>Page, then defines view(Route, Db): View and router(): Router. A page is
+  ## `page*(db: Db): View` if it shows the app's data, else `page*(): View`. Each page comes in through a module in
+  ## the user's cache folder that runs pageModule on it.
   let base = folder(dir)
   let names = pageNames(base)
   let stubs = getEnv("XDG_CACHE_HOME", getHomeDir() / ".cache") / "nim" / "stack-pages" / $abs(hash(base))
@@ -142,8 +146,13 @@ macro routePages*(dir: untyped): untyped =
     let stub = stubs / name & "Page.nim"
     writeFile(stub, "from router import pageModule, pageBody\npageModule(" & newLit(base / name & ".nim").repr & ")\n")
     result.add nnkImportStmt.newTree(nnkInfix.newTree(ident"as", newLit(stub.changeFileExt("")), ident(name & "Page")))
-  result.add newProc(postfix(ident"view", "*"), [ident"View", newIdentDefs(ident"r", ident"Route")],
+  result.add newProc(postfix(ident"view", "*"), [ident"View", newIdentDefs(ident"r", ident"Route"),
+                                                newIdentDefs(ident"db", bindSym"Db")],
     newStmtList(routeCase(names, proc (name: string): NimNode =
-      newCall(nnkDotExpr.newTree(ident(name & "Page"), ident"page")))))
+      let page = nnkDotExpr.newTree(ident(name & "Page"), ident"page")
+      # the page with the data if it takes it
+      nnkWhenStmt.newTree(nnkElifBranch.newTree(newCall(ident"compiles", newCall(page, ident"db")), newCall(page, ident"db")),
+                          nnkElse.newTree(newCall(page))))))
   result.add parseStmt("proc router*(): Router =\n  var pages: seq[Page]\n" &
-                       "  for r in allRoutes: pages.add page(path(r), view(r))\n  router(pages)")
+                       "  proc routeView(r: Route): proc (db: Db): View = (proc (db: Db): View = view(r, db))\n" &
+                       "  for r in allRoutes: pages.add page(path(r), routeView(r))\n  router(pages)")

@@ -2,7 +2,7 @@
 ## turns those pages into a single-page app: links and back/forward render the route in place, and every
 ## navigation goes through the shared fact log, which devtools can read.
 import std/[options, strutils]
-import ui, ui_platform_web, router
+import data, ui, ui_platform_web, router
 
 proc file*(path: string): string =
   let p = path.strip(trailing = false, chars = {'/'})
@@ -15,7 +15,8 @@ proc links(source: string): Rule =
     if view.kind != "link": return none(string)
     some("<a href=\"" & up(source) & file(view.prop("to")) & "\"" & classes(view) & ">" & render(view.children[0]) & "</a>")
 
-proc html*(page: Page): string = render([links(page.path), Rule(primitives)], page.view)
+proc html*(page: Page, db: Db): string = render([links(page.path), Rule(primitives)], page.view(db))
+  ## The page as the data has it.
 
 when not defined(js):
   import std/os
@@ -34,7 +35,7 @@ when not defined(js):
       "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" &
       "  <title>" & escapeHtml(title(page, site)) & "</title>\n" &
       "  <style>" & style & "  </style>\n" &
-      "</head>\n<body>\n" & pretty("<main>" & html(page) & "</main>", 1) & "\n" &
+      "</head>\n<body>\n" & pretty("<main>" & html(page, Db()) & "</main>", 1) & "\n" &
       (if script == "": "" else: "  <script src=\"" & up(page.path) & script & "\"></script>\n") &
       "</body>\n</html>\n"
 
@@ -43,10 +44,10 @@ when not defined(js):
     ## any page uses.
     var siteClasses: seq[string]
     for page in router.pages:
-      for c in classesIn(html(page)):
+      for c in classesIn(html(page, Db())):
         if c notin siteClasses: siteClasses.add c
     for page in router.pages:
-      let used = if script == "": classesIn(html(page)) else: siteClasses
+      let used = if script == "": classesIn(html(page, Db())) else: siteClasses
       let path = dir / file(page.path)
       createDir(parentDir(path))
       writeFile(path, document(page, site, pageStylesheet() & stylesheet(used) & themeCss, script))

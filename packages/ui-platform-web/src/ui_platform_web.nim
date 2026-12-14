@@ -65,11 +65,13 @@ proc primitives*(view: View, render: Render): Option[string] =
   of "vstack": some("<div" & classes(view, "vstack") & ">" & children() & "</div>")
   of "hstack": some("<div" & classes(view, "hstack") & ">" & children() & "</div>")
   of "picker":
-    # data-selection names what it chooses: the app shows its value there, and sets it when the reader chooses
+    # the option with the picker's value is selected; data-selection names what choosing sets, for the app
+    var options = ""
+    for o in view.children:
+      options.add "<option value=\"" & escapeAttribute(o.prop("value")) & "\"" &
+        (if o.prop("value") == view.prop("value"): " selected" else: "") & ">" & escapeHtml(o.prop("label")) & "</option>"
     some("<label" & classes(view, "picker") & "><span>" & escapeHtml(view.prop("label")) & "</span><select " &
-         "data-selection=\"" & escapeAttribute(view.prop("selection")) & "\">" & children() & "</select></label>")
-  of "option":
-    some("<option value=\"" & escapeAttribute(view.prop("value")) & "\">" & escapeHtml(view.prop("label")) & "</option>")
+         "data-selection=\"" & escapeAttribute(view.prop("selection")) & "\">" & options & "</select></label>")
   else: none(string)
 
 proc html*(view: View): string = render([Rule(primitives)], view)

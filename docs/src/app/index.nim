@@ -19,10 +19,10 @@ when defined(js):
   # Show the theme the data names.
   subscribe(proc (db: Db) = showTheme(selectedTheme(db)))
 
-proc page*(): View =
+proc page*(db: Db): View =
   vstack(
     hstack(link(Route.index, text("Stack")),
-           picker("Theme", theme, option("standard", "Standard"), option("terminal", "Terminal"))),
+           picker("Theme", theme, db.latest(theme, "standard"), option("standard", "Standard"), option("terminal", "Terminal"))),
     vstack(
       link(Route.text, text("Text")),
       link(Route.vstack, text("VStack")),

@@ -33,8 +33,10 @@ proc primitives*(view: string, props: seq[(string, string)], children: string): 
   of "vstack": some("VStack {\n" & children & "\n}")
   of "hstack": some("HStack {\n" & children & "\n}")
   of "picker":
+    # it shows the value from the model; choosing sends the app the message that sets the selection
     some("Picker(" & props.prop("label").get("\"\"") & ", selection: stackSelection(" &
-         props.prop("selection").get("\"\"") & ")) {\n" & children & "\n}\n.pickerStyle(.menu)")
+         props.prop("selection").get("\"\"") & ", " & props.prop("value").get("\"\"") & ")) {\n" & children &
+         "\n}\n.pickerStyle(.menu)")
   of "option": some("Text(verbatim: " & props.prop("label").get("\"\"") & ").tag(" & props.prop("value").get("\"\"") & ")")
   else: none(string)
 
@@ -311,12 +313,12 @@ proc swiftui*(shape: Shape, rules: openArray[SwiftRule] = [SwiftRule(primitives)
     "    var body: some View {\n" & swiftBody(sw, shape.body, "model", 1).indent(8) & "\n    }\n}\n"
 
 const selectionSupport = """
-@_silgen_name("stack_selection") private func stackSelectionValue(_ name: UnsafePointer<CChar>) -> UnsafePointer<CChar>
 @_silgen_name("stack_select") private func stackSelect(_ name: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>)
 
-/// What a picker chooses, by name: read from the app, and set by sending the app a message (see exportSelections).
-func stackSelection(_ name: String) -> Binding<String> {
-    Binding(get: { String(cString: stackSelectionValue(name)) }, set: { stackSelect(name, $0) })
+/// A picker's selection: the value from the model, and choosing sends the app the message that sets `name`
+/// (see exportSelect). The app's new state comes back down in the model.
+func stackSelection(_ name: String, _ value: String) -> Binding<String> {
+    Binding(get: { value }, set: { stackSelect(name, $0) })
 }
 """
 
@@ -367,12 +369,7 @@ template exportTheme*(name: untyped) =
     s = name
     cstring(s)
 
-template exportSelections*(get, select: untyped) =
-  ## Exports what pickers need: stack_selection(name), the current value of what a picker chooses (`get`, a proc
-  ## from its name to the value), and stack_select(name, value), which sets it (`select`, a proc from the name and
-  ## the value, which sends the app the message). The string stays valid until the next call.
-  proc stackSelectionValue(name: cstring): cstring {.exportc: "stack_selection".} =
-    var s {.global.}: string
-    s = get($name)
-    cstring(s)
+template exportSelect*(select: untyped) =
+  ## Exports stack_select(name, value), which pickers call when the reader chooses: `select` is a proc from what
+  ## the picker sets and the value chosen, which sends the app the message.
   proc stackSelectSwift(name, value: cstring) {.exportc: "stack_select".} = select($name, $value)
