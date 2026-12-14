@@ -26,6 +26,26 @@ private extension PlatformColor {
         self.init(red: CGFloat(c >> 16 & 255) / 255, green: CGFloat(c >> 8 & 255) / 255,
                   blue: CGFloat(c & 255) / 255, alpha: 1)
     }
+
+    /// The theme's color for a role, or the system's where the theme leaves it.
+    static func themed(_ c: UInt32?, _ role: ColorRole) -> PlatformColor {
+        if let c { return PlatformColor(rgb: c) }
+        #if canImport(UIKit)
+        switch role {
+        case .primary: return .label
+        case .secondary: return .secondaryLabel
+        case .accent: return .tintColor
+        case .surface: return .systemBackground
+        }
+        #else
+        switch role {
+        case .primary: return .labelColor
+        case .secondary: return .secondaryLabelColor
+        case .accent: return .controlAccentColor
+        case .surface: return .windowBackgroundColor
+        }
+        #endif
+    }
 }
 
 extension Color {
@@ -34,13 +54,13 @@ extension Color {
         #if canImport(UIKit)
         self.init(UIColor { traits in
             let t = Theme.current
-            return UIColor(rgb: (traits.userInterfaceStyle == .dark ? t.dark : t.light)[role.rawValue])
+            return .themed((traits.userInterfaceStyle == .dark ? t.dark : t.light)[role.rawValue], role).resolvedColor(with: traits)
         })
         #else
         self.init(NSColor(name: nil) { appearance in
             let t = Theme.current
             let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            return NSColor(rgb: (dark ? t.dark : t.light)[role.rawValue])
+            return .themed((dark ? t.dark : t.light)[role.rawValue], role)
         })
         #endif
     }

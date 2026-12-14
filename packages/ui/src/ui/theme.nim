@@ -2,11 +2,12 @@
 ## light and dark colors, and follows the system's light or dark mode live:
 ##
 ##   theme = standard                                       # one theme
-##   theme = switchable(default = standard, options = [terminal])  # the app can switch theme at runtime
+##   theme = switchable(default = standard, options = [mono])  # the app can switch theme at runtime
 ##
-## A theme of your own changes what differs from the standard one:
-##   const terminal = Theme(name: "terminal", design: monospaced,
-##                          light: Palette(primary: "#1a7f37"), dark: darkPalette(primary = "#3fb950"))
+## The standard theme sets nothing: text, colors and fonts are the platform's own. A theme of your own sets only
+## what it changes:
+##   const mono = Theme(name: "mono", design: some(monospaced))
+##   const brand = Theme(name: "brand", light: Palette(accent: "#1a7f37"), dark: Palette(accent: "#3fb950"))
 ## and one with no dark mode gives the same palette for both.
 ##
 ## Which theme is in use is the app's state: the platform shows the one it names.
@@ -14,15 +15,17 @@
 ## Every theme is compiled in, so switching costs no loading. On the web the tokens are CSS variables: light and
 ## dark switch through prefers-color-scheme and themes through a data-theme attribute, with no re-render. In
 ## SwiftUI colors resolve per light or dark mode as they draw, and switching theme rebuilds the root once.
+import std/options
 import modifiers/[font, font_design, color]
+export options
 
 type
   Palette* = object
-    ## Colors as hex, #rrggbb, by role. The defaults are the standard light ones.
-    primary* = "#000000"
-    secondary* = "#6e6e73"
-    accent* = "#0071e3"
-    surface* = "#ffffff"
+    ## Colors as hex, #rrggbb, by role; "" leaves a role the platform's own color.
+    primary*: string
+    secondary*: string
+    accent*: string
+    surface*: string
   TypeToken* = object
     ## How a text style looks; anything left out is the platform's default for the style.
     face* = ""      ## a font family, or "" for the system font
@@ -31,9 +34,8 @@ type
   Theme* = object
     name* = "standard"                        ## for switching to it: letters, digits, - and _
     light*: Palette                           ## colors in light mode
-    dark* = Palette(primary: "#ffffff", secondary: "#98989d", accent: "#2997ff", surface: "#000000")
-                                              ## colors in dark mode
-    design* = sansSerif                       ## the font design for everything
+    dark*: Palette                            ## colors in dark mode
+    design*: Option[FontDesign]               ## the font design for everything, or none for the platform's
     typography*: seq[(TextStyle, TypeToken)]  ## text styles that differ from the platform's
   Themes* = object
     ## The themes an app is built with: the default, and others it can switch to by name.
@@ -41,10 +43,6 @@ type
     options*: seq[Theme]
 
 const standard* = Theme()
-
-proc darkPalette*(primary = "#ffffff", secondary = "#98989d", accent = "#2997ff", surface = "#000000"): Palette =
-  ## A palette that starts from the standard dark colors.
-  Palette(primary: primary, secondary: secondary, accent: accent, surface: surface)
 
 converter single*(theme: Theme): Themes = Themes(default: theme)
   ## Just this theme.
@@ -58,6 +56,12 @@ proc all*(themes: Themes): seq[Theme] = @[themes.default] & themes.options
 proc adapts*(theme: Theme): bool = theme.light != theme.dark
   ## Whether it changes with light and dark mode.
 
+proc colored*(theme: Theme): bool = theme.light != Palette() or theme.dark != Palette()
+  ## Whether it sets any color.
+
+proc followsSystem*(theme: Theme): bool = theme.adapts or theme.light.surface == ""
+  ## Whether it is light or dark with the system, rather than always one of them.
+
 proc rgb*(hex: string): int =
   ## A #rrggbb color as 0xrrggbb.
   if hex.len != 7 or hex[0] != '#': raise newException(ValueError, "a color is #rrggbb: " & hex)
@@ -70,6 +74,7 @@ proc rgb*(hex: string): int =
 
 proc isDark*(theme: Theme): bool =
   ## Whether a theme that doesn't adapt is a dark one, by its surface, so platform controls can match it.
+  if theme.light.surface == "": return false
   let c = rgb(theme.light.surface)
   (c shr 16 and 255) * 299 + (c shr 8 and 255) * 587 + (c and 255) * 114 < 128_000
 
@@ -82,7 +87,8 @@ proc check*(themes: Themes) =
       if c notin {'a'..'z', 'A'..'Z', '0'..'9', '-', '_'}: raise newException(ValueError, "a theme name is letters, digits, - and _: " & t.name)
     names.add t.name
     for p in [t.light, t.dark]:
-      for hex in [p.primary, p.secondary, p.accent, p.surface]: discard rgb(hex)
+      for hex in [p.primary, p.secondary, p.accent, p.surface]:
+        if hex != "": discard rgb(hex)
 
 proc typeToken*(theme: Theme, style: TextStyle): TypeToken =
   for (s, t) in theme.typography:

@@ -6,12 +6,15 @@ import common
 proc ruleSet(selector: string, declarations: openArray[string]): string =
   selector & " {\n" & declarations.mapIt("  " & it & ";\n").join("") & "}\n"
 
-proc colors(p: Palette): seq[string] =
-  for role in ColorRole: result.add "--" & $role & ": " & p.colorOf(role)
+proc colors(p: Palette, under: openArray[Palette]): seq[string] =
+  ## The palette's colors, and initial for a role it leaves to the platform that one it sits over sets.
+  for role in ColorRole:
+    if p.colorOf(role) != "": result.add "--" & $role & ": " & p.colorOf(role)
+    elif under.anyIt(it.colorOf(role) != ""): result.add "--" & $role & ": initial"
 
 proc typeVars(t: Theme): seq[string] =
   ## A theme's design and text styles as CSS variables.
-  result = @["--design: " & fontFamily($t.design)]
+  result = @["--design: " & (if t.design.isSome: fontFamily($t.design.get) else: "initial")]
   for style in TextStyle:
     let base = fontStyle($style)
     let tok = t.typeToken(style)
@@ -23,8 +26,9 @@ proc typeVars(t: Theme): seq[string] =
 proc declarations(t, over: Theme): seq[string] =
   ## A theme's light colors, and the type that differs from what it is over: the platform's defaults for the
   ## default theme, the default theme for the others (whose variables it still sets on :root).
-  result = @["color-scheme: " & (if t.adapts: "light dark" elif t.isDark: "dark" else: "light")]
-  result.add colors(t.light)
+  if t.colored or over.colored:
+    result.add "color-scheme: " & (if t.followsSystem: "light dark" elif t.isDark: "dark" else: "light")
+  result.add colors(t.light, [over.light, over.dark])
   let under = typeVars(over)
   for i, v in typeVars(t):
     if v != under[i]: result.add v
@@ -38,6 +42,9 @@ proc stylesheet*(themes: Themes): string =
   for i, t in all(themes):
     let named = "[data-theme=\"" & t.name & "\"]"
     let sel = (if i == 0: ":root, " else: "") & ":root:has(" & named & "), " & named
-    result.add "\n" & ruleSet(sel, declarations(t, if i == 0: Theme() else: themes.default))
-    if t.adapts:
-      result.add "\n@media (prefers-color-scheme: dark) {\n" & ruleSet(sel, colors(t.dark)).strip(leading = false).indent(2) & "\n}\n"
+    let over = if i == 0: Theme() else: themes.default
+    let declared = declarations(t, over)
+    if declared.len > 0: result.add "\n" & ruleSet(sel, declared)
+    let dark = colors(t.dark, [t.light, over.light, over.dark])
+    if (t.adapts or over.adapts) and dark.len > 0:
+      result.add "\n@media (prefers-color-scheme: dark) {\n" & ruleSet(sel, dark).strip(leading = false).indent(2) & "\n}\n"

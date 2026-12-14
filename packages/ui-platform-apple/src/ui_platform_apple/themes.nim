@@ -27,7 +27,7 @@ proc pointSize(style: TextStyle): int =
 
 proc swiftTokens(t: Theme): string =
   proc colors(p: Palette): string =
-    "[" & toSeq(ColorRole).mapIt("0x" & toHex(rgb(p.colorOf(it)), 6)).join(", ") & "]"
+    "[" & toSeq(ColorRole).mapIt(if p.colorOf(it) == "": "nil" else: "0x" & toHex(rgb(p.colorOf(it)), 6)).join(", ") & "]"
   var typography: seq[string]
   for style in TextStyle:
     if t.typography.anyIt(it[0] == style):
@@ -38,8 +38,8 @@ proc swiftTokens(t: Theme): string =
   "ThemeTokens(\n" &
     "            light: " & colors(t.light) & ",\n" &
     "            dark: " & colors(t.dark) & ",\n" &
-    "            colorScheme: " & (if t.adapts: "nil" elif t.isDark: ".dark" else: ".light") & ",\n" &
-    "            design: " & swiftDesign(t.design) & ",\n" &
+    "            colorScheme: " & (if t.followsSystem: "nil" elif t.isDark: ".dark" else: ".light") & ",\n" &
+    "            design: " & (if t.design.isSome: swiftDesign(t.design.get) else: "nil") & ",\n" &
     "            typography: [" & (if typography.len == 0: ":" else: typography.join(", ")) & "])"
 
 proc swiftTheme*(themes: Themes): string =

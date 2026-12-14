@@ -2,9 +2,8 @@ import data, router, ui
 import ../routes
 
 # The docs' themes, and which one is in use: app state, in the data like the path.
-const terminal* = Theme(name: "terminal", design: monospaced,
-                        light: Palette(primary: "#1a7f37"), dark: darkPalette(primary = "#3fb950"))
-const themes* = switchable(default = standard, options = [terminal])
+const mono* = Theme(name: "mono", design: some(monospaced))
+const themes* = switchable(default = standard, options = [mono])
 
 const chosenTheme* = attribute[string]("docs/theme")
   ## The theme's name, or "" for the default. The picker below sets it.
@@ -21,7 +20,7 @@ proc page*(db: Db): View =
   vstack(
     hstack(link(Route.index, text("Stack")),
            spacer(),
-           picker("Theme", chosenTheme, db.latest(chosenTheme, "standard"), option("standard", "Standard"), option("terminal", "Terminal"))),
+           picker("Theme", chosenTheme, db.latest(chosenTheme, "standard"), option("standard", "Standard"), option("mono", "Mono"))),
     vstack(
       link(Route.text, text("Text")),
       link(Route.vstack, text("VStack")),
