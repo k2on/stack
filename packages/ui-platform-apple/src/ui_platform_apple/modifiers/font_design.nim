@@ -8,17 +8,5 @@ proc fontDesignSwift*(name: string, props: seq[(string, string)]): Option[string
   some(".fontDesign(" & (if design == ".sansSerif": ".default" elif design.startsWith("."): design
                          else: "Font.Design.stack(named: " & design & ")") & ")")
 
-const fontDesignSupport* = """
-extension Font.Design {
-    /// A font design from its name in a model.
-    static func stack(named design: String) -> Font.Design {
-        switch design {
-        case "rounded": return .rounded
-        case "serif": return .serif
-        case "monospaced": return .monospaced
-        default: return .default
-        }
-    }
-}
-"""
+const fontDesignSupport* = staticRead("font_design.swift")
   ## Font.Design.stack, for a design from the model.
