@@ -8,7 +8,8 @@ import data, ui, ui_platform_web
 var replica: Replica
 
 proc view(db: Db): View =
-  var rows = @[text($db.datoms.len & " facts")]
+  var rows: seq[View]
+  rows.add text($db.datoms.len & " facts")
   for i, d in db.datoms:
     rows.add hstack(text("#" & $i), text(" · "), text($d.e), text(" · "), text(d.a), text(" · "), text($d.v))
   vstack(rows)

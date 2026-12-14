@@ -30,15 +30,19 @@ type
   ShapeKind* = enum skView, skIf, skFor, skChild
   ShapeProp* = object
     name*: string
-    typ*: string         ## "string" or "int"
+    typ*: string         ## "string", "int" or a propEnum
     literal*: string     ## the value when it is fixed
     field*: string       ## else the model field holding it
+  ShapeModifier* = object
+    name*: string
+    props*: seq[ShapeProp]
   ShapeNode* = object
     case kind*: ShapeKind
     of skView:
       view*: string      ## the primitive
       props*: seq[ShapeProp]
       children*: seq[ShapeNode]
+      modifiers*: seq[ShapeModifier]
     of skIf:
       cond*: string      ## the bool field
       then*, otherwise*: seq[ShapeNode]
@@ -148,6 +152,27 @@ proc expected(child: string): string =
   ## The error for a call that isn't a view.
   "expected a primitive (" & primitiveList(child).join(", ") & "), if, case, for or " & child
 
+proc props(b: var ComponentBuilder, call: NimNode, params: seq[Param], model: int, target: NimNode,
+           props: var seq[ShapeProp], modifier: string): NimNode =
+  ## The props a call gives: fixed ones go in the shape, the rest in model fields that `target` fills.
+  result = newStmtList()
+  let first = params[0].name
+  for (p, arg) in bindArgs(call, params):
+    if p.kind != pkProp: continue
+    let fixed = if p.typ == "int": (if arg.kind in {nnkIntLit .. nnkInt64Lit}: $arg.intVal else: "")
+                elif p.typ == "string": (if arg.kind in {nnkStrLit, nnkRStrLit, nnkTripleStrLit}: arg.strVal else: "")
+                else: enumLiteral(p.typ, arg)
+    let isFixed = fixed != "" or (p.typ == "string" and arg.kind in {nnkStrLit, nnkRStrLit, nnkTripleStrLit})
+    if isFixed:
+      props.add ShapeProp(name: p.name, typ: p.typ, literal: fixed)
+    else:
+      # named after what it shows (title); a modifier's or a later prop also after its name (titleFont, titleSize)
+      let suffix = if modifier != "": modifier elif p.name != first: p.name else: ""
+      let base = if suffix == "": nameOf(arg) elif nameOf(arg) == "value": suffix else: nameOf(arg) & capital(suffix)
+      let field = b.addField(model, base, if p.typ == "int": fkInt else: fkText)
+      result.add set(target, field, if p.typ == "int": arg else: newCall(ident"toProp", arg))
+      props.add ShapeProp(name: p.name, typ: p.typ, field: field)
+
 proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
           shapes: var seq[ShapeNode]): NimNode =
   ## The statements that fill `target` (a value of models[model]) for this part of the body, adding its shape.
@@ -203,26 +228,38 @@ proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
     shapes.add node
   of nnkCall, nnkCommand:
     let head = headOf(n)
+    # view.font(title) or font(view, title)
+    var modified, modArgs: NimNode = nil
+    var modName = ""
+    if n[0].kind == nnkDotExpr and n[0][1].kind == nnkIdent and isModifier(n[0][1].strVal):
+      modName = n[0][1].strVal
+      modified = n[0][0]
+      modArgs = newCall(n[0][1], n[1 .. ^1])
+    elif head != "" and isModifier(head):
+      if n.len < 2: error("expected a view to modify", n)
+      modName = head
+      modified = n[1]
+      modArgs = newCall(n[0], n[2 .. ^1])
+    if modified != nil:
+      modArgs.copyLineInfo(n)
+      var inner: seq[ShapeNode]
+      result.add b.walk(modified, model, target, inner)
+      let goesOn = viewType(modName)
+      if inner.len != 1 or inner[0].kind != skView:
+        error(modName & " goes on " & (if goesOn == "View": "a primitive" else: goesOn) & ", like text(...)", modified)
+      if goesOn != "View" and viewType(inner[0].view) != goesOn:
+        error(modName & " goes on " & goesOn & ", and " & inner[0].view & " is " & viewType(inner[0].view), modified)
+      var m = ShapeModifier(name: modName)
+      result.add b.props(modArgs, paramsOf(modName), model, target, m.props, modName)
+      inner[0].modifiers.add m
+      shapes.add inner[0]
+      return
     if head != "" and isPrimitive(head):
       let params = paramsOf(head)
-      let first = params[0].name
       var node = ShapeNode(kind: skView, view: head)
+      result.add b.props(n, params, model, target, node.props, "")
       for (p, arg) in bindArgs(n, params):
-        case p.kind
-        of pkProp:
-          let literal = if p.typ == "int": arg.kind in {nnkIntLit .. nnkInt64Lit}
-                        else: arg.kind in {nnkStrLit, nnkRStrLit, nnkTripleStrLit}
-          if literal:
-            node.props.add ShapeProp(name: p.name, typ: p.typ, literal: (if p.typ == "int": $arg.intVal else: arg.strVal))
-          else:
-            # the first prop is named after what it shows (title), others after their param too (titleSize)
-            let base = if p.name == first: nameOf(arg)
-                       elif nameOf(arg) == "value": p.name
-                       else: nameOf(arg) & capital(p.name)
-            let field = b.addField(model, base, if p.typ == "int": fkInt else: fkText)
-            result.add set(target, field, if p.typ == "int": arg else: newCall(ident"toProp", arg))
-            node.props.add ShapeProp(name: p.name, typ: p.typ, field: field)
-        of pkView, pkViews: result.add b.walk(arg, model, target, node.children)
+        if p.kind in {pkView, pkViews}: result.add b.walk(arg, model, target, node.children)
       shapes.add node
       return
     case head
@@ -243,9 +280,12 @@ proc shapeCode(n: ShapeNode): string =
   proc list(nodes: seq[ShapeNode]): string = "@[" & nodes.mapIt(shapeCode(it)).join(", ") & "]"
   case n.kind
   of skView:
-    "ShapeNode(kind: skView, view: " & newLit(n.view).repr & ", props: @[" & n.props.mapIt(
-      "ShapeProp(name: " & newLit(it.name).repr & ", typ: " & newLit(it.typ).repr & ", literal: " & newLit(it.literal).repr & ", field: " &
-      newLit(it.field).repr & ")").join(", ") & "], children: " & list(n.children) & ")"
+    proc props(ps: seq[ShapeProp]): string =
+      "@[" & ps.mapIt("ShapeProp(name: " & newLit(it.name).repr & ", typ: " & newLit(it.typ).repr & ", literal: " &
+        newLit(it.literal).repr & ", field: " & newLit(it.field).repr & ")").join(", ") & "]"
+    "ShapeNode(kind: skView, view: " & newLit(n.view).repr & ", props: " & props(n.props) & ", children: " &
+      list(n.children) & ", modifiers: @[" & n.modifiers.mapIt("ShapeModifier(name: " & newLit(it.name).repr &
+      ", props: " & props(it.props) & ")").join(", ") & "])"
   of skIf:
     "ShapeNode(kind: skIf, cond: " & newLit(n.cond).repr & ", then: " & list(n.then) &
       ", otherwise: " & list(n.otherwise) & ")"
@@ -264,12 +304,14 @@ proc viewCode(n: ShapeNode, model: string, into: string, depth: int): string =
     result.add pad & "  " & into & ".add " & make.replace("$kids", kids) & "\n"
   case n.kind
   of skView:
-    let props = n.props.mapIt("(" & newLit(it.name).repr & ", " &
-      (if it.field == "": newLit(it.literal).repr
-                                         elif it.typ == "int": "$" & model & "." & it.field
-                                         else: model & "." & it.field) & ")")
-    wrap(n.children, "View(kind: " & newLit(n.view).repr & ", props: " &
-      (if props.len == 0: "@[]" else: "@[" & props.join(", ") & "]") & ", children: $kids)")
+    proc props(ps: seq[ShapeProp]): string =
+      "@[" & ps.mapIt("(" & newLit(it.name).repr & ", " &
+        (if it.field == "": newLit(it.literal).repr
+         elif it.typ == "int": "$" & model & "." & it.field
+         else: model & "." & it.field) & ")").join(", ") & "]"
+    let mods = n.modifiers.mapIt("Modifier(name: " & newLit(it.name).repr & ", props: " & props(it.props) & ")")
+    wrap(n.children, "View(kind: " & newLit(n.view).repr & ", props: " & props(n.props) &
+      ", children: $kids, modifiers: @[" & mods.join(", ") & "])")
   of skIf:
     var s = pad & "if " & model & "." & n.cond & ":\n" & pad & "  discard\n"
     for c in n.then: s.add viewCode(c, model, into, depth + 1)

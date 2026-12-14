@@ -29,14 +29,44 @@ proc prop*(props: seq[(string, string)], name: string): Option[string] =
 proc primitives*(view: string, props: seq[(string, string)], children: string): Option[string] =
   ## ui's own primitives.
   case view
-  of "text":
-    var code = "Text(verbatim: " & props.prop("value").get("\"\"") & ")"
-    let size = props.prop("size")
-    if size.isSome: code.add "\n    .font(.system(size: CGFloat(" & size.get & ")))"
-    some(code)
+  of "text": some("Text(verbatim: " & props.prop("value").get("\"\"") & ")")
   of "vstack": some("VStack {\n" & children & "\n}")
   of "hstack": some("HStack {\n" & children & "\n}")
   else: none(string)
+
+type SwiftModifier* = proc (name: string, props: seq[(string, string)]): Option[string]
+  ## The SwiftUI modifier call for a modifier (".font(.title)"), from its props as Swift expressions, or none if it
+  ## isn't this rule's. A prop enum's fixed value comes as its case (.title), else as the String in the model.
+
+proc modifiers*(name: string, props: seq[(string, string)]): Option[string] =
+  ## ui's own modifiers.
+  case name
+  of "font":
+    let style = props.prop("style").get(".body")
+    some(".font(" & (if style.startsWith("."): style else: ".stack(" & style & ")") & ")")
+  else: none(string)
+
+const support* = """
+extension Font {
+    /// A text style from its name in a model.
+    static func stack(_ style: String) -> Font {
+        switch style {
+        case "largeTitle": return .largeTitle
+        case "title": return .title
+        case "title2": return .title2
+        case "title3": return .title3
+        case "headline": return .headline
+        case "subheadline": return .subheadline
+        case "callout": return .callout
+        case "footnote": return .footnote
+        case "caption": return .caption
+        case "caption2": return .caption2
+        default: return .body
+        }
+    }
+}
+"""
+  ## Swift that ui's rules use.
 
 proc swiftFor(rules: openArray[SwiftRule], view: string, props: seq[(string, string)], children: seq[string]): string =
   let kids = children.mapIt(it.indent(4)).join("\n")
@@ -44,6 +74,12 @@ proc swiftFor(rules: openArray[SwiftRule], view: string, props: seq[(string, str
     let code = rule(view, props, kids)
     if code.isSome: return code.get
   raise newException(ValueError, "no Swift for " & view)
+
+proc swiftModifier(mods: openArray[SwiftModifier], name: string, props: seq[(string, string)]): string =
+  for m in mods:
+    let code = m(name, props)
+    if code.isSome: return code.get
+  raise newException(ValueError, "no Swift for the modifier " & name)
 
 # ---- components ----
 # A component's Shape becomes Decodable model structs and a SwiftUI view that reads them. The app exports one C
@@ -58,47 +94,60 @@ proc swiftType(f: ModelField): string =
   of fkList: "[" & f.model & "]"
   of fkModel: f.model
 
-proc swiftBody(rules: openArray[SwiftRule], nodes: seq[ShapeNode], model: string, depth: int): string
+type Swift = object
+  rules: seq[SwiftRule]
+  mods: seq[SwiftModifier]
 
-proc swiftBody(rules: openArray[SwiftRule], n: ShapeNode, model: string, depth: int): string =
+proc swiftBody(sw: Swift, nodes: seq[ShapeNode], model: string, depth: int): string
+
+proc swiftProps(props: seq[ShapeProp], model: string): seq[(string, string)] =
+  props.mapIt((it.name, if it.field != "": model & "." & it.field
+                        elif it.typ == "int": it.literal
+                        elif it.typ == "string": swiftString(it.literal)
+                        else: "." & it.literal))
+
+proc swiftBody(sw: Swift, n: ShapeNode, model: string, depth: int): string =
   case n.kind
   of skView:
-    let props = n.props.mapIt((it.name, if it.field != "": model & "." & it.field
-                                        elif it.typ == "int": it.literal
-                                        else: swiftString(it.literal)))
-    swiftFor(rules, n.view, props, n.children.mapIt(swiftBody(rules, it, model, depth + 1)))
+    result = swiftFor(sw.rules, n.view, swiftProps(n.props, model),
+                      n.children.mapIt(swiftBody(sw, it, model, depth + 1)))
+    for m in n.modifiers: result.add "\n    " & swiftModifier(sw.mods, m.name, swiftProps(m.props, model))
   of skIf:
-    var s = "if " & model & "." & n.cond & " {\n" & swiftBody(rules, n.then, model, depth)
-    if n.otherwise.len > 0: s.add "\n} else {\n" & swiftBody(rules, n.otherwise, model, depth)
-    s & "\n}"
+    var s = "if " & model & "." & n.cond & " {\n" & swiftBody(sw, n.then, model, depth)
+    if n.otherwise.len > 0: s.add "\n} else {\n" & swiftBody(sw, n.otherwise, model, depth)
+    result = s & "\n}"
   of skFor:
     let item = "item" & $depth
-    "ForEach(Array(" & model & "." & n.list & ".enumerated()), id: \\.offset) { _, " & item & " in\n" &
-      swiftBody(rules, n.body, item, depth + 1) & "\n}"
+    result = "ForEach(Array(" & model & "." & n.list & ".enumerated()), id: \\.offset) { _, " & item & " in\n" &
+      swiftBody(sw, n.body, item, depth + 1) & "\n}"
   of skChild:
-    n.component[0].toUpperAscii & n.component[1 .. ^1] & "View(model: " & model & "." & n.slot & ")"
+    result = n.component[0].toUpperAscii & n.component[1 .. ^1] & "View(model: " & model & "." & n.slot & ")"
 
-proc swiftBody(rules: openArray[SwiftRule], nodes: seq[ShapeNode], model: string, depth: int): string =
-  nodes.mapIt(swiftBody(rules, it, model, depth).indent(4)).join("\n")
+proc swiftBody(sw: Swift, nodes: seq[ShapeNode], model: string, depth: int): string =
+  nodes.mapIt(swiftBody(sw, it, model, depth).indent(4)).join("\n")
 
-proc swiftui*(shape: Shape, rules: openArray[SwiftRule] = [SwiftRule(primitives)]): string =
+proc swiftui*(shape: Shape, rules: openArray[SwiftRule] = [SwiftRule(primitives)],
+              mods: openArray[SwiftModifier] = [SwiftModifier(modifiers)]): string =
   ## The component's model structs and its view.
+  let sw = Swift(rules: @rules, mods: @mods)
   for m in shape.models:
     result.add "struct " & m.name & ": Decodable {\n"
     for f in m.fields: result.add "    let " & f.name & ": " & swiftType(f) & "\n"
     result.add "}\n\n"
   let view = shape.name[0].toUpperAscii & shape.name[1 .. ^1] & "View"
   result.add "struct " & view & ": View {\n    let model: " & shape.models[0].name & "\n\n" &
-    "    var body: some View {\n" & swiftBody(rules, shape.body, "model", 1).indent(8) & "\n    }\n}\n"
+    "    var body: some View {\n" & swiftBody(sw, shape.body, "model", 1).indent(8) & "\n    }\n}\n"
 
-proc swiftApp*(root: Shape, shapes: openArray[Shape], rules: openArray[SwiftRule] = [SwiftRule(primitives)]): string =
+proc swiftApp*(root: Shape, shapes: openArray[Shape], rules: openArray[SwiftRule] = [SwiftRule(primitives)],
+               mods: openArray[SwiftModifier] = [SwiftModifier(modifiers)], support: openArray[string] = [support]): string =
   ## One Swift file for a screen: every component, and rootModel(), which makes the single call into the app.
   result = "// Generated by ui_platform_apple.\nimport Foundation\nimport SwiftUI\n\n" &
     "@_silgen_name(\"stack_model\") private func stackModel() -> UnsafePointer<CChar>\n\n" &
     "/// The whole screen's model, from one call into the app.\n" &
     "func rootModel() -> " & root.models[0].name & " {\n" &
     "    try! JSONDecoder().decode(" & root.models[0].name & ".self, from: Data(String(cString: stackModel()).utf8))\n}\n"
-  for s in shapes: result.add "\n" & swiftui(s, rules)
+  for s in support: result.add "\n" & s
+  for s in shapes: result.add "\n" & swiftui(s, rules, mods)
 
 template exportModel*(model: untyped) =
   ## Exports stack_model(), which returns `model` (an expression giving the root component's model) as JSON.
