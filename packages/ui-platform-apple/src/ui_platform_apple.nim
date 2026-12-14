@@ -18,18 +18,22 @@ proc swiftString*(s: string): string =
   result.add "\""
 
 type SwiftRule* = proc (view: string, props: seq[(string, string)], children: string): Option[string]
-  ## The SwiftUI for a primitive, from its props as Swift expressions and its children's code, or none if it isn't
-  ## this rule's. A package that declares primitives gives a rule for them.
+  ## The SwiftUI for a primitive, from the props it was given as Swift expressions (a String or an Int) and its
+  ## children's code, or none if it isn't this rule's. A package that declares primitives gives a rule for them.
 
-proc prop(props: seq[(string, string)], name: string): string =
+proc prop*(props: seq[(string, string)], name: string): Option[string] =
+  ## The Swift expression for a prop, if it was given.
   for (k, v) in props:
-    if k == name: return v
-  "\"\""
+    if k == name: return some(v)
 
 proc primitives*(view: string, props: seq[(string, string)], children: string): Option[string] =
   ## ui's own primitives.
   case view
-  of "text": some("Text(verbatim: " & props.prop("value") & ")")
+  of "text":
+    var code = "Text(verbatim: " & props.prop("value").get("\"\"") & ")"
+    let size = props.prop("size")
+    if size.isSome: code.add "\n    .font(.system(size: CGFloat(" & size.get & ")))"
+    some(code)
   of "vstack": some("VStack {\n" & children & "\n}")
   of "hstack": some("HStack {\n" & children & "\n}")
   else: none(string)
@@ -41,10 +45,6 @@ proc swiftFor(rules: openArray[SwiftRule], view: string, props: seq[(string, str
     if code.isSome: return code.get
   raise newException(ValueError, "no Swift for " & view)
 
-proc swiftui*(view: View, rules: openArray[SwiftRule] = [SwiftRule(primitives)]): string =
-  ## SwiftUI that shows this view as it is.
-  swiftFor(rules, view.kind, view.props.mapIt((it[0], swiftString(it[1]))), view.children.mapIt(swiftui(it, rules)))
-
 # ---- components ----
 # A component's Shape becomes Decodable model structs and a SwiftUI view that reads them. The app exports one C
 # function, stack_model, which returns the root component's model as JSON: one call per update, however deeply
@@ -53,6 +53,7 @@ proc swiftui*(view: View, rules: openArray[SwiftRule] = [SwiftRule(primitives)])
 proc swiftType(f: ModelField): string =
   case f.kind
   of fkText: "String"
+  of fkInt: "Int"
   of fkBool: "Bool"
   of fkList: "[" & f.model & "]"
   of fkModel: f.model
@@ -62,7 +63,9 @@ proc swiftBody(rules: openArray[SwiftRule], nodes: seq[ShapeNode], model: string
 proc swiftBody(rules: openArray[SwiftRule], n: ShapeNode, model: string, depth: int): string =
   case n.kind
   of skView:
-    let props = n.props.mapIt((it.name, if it.field == "": swiftString(it.literal) else: model & "." & it.field))
+    let props = n.props.mapIt((it.name, if it.field != "": model & "." & it.field
+                                        elif it.typ == "int": it.literal
+                                        else: swiftString(it.literal)))
     swiftFor(rules, n.view, props, n.children.mapIt(swiftBody(rules, it, model, depth + 1)))
   of skIf:
     var s = "if " & model & "." & n.cond & " {\n" & swiftBody(rules, n.then, model, depth)
