@@ -38,59 +38,125 @@ type SwiftModifier* = proc (name: string, props: seq[(string, string)]): Option[
   ## The SwiftUI modifier call for a modifier (".font(.title)"), from its props as Swift expressions, or none if it
   ## isn't this rule's. A prop enum's fixed value comes as its case (.title), else as the String in the model.
 
+proc themed(value, typ: string): string =
+  ## A prop enum's value as the theme's: .title as .stack(.title), a model's String as .stack(named: model.x).
+  if value.startsWith("."): typ & ".stack(" & value & ")" else: typ & ".stack(named: " & value & ")"
+
 proc modifiers*(name: string, props: seq[(string, string)]): Option[string] =
-  ## ui's own modifiers.
+  ## ui's own modifiers. Fonts and colors come from the theme (see `swiftTheme`).
   case name
-  of "font":
-    let style = props.prop("style").get(".body")
-    some(".font(" & (if style.startsWith("."): style else: ".stack(" & style & ")") & ")")
-  of "environment":
-    # the key comes as a String literal; an enum's value is a String in the environment, as in the model
-    let key = props.prop("key").get("\"\"")
-    let value = props.prop("value").get("\"\"")
-    some(".environment(\\." & key[1 .. ^2] & ", " & (if value.startsWith("."): swiftString(value[1 .. ^1]) else: value) & ")")
+  of "font": some(".font(" & themed(props.prop("style").get(".body"), "Font") & ")")
   of "fontDesign":
-    let design = props.prop("design").get(".standard")
-    some(".fontDesign(" & (if design == ".standard": ".default" elif design.startsWith("."): design
-                           else: ".stack(" & design & ")") & ")")
+    let design = props.prop("design").get(".sansSerif")
+    some(".fontDesign(" & (if design == ".sansSerif": ".default" elif design.startsWith("."): design
+                           else: "Font.Design.stack(named: " & design & ")") & ")")
+  of "foregroundStyle": some(".foregroundStyle(" & themed(props.prop("color").get(".primary"), "Color") & ")")
+  of "background": some(".background(" & themed(props.prop("color").get(".surface"), "Color") & ")")
   else: none(string)
 
 const support* = """
-/// Reads an environment value where it is used, so views read the values set around them.
-struct EnvironmentReader<Value, Content: View>: View {
-    @Environment private var value: Value
-    private let content: (Value) -> Content
+#if canImport(UIKit)
+private typealias PlatformColor = UIColor
+#else
+private typealias PlatformColor = NSColor
+#endif
 
-    init(_ key: KeyPath<EnvironmentValues, Value>, @ViewBuilder content: @escaping (Value) -> Content) {
-        _value = Environment(key)
-        self.content = content
+/// Colors by role, which the theme fills in.
+enum StackColor: Int {
+    case primary, secondary, accent, surface
+
+    init(named name: String) {
+        switch name {
+        case "secondary": self = .secondary
+        case "accent": self = .accent
+        case "surface": self = .surface
+        default: self = .primary
+        }
+    }
+}
+
+/// One theme: its colors (0xrrggbb, by StackColor) in light and dark mode, its font design, and the text styles
+/// it changes. A theme that doesn't adapt has a colorScheme, so system controls match it.
+struct StackTokens: Sendable {
+    let light: [UInt32]
+    let dark: [UInt32]
+    let colorScheme: ColorScheme?
+    let design: Font.Design
+    let typography: [Font.TextStyle: (face: String, size: CGFloat, weight: Int)]
+}
+
+extension StackTheme {
+    /// The UserDefaults key that keeps the reader's theme.
+    static let key = "stack.theme"
+    /// The theme in use, which colors and fonts read as they resolve. StackThemeRoot sets it.
+    nonisolated(unsafe) private(set) static var current = all[defaultName]!
+
+    /// Switches to the theme with this name, if there is one, and keeps it for next time. The root rebuilds once.
+    static func select(_ name: String) {
+        if all[name] != nil { UserDefaults.standard.set(name, forKey: key) }
     }
 
-    var body: some View { content(value) }
+    fileprivate static func use(_ name: String) -> StackTokens {
+        current = all[name] ?? all[defaultName]!
+        return current
+    }
+}
+
+private extension PlatformColor {
+    convenience init(stackRGB c: UInt32) {
+        self.init(red: CGFloat(c >> 16 & 255) / 255, green: CGFloat(c >> 8 & 255) / 255,
+                  blue: CGFloat(c & 255) / 255, alpha: 1)
+    }
+}
+
+extension Color {
+    /// A theme color. It resolves as it draws, so it follows light and dark mode live.
+    static func stack(_ role: StackColor) -> Color {
+        #if canImport(UIKit)
+        Color(UIColor { traits in
+            let t = StackTheme.current
+            return UIColor(stackRGB: (traits.userInterfaceStyle == .dark ? t.dark : t.light)[role.rawValue])
+        })
+        #else
+        Color(NSColor(name: nil) { appearance in
+            let t = StackTheme.current
+            let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            return NSColor(stackRGB: (dark ? t.dark : t.light)[role.rawValue])
+        })
+        #endif
+    }
+
+    /// A theme color from its role's name in a model.
+    static func stack(named name: String) -> Color { stack(StackColor(named: name)) }
 }
 
 extension Font {
-    /// A text style from its name in a model.
-    static func stack(_ style: String) -> Font {
-        switch style {
-        case "largeTitle": return .largeTitle
-        case "title": return .title
-        case "title2": return .title2
-        case "title3": return .title3
-        case "headline": return .headline
-        case "subheadline": return .subheadline
-        case "callout": return .callout
-        case "footnote": return .footnote
-        case "caption": return .caption
-        case "caption2": return .caption2
-        default: return .body
+    /// A text style as the theme has it. A face scales with the reader's text size; a size in the system font is
+    /// fixed.
+    static func stack(_ style: Font.TextStyle) -> Font {
+        guard let t = StackTheme.current.typography[style] else { return .system(style) }
+        var font: Font = !t.face.isEmpty ? .custom(t.face, size: t.size, relativeTo: style)
+            : t.size > 0 ? .system(size: t.size) : .system(style)
+        if t.weight > 0 {
+            let weights: [Font.Weight] = [.ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black]
+            font = font.weight(weights[min(max(t.weight / 100, 1), 9) - 1])
         }
+        return font
+    }
+
+    /// A text style from its name in a model.
+    static func stack(named style: String) -> Font {
+        let styles: [String: Font.TextStyle] = [
+            "largeTitle": .largeTitle, "title": .title, "title2": .title2, "title3": .title3, "headline": .headline,
+            "subheadline": .subheadline, "callout": .callout, "footnote": .footnote, "caption": .caption,
+            "caption2": .caption2]
+        return stack(styles[style] ?? .body)
     }
 }
 
 extension Font.Design {
     /// A font design from its name in a model.
-    static func stack(_ design: String) -> Font.Design {
+    static func stack(named design: String) -> Font.Design {
         switch design {
         case "rounded": return .rounded
         case "serif": return .serif
@@ -99,8 +165,74 @@ extension Font.Design {
         }
     }
 }
+
+/// The app's root: the theme's colors and font design for everything inside, rebuilt once when the theme changes.
+/// Light and dark mode need no rebuild, as the colors resolve as they draw.
+struct StackThemeRoot<Content: View>: View {
+    @AppStorage(StackTheme.key) private var selected = StackTheme.defaultName
+    private let content: () -> Content
+
+    init(@ViewBuilder content: @escaping () -> Content) { self.content = content }
+
+    var body: some View {
+        let tokens = StackTheme.use(selected)
+        content()
+            .foregroundStyle(Color.stack(.primary))
+            .tint(Color.stack(.accent))
+            .fontDesign(tokens.design)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.stack(.surface))
+            .preferredColorScheme(tokens.colorScheme)
+            .id(selected)
+    }
+}
 """
-  ## Swift that ui's rules use.
+  ## Swift that ui's rules use, with `swiftTheme` for the themes.
+
+proc swiftDesign(d: FontDesign): string =
+  case d
+  of sansSerif: ".default"
+  else: "." & $d
+
+proc pointSize(style: TextStyle): int =
+  ## Apple's default size for a style, for a face given no size.
+  case style
+  of largeTitle: 34
+  of title: 28
+  of title2: 22
+  of title3: 20
+  of headline, body: 17
+  of subheadline: 15
+  of callout: 16
+  of footnote: 13
+  of caption: 12
+  of caption2: 11
+
+proc swiftTokens(t: Theme): string =
+  proc colors(p: Palette): string =
+    "[" & toSeq(ColorRole).mapIt("0x" & toHex(rgb(p.colorOf(it)), 6)).join(", ") & "]"
+  var typography: seq[string]
+  for style in TextStyle:
+    if t.typography.anyIt(it[0] == style):
+      let tok = t.typeToken(style)
+      let size = if tok.size > 0: tok.size elif tok.face != "": pointSize(style) else: 0
+      typography.add "." & $style & ": (face: " & swiftString(tok.face) & ", size: " & $size & ", weight: " &
+        $tok.weight & ")"
+  "StackTokens(\n" &
+    "            light: " & colors(t.light) & ",\n" &
+    "            dark: " & colors(t.dark) & ",\n" &
+    "            colorScheme: " & (if t.adapts: "nil" elif t.isDark: ".dark" else: ".light") & ",\n" &
+    "            design: " & swiftDesign(t.design) & ",\n" &
+    "            typography: [" & (if typography.len == 0: ":" else: typography.join(", ")) & "])"
+
+proc swiftTheme*(themes: Themes): string =
+  ## The themes as Swift: every one is compiled in, by name.
+  check(themes)
+  result = "/// The app's themes, by name.\nenum StackTheme {\n" &
+    "    static let defaultName = " & swiftString(themes.default.name) & "\n" &
+    "    static let all: [String: StackTokens] = [\n"
+  result.add all(themes).mapIt("        " & swiftString(it.name) & ": " & swiftTokens(it)).join(",\n")
+  result.add "\n    ]\n}\n"
 
 proc swiftFor(rules: openArray[SwiftRule], view: string, props: seq[(string, string)], children: seq[string]): string =
   let kids = children.mapIt(it.indent(4)).join("\n")
@@ -135,43 +267,21 @@ type Swift = object
 proc swiftBody(sw: Swift, nodes: seq[ShapeNode], model: string, depth: int): string
 
 proc swiftProps(props: seq[ShapeProp], model: string): seq[(string, string)] =
-  props.mapIt((it.name, if it.env != "": it.env
-                        elif it.field != "": model & "." & it.field
+  props.mapIt((it.name, if it.field != "": model & "." & it.field
                         elif it.typ == "int": it.literal
                         elif it.typ == "string": swiftString(it.literal)
                         else: "." & it.literal))
 
-proc reading(keys: seq[string], code: string): string =
-  ## code, inside an EnvironmentReader for each key it reads, so each reads the value where it is used.
+proc withModifiers(sw: Swift, code: string, n: ShapeNode, model: string): string =
   result = code
-  for k in keys.deduplicate:
-    result = "EnvironmentReader(\\." & k & ") { " & k & " in\n" & result.indent(4) & "\n}"
-
-proc withModifiers(sw: Swift, code: string, n: ShapeNode, model: string, reads: seq[string]): string =
-  ## A view's code with its modifiers. Values it reads from the environment are read inside the values it sets
-  ## itself, as on the web: text(env(k)).environment(k, v) shows v.
-  var inner = code
-  var reads = reads
-  var sets, setReads: seq[string]
-  for m in n.modifiers:
-    let call = swiftModifier(sw.mods, m.name, swiftProps(m.props, model))
-    let keys = m.props.filterIt(it.env != "").mapIt(it.env)
-    if m.name == "environment":
-      sets.add call
-      setReads.add keys
-    else:
-      inner.add "\n    " & call
-      reads.add keys
-  result = reading(reads, inner)
-  for call in sets: result.add "\n    " & call
-  result = reading(setReads, result)
+  for m in n.modifiers: result.add "\n    " & swiftModifier(sw.mods, m.name, swiftProps(m.props, model))
 
 proc swiftBody(sw: Swift, n: ShapeNode, model: string, depth: int): string =
   case n.kind
   of skView:
     result = swiftFor(sw.rules, n.view, swiftProps(n.props, model),
                       n.children.mapIt(swiftBody(sw, it, model, depth + 1)))
-    result = withModifiers(sw, result, n, model, n.props.filterIt(it.env != "").mapIt(it.env))
+    result = withModifiers(sw, result, n, model)
   of skIf:
     var s = "if " & model & "." & n.cond & " {\n" & swiftBody(sw, n.then, model, depth)
     if n.otherwise.len > 0: s.add "\n} else {\n" & swiftBody(sw, n.otherwise, model, depth)
@@ -182,7 +292,7 @@ proc swiftBody(sw: Swift, n: ShapeNode, model: string, depth: int): string =
       swiftBody(sw, n.body, item, depth + 1) & "\n}"
   of skChild:
     result = withModifiers(sw, n.component[0].toUpperAscii & n.component[1 .. ^1] & "View(model: " & model & "." &
-                           n.slot & ")", n, model, @[])
+                           n.slot & ")", n, model)
 
 proc swiftBody(sw: Swift, nodes: seq[ShapeNode], model: string, depth: int): string =
   nodes.mapIt(swiftBody(sw, it, model, depth).indent(4)).join("\n")
@@ -199,23 +309,18 @@ proc swiftui*(shape: Shape, rules: openArray[SwiftRule] = [SwiftRule(primitives)
   result.add "struct " & view & ": View {\n    let model: " & shape.models[0].name & "\n\n" &
     "    var body: some View {\n" & swiftBody(sw, shape.body, "model", 1).indent(8) & "\n    }\n}\n"
 
-proc swiftApp*(root: Shape, shapes: openArray[Shape], rules: openArray[SwiftRule] = [SwiftRule(primitives)],
+proc swiftApp*(root: Shape, shapes: openArray[Shape], theme: Themes = standard,
+               rules: openArray[SwiftRule] = [SwiftRule(primitives)],
                mods: openArray[SwiftModifier] = [SwiftModifier(modifiers)], support: openArray[string] = [support]): string =
-  ## One Swift file for a screen: every component, and rootModel(), which makes the single call into the app.
-  result = "// Generated by ui_platform_apple.\nimport Foundation\nimport SwiftUI\n\n" &
+  ## One Swift file for a screen: every component, the themes, and rootModel(), which makes the single call into
+  ## the app. Wrap the root view in StackThemeRoot { ... } for the theme.
+  result = "// Generated by ui_platform_apple.\nimport Foundation\nimport SwiftUI\n#if canImport(UIKit)\nimport UIKit\n#else\nimport AppKit\n#endif\n\n" &
     "@_silgen_name(\"stack_model\") private func stackModel() -> UnsafePointer<CChar>\n\n" &
     "/// The whole screen's model, from one call into the app.\n" &
     "func rootModel() -> " & root.models[0].name & " {\n" &
     "    try! JSONDecoder().decode(" & root.models[0].name & ".self, from: Data(String(cString: stackModel()).utf8))\n}\n"
+  result.add "\n" & swiftTheme(theme)
   for s in support: result.add "\n" & s
-  for k in environmentKeys:
-    # an EnvironmentKey for each declared key; enums are Strings, as in the model
-    let typ = if k.typ == "int": "Int" else: "String"
-    let default = if k.typ == "int": k.default else: swiftString(k.default)
-    let key = k.name[0].toUpperAscii & k.name[1 .. ^1] & "Key"
-    result.add "\nprivate struct " & key & ": EnvironmentKey {\n    static let defaultValue: " & typ & " = " & default &
-      "\n}\n\nextension EnvironmentValues {\n    var " & k.name & ": " & typ & " {\n        get { self[" & key &
-      ".self] }\n        set { self[" & key & ".self] = newValue }\n    }\n}\n"
   for s in shapes: result.add "\n" & swiftui(s, rules, mods)
 
 template exportModel*(model: untyped) =

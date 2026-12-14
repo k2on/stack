@@ -15,7 +15,7 @@ proc links(source: string): Rule =
     if view.kind != "link": return none(string)
     some("<a href=\"" & up(source) & file(view.prop("to")) & "\"" & style(view) & ">" & render(view.children[0]) & "</a>")
 
-proc html*(page: Page): string = render([links(page.path), Rule(primitives)], resolve(page.view))
+proc html*(page: Page): string = render([links(page.path), Rule(primitives)], page.view)
 
 when not defined(js):
   import std/os
@@ -26,14 +26,22 @@ when not defined(js):
       createDir(parentDir(path))
       writeFile(path, wrap(page, html(page)))
 
-  proc write*(router: Router, dir: string) =
-    ## Static pages, with plain links between them.
-    writeWith(router, dir, proc (page: Page, body: string): string = "<!DOCTYPE html>" & body)
+  proc writeStatic(router: Router, dir, head: string) =
+    writeWith(router, dir, proc (page: Page, body: string): string = "<!DOCTYPE html>" & head & body)
 
-  proc writeSpa*(router: Router, dir: string) =
-    ## Pages that load app.js, the app compiled with nim js, which calls start.
+  proc writeApp(router: Router, dir, head: string) =
     writeWith(router, dir, proc (page: Page, body: string): string =
-      "<!DOCTYPE html><main>" & body & "</main><script src=\"" & up(page.path) & "app.js\"></script>")
+      "<!DOCTYPE html>" & head & "<main>" & body & "</main><script src=\"" & up(page.path) & "app.js\"></script>")
+
+  proc write*(router: Router, dir: string) = writeStatic(router, dir, "")
+    ## Static pages, with plain links between them.
+  proc write*(router: Router, dir: string, theme: Themes) = writeStatic(router, dir, themeHead(theme))
+    ## Static pages styled by the theme, or themes.
+
+  proc writeSpa*(router: Router, dir: string) = writeApp(router, dir, "")
+    ## Pages that load app.js, the app compiled with nim js, which calls start.
+  proc writeSpa*(router: Router, dir: string, theme: Themes) = writeApp(router, dir, themeHead(theme))
+    ## Pages that load app.js, styled by the theme, or themes.
 
 else:
   include spa

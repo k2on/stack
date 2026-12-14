@@ -121,7 +121,7 @@ macro pageBody*(file: static string): untyped =
 macro pageModule*(file: static string): untyped =
   ## A page's code, with every proc returning View made a component. It is read from the page file, so errors in it
   ## point there. The page's imports come first, and the components after them, so they know the primitives,
-  ## modifiers and environment keys the page imports.
+  ## and modifiers the page imports.
   result = newStmtList()
   # the components replace calls to primitives with their data, so an import a page needs can look unused
   result.add parseStmt("{.warning[UnusedImport]: off.}")

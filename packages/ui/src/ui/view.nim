@@ -19,7 +19,7 @@
 ##   modifier Text.font(style: TextStyle)         # text("Docs").font(largeTitle); vstack(...).font(...) won't compile
 ##   inherited modifier View.fontDesign(design: FontDesign)
 ##
-## An inherited modifier, as in SwiftUI's environment or CSS's inherited properties, applies to the view and
+## An inherited modifier, like SwiftUI's .font or CSS's inherited properties, applies to the view and
 ## everything inside it, unless a view inside sets its own: vstack(...).fontDesign(monospaced). It goes on any View.
 ## Each platform says what a modifier does, as for primitives.
 import std/[macros, macrocache, options, sequtils, strutils]
@@ -172,13 +172,11 @@ proc collect(n, into: NimNode): NimNode =
   else: result = newCall(bindSym"addView", into, n)
 
 proc propCode*(typ: string, arg: NimNode): NimNode {.compileTime.} =
-  ## The string a prop of type typ holds for arg, checking arg's type: an int, the enum, env(key) of a key of that
-  ## type, or for a string anything with a `toProp` (a route, say).
-  let isEnv = arg.kind in {nnkCall, nnkCommand} and arg.len == 2 and arg[0].eqIdent("env")
-  let t = if isEnv: nnkBracketExpr.newTree(ident"EnvRef", ident(typ)) else: ident(typ)
-  result = if typ == "string" and not isEnv: newCall(ident"toProp", arg)
-           elif typ == "int" and not isEnv: prefix(newCall(nnkBracketExpr.newTree(bindSym"checked", t), arg), "$")
-           else: newCall(ident"toProp", newCall(nnkBracketExpr.newTree(bindSym"checked", t), arg))
+  ## The string a prop of type typ holds for arg, checking arg's type: an int, the enum, or for a string anything
+  ## with a `toProp` (a route, say).
+  result = if typ == "string": newCall(ident"toProp", arg)
+           elif typ == "int": prefix(newCall(nnkBracketExpr.newTree(bindSym"checked", ident"int"), arg), "$")
+           else: newCall(ident"toProp", newCall(nnkBracketExpr.newTree(bindSym"checked", ident(typ)), arg))
   result.copyLineInfo(arg)
 
 proc buildView*(kind: string, call: NimNode): NimNode {.compileTime.} =
@@ -248,7 +246,7 @@ macro primitive*(head: untyped, typ: untyped = nil): untyped =
     types[name] = newLit(t.strVal)
     var declared = false
     for key, _ in types:
-      if key != name and types[key].strVal == t.strVal: declared = true
+      if key != name and primitives.hasKey(key) and types[key].strVal == t.strVal: declared = true
     if not declared:
       # type Text* = distinct View, which converts to View
       result.add nnkTypeSection.newTree(nnkTypeDef.newTree(postfix(ident(t.strVal), "*"), newEmptyNode(),

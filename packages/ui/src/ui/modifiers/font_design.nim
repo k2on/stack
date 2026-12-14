@@ -5,6 +5,6 @@ import ../view
 
 propEnum:
   type FontDesign* = enum
-    standard, rounded, serif, monospaced
+    sansSerif, rounded, serif, monospaced
 
 inherited modifier View.fontDesign(design: FontDesign)
