@@ -44,6 +44,10 @@ proc modifiers*(name: string, props: seq[(string, string)]): Option[string] =
   of "font":
     let style = props.prop("style").get(".body")
     some(".font(" & (if style.startsWith("."): style else: ".stack(" & style & ")") & ")")
+  of "fontDesign":
+    let design = props.prop("design").get(".standard")
+    some(".fontDesign(" & (if design == ".standard": ".default" elif design.startsWith("."): design
+                           else: ".stack(" & design & ")") & ")")
   else: none(string)
 
 const support* = """
@@ -62,6 +66,18 @@ extension Font {
         case "caption": return .caption
         case "caption2": return .caption2
         default: return .body
+        }
+    }
+}
+
+extension Font.Design {
+    /// A font design from its name in a model.
+    static func stack(_ design: String) -> Font.Design {
+        switch design {
+        case "rounded": return .rounded
+        case "serif": return .serif
+        case "monospaced": return .monospaced
+        default: return .default
         }
     }
 }
@@ -122,6 +138,7 @@ proc swiftBody(sw: Swift, n: ShapeNode, model: string, depth: int): string =
       swiftBody(sw, n.body, item, depth + 1) & "\n}"
   of skChild:
     result = n.component[0].toUpperAscii & n.component[1 .. ^1] & "View(model: " & model & "." & n.slot & ")"
+    for m in n.modifiers: result.add "\n    " & swiftModifier(sw.mods, m.name, swiftProps(m.props, model))
 
 proc swiftBody(sw: Swift, nodes: seq[ShapeNode], model: string, depth: int): string =
   nodes.mapIt(swiftBody(sw, it, model, depth).indent(4)).join("\n")

@@ -36,13 +36,14 @@ type
   ShapeModifier* = object
     name*: string
     props*: seq[ShapeProp]
+    inherited*: bool     ## whether it applies to everything inside the view too
   ShapeNode* = object
+    modifiers*: seq[ShapeModifier]  ## on a primitive or a child component
     case kind*: ShapeKind
     of skView:
       view*: string      ## the primitive
       props*: seq[ShapeProp]
       children*: seq[ShapeNode]
-      modifiers*: seq[ShapeModifier]
     of skIf:
       cond*: string      ## the bool field
       then*, otherwise*: seq[ShapeNode]
@@ -168,7 +169,10 @@ proc props(b: var ComponentBuilder, call: NimNode, params: seq[Param], model: in
     else:
       # named after what it shows (title); a modifier's or a later prop also after its name (titleFont, titleSize)
       let suffix = if modifier != "": modifier elif p.name != first: p.name else: ""
-      let base = if suffix == "": nameOf(arg) elif nameOf(arg) == "value": suffix else: nameOf(arg) & capital(suffix)
+      let named = nameOf(arg)
+      let base = if suffix == "" or named.toLowerAscii.contains(p.name.toLowerAscii): named
+                 elif named == "value": suffix
+                 else: named & capital(suffix)
       let field = b.addField(model, base, if p.typ == "int": fkInt else: fkText)
       result.add set(target, field, if p.typ == "int": arg else: newCall(ident"toProp", arg))
       props.add ShapeProp(name: p.name, typ: p.typ, field: field)
@@ -245,11 +249,11 @@ proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
       var inner: seq[ShapeNode]
       result.add b.walk(modified, model, target, inner)
       let goesOn = viewType(modName)
-      if inner.len != 1 or inner[0].kind != skView:
-        error(modName & " goes on " & (if goesOn == "View": "a primitive" else: goesOn) & ", like text(...)", modified)
+      if inner.len != 1 or inner[0].kind notin {skView, skChild} or (goesOn != "View" and inner[0].kind != skView):
+        error(modName & " goes on " & (if goesOn == "View": "a view" else: goesOn) & ", like text(...)", modified)
       if goesOn != "View" and viewType(inner[0].view) != goesOn:
         error(modName & " goes on " & goesOn & ", and " & inner[0].view & " is " & viewType(inner[0].view), modified)
-      var m = ShapeModifier(name: modName)
+      var m = ShapeModifier(name: modName, inherited: isInherited(modName))
       result.add b.props(modArgs, paramsOf(modName), model, target, m.props, modName)
       inner[0].modifiers.add m
       shapes.add inner[0]
@@ -278,20 +282,22 @@ proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
 proc shapeCode(n: ShapeNode): string =
   ## Nim source that builds n.
   proc list(nodes: seq[ShapeNode]): string = "@[" & nodes.mapIt(shapeCode(it)).join(", ") & "]"
+  proc props(ps: seq[ShapeProp]): string =
+    "@[" & ps.mapIt("ShapeProp(name: " & newLit(it.name).repr & ", typ: " & newLit(it.typ).repr & ", literal: " &
+      newLit(it.literal).repr & ", field: " & newLit(it.field).repr & ")").join(", ") & "]"
+  let mods = "modifiers: @[" & n.modifiers.mapIt("ShapeModifier(name: " & newLit(it.name).repr & ", props: " &
+    props(it.props) & ", inherited: " & $it.inherited & ")").join(", ") & "]"
   case n.kind
   of skView:
-    proc props(ps: seq[ShapeProp]): string =
-      "@[" & ps.mapIt("ShapeProp(name: " & newLit(it.name).repr & ", typ: " & newLit(it.typ).repr & ", literal: " &
-        newLit(it.literal).repr & ", field: " & newLit(it.field).repr & ")").join(", ") & "]"
     "ShapeNode(kind: skView, view: " & newLit(n.view).repr & ", props: " & props(n.props) & ", children: " &
-      list(n.children) & ", modifiers: @[" & n.modifiers.mapIt("ShapeModifier(name: " & newLit(it.name).repr &
-      ", props: " & props(it.props) & ")").join(", ") & "])"
+      list(n.children) & ", " & mods & ")"
   of skIf:
     "ShapeNode(kind: skIf, cond: " & newLit(n.cond).repr & ", then: " & list(n.then) &
       ", otherwise: " & list(n.otherwise) & ")"
   of skFor: "ShapeNode(kind: skFor, list: " & newLit(n.list).repr & ", body: " & list(n.body) & ")"
   of skChild:
-    "ShapeNode(kind: skChild, slot: " & newLit(n.slot).repr & ", component: " & newLit(n.component).repr & ")"
+    "ShapeNode(kind: skChild, slot: " & newLit(n.slot).repr & ", component: " & newLit(n.component).repr & ", " &
+      mods & ")"
 
 proc viewCode(n: ShapeNode, model: string, into: string, depth: int): string =
   ## Nim statements that add n's views, read from `model`, to the seq `into`.
@@ -302,14 +308,15 @@ proc viewCode(n: ShapeNode, model: string, into: string, depth: int): string =
     result = pad & "block:\n" & pad & "  var " & kids & ": seq[View]\n"
     for c in nodes: result.add viewCode(c, model, kids, depth + 1)
     result.add pad & "  " & into & ".add " & make.replace("$kids", kids) & "\n"
+  proc props(ps: seq[ShapeProp]): string =
+    "@[" & ps.mapIt("(" & newLit(it.name).repr & ", " &
+      (if it.field == "": newLit(it.literal).repr
+       elif it.typ == "int": "$" & model & "." & it.field
+       else: model & "." & it.field) & ")").join(", ") & "]"
+  let mods = n.modifiers.mapIt("Modifier(name: " & newLit(it.name).repr & ", props: " & props(it.props) &
+    ", inherited: " & $it.inherited & ")")
   case n.kind
   of skView:
-    proc props(ps: seq[ShapeProp]): string =
-      "@[" & ps.mapIt("(" & newLit(it.name).repr & ", " &
-        (if it.field == "": newLit(it.literal).repr
-         elif it.typ == "int": "$" & model & "." & it.field
-         else: model & "." & it.field) & ")").join(", ") & "]"
-    let mods = n.modifiers.mapIt("Modifier(name: " & newLit(it.name).repr & ", props: " & props(it.props) & ")")
     wrap(n.children, "View(kind: " & newLit(n.view).repr & ", props: " & props(n.props) &
       ", children: $kids, modifiers: @[" & mods.join(", ") & "])")
   of skIf:
@@ -324,7 +331,10 @@ proc viewCode(n: ShapeNode, model: string, into: string, depth: int): string =
     for c in n.body: s.add viewCode(c, item, into, depth + 1)
     s
   of skChild:
-    pad & into & ".add " & n.component & "View(" & model & "." & n.slot & ")\n"
+    if mods.len == 0: pad & into & ".add " & n.component & "View(" & model & "." & n.slot & ")\n"
+    else:
+      pad & "block:\n" & pad & "  var child = " & n.component & "View(" & model & "." & n.slot & ")\n" &
+        pad & "  child.modifiers.add @[" & mods.join(", ") & "]\n" & pad & "  " & into & ".add child\n"
 
 proc fieldType(f: ModelField): string =
   case f.kind

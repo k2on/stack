@@ -13,7 +13,7 @@ proc up(source: string): string = "../".repeat(file(source).count('/'))
 proc links(source: string): Rule =
   result = proc (view: View, render: Render): Option[string] =
     if view.kind != "link": return none(string)
-    some("<a href=\"" & up(source) & file(view.prop("to")) & "\">" & render(view.children[0]) & "</a>")
+    some("<a href=\"" & up(source) & file(view.prop("to")) & "\"" & style(view) & ">" & render(view.children[0]) & "</a>")
 
 proc html*(page: Page): string = render([links(page.path), Rule(primitives)], page.view)
 

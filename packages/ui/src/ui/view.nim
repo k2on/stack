@@ -17,7 +17,10 @@
 ## checks, or on any View:
 ##
 ##   modifier Text.font(style: TextStyle)         # text("Docs").font(largeTitle); vstack(...).font(...) won't compile
+##   inherited modifier View.fontDesign(design: FontDesign)
 ##
+## An inherited modifier, as in SwiftUI's environment or CSS's inherited properties, applies to the view and
+## everything inside it, unless a view inside sets its own: vstack(...).fontDesign(monospaced). It goes on any View.
 ## Each platform says what a modifier does, as for primitives.
 import std/[macros, macrocache, options, sequtils, strutils]
 
@@ -25,6 +28,7 @@ type
   Modifier* = object
     name*: string
     props*: seq[(string, string)]
+    inherited*: bool   ## whether it applies to everything inside the view too, unless something sets its own
   View* = object
     kind*: string
     props*: seq[(string, string)]
@@ -49,6 +53,16 @@ proc prop*(m: Modifier, key: string): string =
   for (k, value) in m.props:
     if k == key: return value
   ""
+
+proc cascade*(view: View): View =
+  ## The view with its inherited modifiers copied onto everything inside it that doesn't set its own, for platforms
+  ## that don't inherit them (SwiftUI and CSS do).
+  result = view
+  for i in 0 ..< result.children.len:
+    for m in view.modifiers:
+      if m.inherited and not result.children[i].modifiers.anyIt(it.name == m.name):
+        result.children[i].modifiers.add m
+    result.children[i] = cascade(result.children[i])
 
 proc render*(rules: openArray[Rule], view: View): string =
   let all = @rules
@@ -84,7 +98,10 @@ proc viewType*(name: string): string {.compileTime.} =
   ## The type a primitive gives, or the type a modifier goes on: View, or a primitive's own type like Text.
   if types.hasKey(name): types[name].strVal else: "View"
 
+const inheritedModifiers = CacheTable"stack.inherited"  # name: true, for modifiers that are inherited
+
 proc isModifier*(name: string): bool {.compileTime.} = modifiers.hasKey(name)
+proc isInherited*(name: string): bool {.compileTime.} = inheritedModifiers.hasKey(name)
 
 proc enumLiteral*(typ: string, n: NimNode): string {.compileTime.} =
   ## The value n names, if typ is a prop enum and n is one of its values (title, or TextStyle.title); else "".
@@ -241,26 +258,27 @@ proc buildModified*(name: string, call: NimNode): NimNode {.compileTime.} =
   var props = nnkBracket.newTree()
   for (p, arg) in bindArgs(rest, paramsOf(name)):
     props.add nnkTupleConstr.newTree(newLit(p.name), newCall(ident"toProp", arg))
-  # let given: Text = <the view>, so the compiler checks the modifier goes on its type
   let target = viewType(name)
+  # let given = <the view>; when it isn't a Text (or, for View, anything that converts to one): an error.
+  # The view keeps its type, so text(...).fontDesign(serif).font(title) works.
+  let targetType = if target == "View": bindSym"View" else: ident(target)
   let given = genSym(nskLet, "given")
   let v = genSym(nskVar, "view")
-  let targetType = if target == "View": bindSym"View" else: ident(target)
-  # when typeof(<the view>) isnot Text: {.error: "font goes on Text".}
-  var check = nnkWhenStmt.newTree(nnkElifBranch.newTree(
-    infix(newCall(ident"typeof", call[1]), "isnot", targetType),
+  let wrong = if target == "View": prefix(newCall(ident"compiles", newCall(bindSym"View", given)), "not")
+              else: infix(newCall(ident"typeof", given), "isnot", targetType)
+  var check = nnkWhenStmt.newTree(nnkElifBranch.newTree(wrong,
     nnkPragma.newTree(newColonExpr(ident"error", newLit(name & " goes on " & target & ", and this isn't one")))))
   check.copyLineInfo(call[1])
   check[0][1].copyLineInfo(call[1])
   check[0][1][0].copyLineInfo(call[1])
-  var typed = nnkLetSection.newTree(newIdentDefs(given, targetType, call[1]))
   nnkBlockExpr.newTree(newEmptyNode(), newStmtList(
+    newLetStmt(given, call[1]),
     check,
-    typed,
     newVarStmt(v, newCall(bindSym"View", given)),
     newCall(bindSym"add", newDotExpr(v, ident"modifiers"), nnkObjConstr.newTree(bindSym"Modifier",
-      newColonExpr(ident"name", newLit(name)), newColonExpr(ident"props", prefix(props, "@")))),
-    (if target == "View": v else: newCall(ident(target), v))))
+      newColonExpr(ident"name", newLit(name)), newColonExpr(ident"props", prefix(props, "@")),
+      newColonExpr(ident"inherited", newLit(isInherited(name))))),
+    newCall(newCall(ident"typeof", given), v)))
 
 macro modifier*(head: untyped): untyped =
   ## modifier Type.name(prop: Type, ...): declares a modifier on views of a primitive's type (or on any view, with
@@ -279,6 +297,17 @@ macro modifier*(head: untyped): untyped =
   modifiers[name] = params
   forwarder(name, @[newIdentDefs(ident"args", nnkBracketExpr.newTree(ident"varargs", ident"untyped"))],
             bindSym"buildModified")
+
+macro inherited*(decl: untyped): untyped =
+  ## inherited modifier View.name(...): a modifier that applies to everything inside the view too.
+  if decl.kind != nnkCommand or not decl[0].eqIdent("modifier"): error("expected inherited modifier View.name(...)", decl)
+  let head = decl[1]
+  if head.kind notin {nnkCall, nnkObjConstr}: error("expected inherited modifier View.name(...)", decl)
+  if head[0].kind == nnkDotExpr and not head[0][0].eqIdent("View"):
+    error("an inherited modifier goes on any View", head[0][0])
+  let name = (if head[0].kind == nnkDotExpr: head[0][1] else: head[0]).strVal
+  inheritedModifiers[name] = newLit(true)
+  newCall(bindSym"modifier", head)
 
 macro propEnum*(body: untyped): untyped =
   ## propEnum:

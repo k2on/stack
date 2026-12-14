@@ -1,5 +1,5 @@
 ## Renders views as HTML.
-import std/[options, strutils]
+import std/[options, sequtils, strutils]
 import ui
 
 proc escapeHtml*(s: string): string = s.multiReplace(("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"))
@@ -21,28 +21,45 @@ proc fontStyle(style: string): FontStyle =
   of "caption2": ("small", 11, 400)
   else: ("p", 17, 400)
 
-proc fontCss(view: View): string =
-  ## CSS for the view's font modifier, if it has one. Sizes are in rem, so they follow the reader's text size.
-  let font = view.getModifier("font")
-  if font.isNone: return ""
-  let f = fontStyle(font.get.prop("style"))
-  "font-size:" & formatFloat(f.size / 16, ffDecimal, 4).strip(leading = false, chars = {'0'}).strip(
-    leading = false, chars = {'.'}) & "rem;font-weight:" & $f.weight & ";margin:0"
+proc rem(px: int): string =
+  formatFloat(px / 16, ffDecimal, 4).strip(leading = false, chars = {'0'}).strip(leading = false, chars = {'.'}) & "rem"
+
+proc fontFamily(design: string): string =
+  case design
+  of "monospaced": "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
+  of "serif": "ui-serif,Georgia,serif"
+  of "rounded": "ui-rounded,system-ui,sans-serif"
+  else: "system-ui,sans-serif"
+
+proc css*(view: View): string =
+  ## CSS for the view's modifiers that ui declares. Inherited ones are CSS properties that inherit too, so they
+  ## reach everything inside. Sizes are in rem, so they follow the reader's text size.
+  var parts: seq[string]
+  for m in view.modifiers:
+    case m.name
+    of "font":
+      let f = fontStyle(m.prop("style"))
+      parts.add "font-size:" & rem(f.size) & ";font-weight:" & $f.weight & ";margin:0"
+    of "fontDesign": parts.add "font-family:" & fontFamily(m.prop("design"))
+    else: discard
+  parts.join(";")
+
+proc style*(view: View, base = ""): string =
+  ## The style attribute for an element showing this view: base CSS, then its modifiers'.
+  let all = [base, css(view)].filterIt(it != "").join(";")
+  if all == "": "" else: " style=\"" & all & "\""
 
 proc primitives*(view: View, render: Render): Option[string] =
   proc children(): string =
     for c in view.children: result.add render(c)
-  proc style(css: string): string =
-    let all = css & (if css != "" and fontCss(view) != "": ";" else: "") & fontCss(view)
-    if all == "": "" else: " style=\"" & all & "\""
   case view.kind
   of "text":
     # text with a font style is the matching element: largeTitle is <h1>, title <h2>, body <p>, caption <small>
     let font = view.getModifier("font")
     let tag = if font.isSome: fontStyle(font.get.prop("style")).tag else: "span"
-    some("<" & tag & style("") & ">" & escapeHtml(view.prop("value")) & "</" & tag & ">")
-  of "vstack": some("<div" & style("display:flex;flex-direction:column") & ">" & children() & "</div>")
-  of "hstack": some("<div" & style("display:flex;flex-direction:row") & ">" & children() & "</div>")
+    some("<" & tag & style(view) & ">" & escapeHtml(view.prop("value")) & "</" & tag & ">")
+  of "vstack": some("<div" & style(view, "display:flex;flex-direction:column") & ">" & children() & "</div>")
+  of "hstack": some("<div" & style(view, "display:flex;flex-direction:row") & ">" & children() & "</div>")
   else: none(string)
 
 proc html*(view: View): string = render([Rule(primitives)], view)
