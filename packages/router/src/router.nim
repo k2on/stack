@@ -1,13 +1,14 @@
 ## File-based routes. Each `name.nim` in an app folder is a page at /name (index.nim is /), with a `page*(): View`
-## proc. Two macros turn the folder into typed routes:
+## proc, except layout.nim: if there is one, its `layout*(db: Db, page: View): View` wraps every page (a header,
+## a sidebar, the theme in use). Two macros turn the folder into typed routes:
 ##
 ##   routes.nim:  routeEnum("app")   the `Route` enum, its paths and toProp, so pages can link to a Route
-##   main.nim:    routePages("app")  imports the pages, and defines view(Route, Db) and router()
+##   main.nim:    routePages("app")  imports the pages and the layout, and defines view(Route, Db) and router()
 ##
 ## Every proc returning View in a page is a component (see ui), with no pragma, except one that takes a View (a
 ## layout): a page is plain Nim, so editors check it as it is, and routePages compiles it as components. Errors
 ## point at the page itself.
-import std/[algorithm, hashes, macros, options, os, strutils]
+import std/[algorithm, hashes, macros, options, os, sequtils, strutils]
 import data, ui
 export data  # its API is in data's terms: navigate is a Msg, current reads a Db
 
@@ -47,7 +48,8 @@ proc current*(db: Db): string = db.latest(location, "/")
 
 proc pageNames(dir: string): seq[string] =
   for kind, p in walkDir(dir):
-    if kind in {pcFile, pcLinkToFile} and p.endsWith(".nim"): result.add p.extractFilename.changeFileExt("")
+    if kind in {pcFile, pcLinkToFile} and p.endsWith(".nim") and p.extractFilename != "layout.nim":
+      result.add p.extractFilename.changeFileExt("")
   result.sort()
   if result.len == 0: error("no pages in " & dir)
 
@@ -151,19 +153,21 @@ macro pageModule*(file: static string): untyped =
   result.add newCall(bindSym"pageBody", newLit(file))
 
 macro routePages*(dir: untyped): untyped =
-  ## Imports every page as <name>Page, then defines view(Route, Db): View, and router(): Router and
-  ## router(layout): Router. A page is
+  ## Imports every page as <name>Page and layout.nim, if there is one, as appLayout, then defines
+  ## view(Route, Db): View, and router(): Router, in the layout, and router(layout): Router. A page is
   ## `page*(db: Db): View` if it shows the app's data, else `page*(): View`. Each page comes in through a module in
   ## the user's cache folder that runs pageModule on it.
   let base = folder(dir)
   let names = pageNames(base)
   let stubs = getEnv("XDG_CACHE_HOME", getHomeDir() / ".cache") / "nim" / "router-pages" / $abs(hash(base))
   discard staticExec("mkdir -p '" & stubs & "'")
+  var hasLayout = false  # walkDir, unlike fileExists, works when compiling to JavaScript
+  for _, p in walkDir(base): hasLayout = hasLayout or p.extractFilename == "layout.nim"
   result = newStmtList()
-  for name in names:
-    let stub = stubs / name & "Page.nim"
+  for (name, alias) in names.mapIt((it, it & "Page")) & (if hasLayout: @[("layout", "appLayout")] else: @[]):
+    let stub = stubs / alias & ".nim"
     writeFile(stub, "from router import pageModule, pageBody\npageModule(" & newLit(base / name & ".nim").repr & ")\n")
-    result.add nnkImportStmt.newTree(nnkInfix.newTree(ident"as", newLit(stub.changeFileExt("")), ident(name & "Page")))
+    result.add nnkImportStmt.newTree(nnkInfix.newTree(ident"as", newLit(stub.changeFileExt("")), ident(alias)))
   result.add newProc(postfix(ident"view", "*"), [ident"View", newIdentDefs(ident"r", ident"Route"),
                                                 newIdentDefs(ident"db", bindSym"Db")],
     newStmtList(routeCase(names, proc (name: string): NimNode =
@@ -173,5 +177,6 @@ macro routePages*(dir: untyped): untyped =
                           nnkElse.newTree(newCall(page))))))
   result.add parseStmt("proc router*(): Router =\n  var pages: seq[Page]\n" &
                        "  proc routeView(r: Route): proc (db: Db): View = (proc (db: Db): View = view(r, db))\n" &
-                       "  for r in allRoutes: pages.add page(path(r), routeView(r))\n  router(pages)\n" &
+                       "  for r in allRoutes: pages.add page(path(r), routeView(r))\n" &
+                       "  router(pages" & (if hasLayout: ", appLayout.layout" else: "") & ")\n" &
                        "proc router*(layout: Layout): Router =\n  result = router()\n  result.layout = layout")

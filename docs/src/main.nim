@@ -7,6 +7,6 @@ import routes
 routePages("app")
 
 when defined(js):
-  start(router(indexPage.layout))
+  start(router())
 else:
-  writeSpa(router(indexPage.layout), "build/docs", indexPage.themes, title = "Stack")
+  writeSpa(router(), "build/docs", appLayout.themes, title = "Stack")
