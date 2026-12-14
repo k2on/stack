@@ -1,6 +1,0 @@
-[package]
-name = "router-macros"
-edition = "2024"
-
-[lib]
-proc-macro = true

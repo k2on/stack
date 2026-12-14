@@ -1,0 +1,149 @@
+## File-based routes. Each `name.nim` in an app folder is a page at /name (index.nim is /), with a `page*(): View`
+## proc. Two macros turn the folder into typed routes:
+##
+##   routes.nim:  routeEnum("app")   the `Route` enum, its paths and toProp, so pages can link to a Route
+##   main.nim:    routePages("app")  imports the pages, and defines view(Route) and router()
+##
+## Every proc returning View in a page is a component (see ui), with no pragma: a page is plain Nim, so editors check
+## it as it is, and routePages compiles it as components. Errors point at the page itself.
+import std/[algorithm, hashes, macros, options, os, strutils]
+import data, ui
+
+type
+  Page* = object
+    path*: string
+    view*: View
+  Router* = object
+    pages*: seq[Page]
+
+# A link to a path, or to a route: link(Route.text, text("Text")).
+primitive link(to: string, child: View)
+
+proc page*(path: string, view: View): Page = Page(path: path, view: view)
+proc router*(pages: openArray[Page]): Router = Router(pages: @pages)
+
+const location* = attribute[string]("router/path")
+  ## The path shown.
+
+proc navigate*(to: string): Msg = location.msg(to)
+  ## The message to show the page at a path.
+
+proc current*(db: Db): string = db.latest(location, "/")
+  ## The path shown.
+
+# ---- the macros ----
+
+proc pageNames(dir: string): seq[string] =
+  for kind, p in walkDir(dir):
+    if kind in {pcFile, pcLinkToFile} and p.endsWith(".nim"): result.add p.extractFilename.changeFileExt("")
+  result.sort()
+  if result.len == 0: error("no pages in " & dir)
+
+proc folder(dir: NimNode): string =
+  ## The page folder, relative to the module that calls the macro.
+  if dir.kind notin {nnkStrLit, nnkRStrLit, nnkTripleStrLit}: error("expected the page folder as a string literal", dir)
+  parentDir(dir.lineInfoObj.filename) / dir.strVal
+
+proc pathOf(name: string): string = (if name == "index": "/" else: "/" & name)
+
+proc routeCase(names: seq[string], body: proc (name: string): NimNode): NimNode =
+  ## case r of Route.<name>: <body(name)> ...
+  result = nnkCaseStmt.newTree(ident"r")
+  for name in names:
+    result.add nnkOfBranch.newTree(nnkDotExpr.newTree(ident"Route", ident(name)), body(name))
+
+macro routeEnum*(dir: untyped): untyped =
+  ## type Route* {.pure.} = enum <page names>, with path(Route): string, toProp (the path, so a Route can be a
+  ## link's `to`) and allRoutes.
+  let names = pageNames(folder(dir))
+  let enumTy = nnkEnumTy.newTree(newEmptyNode())
+  for name in names: enumTy.add ident(name)
+  result = newStmtList(
+    nnkTypeSection.newTree(nnkTypeDef.newTree(
+      nnkPragmaExpr.newTree(postfix(ident"Route", "*"), nnkPragma.newTree(ident"pure")), newEmptyNode(), enumTy)),
+    newProc(postfix(ident"path", "*"), [ident"string", newIdentDefs(ident"r", ident"Route")],
+            newStmtList(routeCase(names, proc (name: string): NimNode = newLit(pathOf(name))))))
+  result.add parseStmt("proc toProp*(r: Route): string = path(r)")
+  result.add parseStmt("const allRoutes* = block:\n  var all: seq[Route]\n  for r in Route: all.add r\n  all")
+
+proc absolute(n: NimNode, dir: string): NimNode =
+  ## An import of a module path relative to the page (../routes), as an absolute path.
+  case n.kind
+  of nnkInfix:
+    if n[0].eqIdent("as"):
+      n[1] = absolute(n[1], dir)
+      return n
+    let path = n.repr.replace(" ", "")
+    if not path.startsWith("."): return n
+    if n[2].kind == nnkBracket:  # ../[a, b]
+      result = nnkBracket.newTree()
+      for m in n[2]: result.add newLit(normalizedPath(dir / n[1].repr.replace(" ", "") / m.repr))
+      return
+    newLit(normalizedPath(dir / path))
+  of nnkPrefix, nnkStrLit:
+    if n.kind == nnkPrefix and n[1].kind == nnkBracket:  # ../[a, b]
+      result = nnkBracket.newTree()
+      for m in n[1]: result.add newLit(normalizedPath(dir / n[0].strVal / m.repr))
+      return
+    let path = (if n.kind == nnkStrLit: n.strVal else: n.repr.replace(" ", ""))
+    if path.startsWith("."): newLit(normalizedPath(dir / path)) else: n
+  else: n
+
+proc pageCode(file: string): NimNode =
+  ## The page's code, with imports of paths relative to the page made absolute.
+  result = parseStmt(staticRead(file), file)
+  let dir = parentDir(file)
+  for i in 0 ..< result.len:
+    let st = result[i]
+    case st.kind
+    of nnkImportStmt, nnkIncludeStmt:
+      var paths = st.kind.newTree()
+      for m in st:
+        let a = absolute(m, dir)
+        if a.kind == nnkBracket:
+          for x in a: paths.add x
+        else: paths.add a
+      paths.copyLineInfo(st)
+      result[i] = paths
+    of nnkFromStmt, nnkImportExceptStmt: st[0] = absolute(st[0], dir)
+    else: discard
+
+macro pageBody*(file: static string): untyped =
+  ## The page's code after its imports, with every proc returning View made a component.
+  result = newStmtList()
+  let code = pageCode(file)
+  var views: seq[string]
+  for st in code:
+    if isViewProc(st): views.add procName(st)
+  for st in code:
+    if st.kind in {nnkImportStmt, nnkFromStmt, nnkImportExceptStmt}: continue
+    result.add(if isViewProc(st): viewComponent(st, views) else: st)
+
+macro pageModule*(file: static string): untyped =
+  ## A page's code, with every proc returning View made a component. It is read from the page file, so errors in it
+  ## point there. The page's imports come first, and the components after them, so they know the primitives,
+  ## and modifiers the page imports.
+  result = newStmtList()
+  # the components replace calls to primitives with their data, so an import a page needs can look unused
+  result.add parseStmt("{.warning[UnusedImport]: off.}")
+  for st in pageCode(file):
+    if st.kind in {nnkImportStmt, nnkFromStmt, nnkImportExceptStmt}: result.add st
+  result.add newCall(bindSym"pageBody", newLit(file))
+
+macro routePages*(dir: untyped): untyped =
+  ## Imports every page as <name>Page, then defines view(Route): View and router(): Router. Each page comes in
+  ## through a module in the user's cache folder that runs pageModule on it.
+  let base = folder(dir)
+  let names = pageNames(base)
+  let stubs = getEnv("XDG_CACHE_HOME", getHomeDir() / ".cache") / "nim" / "stack-pages" / $abs(hash(base))
+  discard staticExec("mkdir -p '" & stubs & "'")
+  result = newStmtList()
+  for name in names:
+    let stub = stubs / name & "Page.nim"
+    writeFile(stub, "from router import pageModule, pageBody\npageModule(" & newLit(base / name & ".nim").repr & ")\n")
+    result.add nnkImportStmt.newTree(nnkInfix.newTree(ident"as", newLit(stub.changeFileExt("")), ident(name & "Page")))
+  result.add newProc(postfix(ident"view", "*"), [ident"View", newIdentDefs(ident"r", ident"Route")],
+    newStmtList(routeCase(names, proc (name: string): NimNode =
+      newCall(nnkDotExpr.newTree(ident(name & "Page"), ident"page")))))
+  result.add parseStmt("proc router*(): Router =\n  var pages: seq[Page]\n" &
+                       "  for r in allRoutes: pages.add page(path(r), view(r))\n  router(pages)")

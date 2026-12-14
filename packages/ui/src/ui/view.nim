@@ -1,0 +1,339 @@
+## Views as data: a kind, string props and children. Platforms render them with rules, tried in order; the first
+## that knows a view's kind renders it.
+##
+## ui knows no particular view. Packages declare primitives, each a kind of view with props and child views:
+##
+##   primitive text(value: string): Text          # its own type, which converts to View
+##   primitive vstack(children: varargs[View])
+##   primitive link(to: string, child: View)      # in router
+##
+## Props are string, int or an enum declared with propEnum; Option[...] makes one optional, given by name. Views
+## follow the props, and a varargs[View] last takes the rest. A primitive is a macro that builds the View, so a
+## varargs child list can hold if, case and for:
+##   vstack(text("A"), if done: text("✓") else: text("…"), for i in 0 ..< 3: text($i))
+## A string prop can be given anything with a `toProp` proc turning it into one (router's routes have one).
+##
+## Modifiers change a view, and are written as methods on it. Each goes on views of one type, which the compiler
+## checks, or on any View:
+##
+##   modifier Text.font(style: TextStyle)         # text("Docs").font(largeTitle); vstack(...).font(...) won't compile
+##   inherited modifier View.fontDesign(design: FontDesign)
+##
+## An inherited modifier, like SwiftUI's .font or CSS's inherited properties, applies to the view and
+## everything inside it, unless a view inside sets its own: vstack(...).fontDesign(monospaced). It goes on any View.
+## Each platform says what a modifier does, as for primitives.
+import std/[macros, macrocache, options, sequtils, strutils]
+
+type
+  Modifier* = object
+    name*: string
+    props*: seq[(string, string)]
+    inherited*: bool   ## whether it applies to everything inside the view too, unless something sets its own
+  View* = object
+    kind*: string
+    props*: seq[(string, string)]
+    children*: seq[View]
+    modifiers*: seq[Modifier]
+  Render* = proc (view: View): string
+  Rule* = proc (view: View, render: Render): Option[string]
+
+proc prop*(v: View, key: string): string =
+  for (k, value) in v.props:
+    if k == key: return value
+  ""
+
+proc has*(v: View, key: string): bool = v.props.anyIt(it[0] == key)
+
+proc getModifier*(v: View, name: string): Option[Modifier] =
+  ## The view's last modifier of this name, if it has one.
+  for m in v.modifiers:
+    if m.name == name: result = some(m)
+
+proc prop*(m: Modifier, key: string): string =
+  for (k, value) in m.props:
+    if k == key: return value
+  ""
+
+proc cascade*(view: View): View =
+  ## The view with its inherited modifiers copied onto everything inside it that doesn't set its own, for platforms
+  ## that don't inherit them (SwiftUI and CSS do).
+  result = view
+  for i in 0 ..< result.children.len:
+    for m in view.modifiers:
+      if m.inherited and not result.children[i].modifiers.anyIt(it.name == m.name):
+        result.children[i].modifiers.add m
+    result.children[i] = cascade(result.children[i])
+
+proc render*(rules: openArray[Rule], view: View): string =
+  let all = @rules
+  proc renderChild(child: View): string = render(all, child)
+  for rule in rules:
+    let html = rule(view, renderChild)
+    if html.isSome: return html.get
+  raise newException(ValueError, "no renderer for " & view.kind)
+
+proc toProp*(s: string): string = s
+proc checked*[T](value: T): T = value
+  ## value, which must already be a T: what props use to check their type.
+
+proc addView*(views: var seq[View], view: View) = views.add view
+proc addView*(views: var seq[View], more: openArray[View]) = views.add more
+
+# ---- declaring primitives ----
+
+type
+  ParamKind* = enum pkProp, pkView, pkViews  ## a prop, one child view, the rest of the children
+  Param* = object
+    name*: string
+    kind*: ParamKind
+    typ*: string       ## for a prop: "string" or "int"
+    optional*: bool    ## for a prop: given by name, or left out
+
+const primitives = CacheTable"stack.primitives"  # name: its params, as (name, kind, typ, optional) tuples
+const primitiveNames = CacheSeq"stack.primitiveNames"
+const modifiers = CacheTable"stack.modifiers"    # name: its params, as for primitives
+const enums = CacheTable"stack.enums"            # name: its values
+const types = CacheTable"stack.types"            # a primitive's or a modifier's name: the type it gives or takes
+
+proc viewType*(name: string): string {.compileTime.} =
+  ## The type a primitive gives, or the type a modifier goes on: View, or a primitive's own type like Text.
+  if types.hasKey(name): types[name].strVal else: "View"
+
+const inheritedModifiers = CacheTable"stack.inherited"  # name: true, for modifiers that are inherited
+
+proc isModifier*(name: string): bool {.compileTime.} = modifiers.hasKey(name)
+proc isInherited*(name: string): bool {.compileTime.} = inheritedModifiers.hasKey(name)
+
+proc enumLiteral*(typ: string, n: NimNode): string {.compileTime.} =
+  ## The value n names, if typ is a prop enum and n is one of its values (title, or TextStyle.title); else "".
+  if not enums.hasKey(typ): return ""
+  let v = if n.kind == nnkDotExpr and n[0].eqIdent(typ): n[1] else: n
+  if v.kind != nnkIdent: return ""
+  for value in enums[typ]:
+    if v.eqIdent(value.strVal): return value.strVal
+
+proc isPrimitive*(name: string): bool {.compileTime.} = primitives.hasKey(name)
+
+proc primitiveList*(unused: string): seq[string] {.compileTime.} =
+  ## The declared primitives. (It takes an argument because, with none, Nim would work it out once, before other
+  ## packages declare theirs.)
+  for name in primitiveNames: result.add name.strVal
+
+proc paramsOf*(name: string): seq[Param] {.compileTime.} =
+  ## A primitive's or a modifier's params.
+  for p in (if primitives.hasKey(name): primitives[name] else: modifiers[name]):
+    result.add Param(name: p[0].strVal, kind: ParamKind(p[1].intVal), typ: p[2].strVal, optional: p[3].boolVal)
+
+proc bindArgs*(call: NimNode, params: seq[Param]): seq[(Param, NimNode)] {.compileTime.} =
+  ## Each argument of a call to a primitive with its param, in the params' order. Named arguments go to their
+  ## param, the rest in order to the params that aren't optional, and a varargs[View] takes what is left.
+  let usage = "expected " & call[0].repr & "(" & params.mapIt(
+    if it.optional: it.name & " = " & it.typ elif it.kind == pkViews: "children..." else: it.name).join(", ") & ")"
+  var named: seq[(string, NimNode)]
+  var positional: seq[NimNode]
+  for arg in call[1 .. ^1]:
+    if arg.kind == nnkExprEqExpr: named.add (arg[0].strVal, arg[1])
+    else: positional.add arg
+  var next = 0
+  for p in params:
+    var given = false
+    for (name, value) in named:
+      if name == p.name: result.add (p, value); given = true
+    if given or p.optional: continue
+    if p.kind == pkViews:
+      while next < positional.len: result.add (p, positional[next]); inc next
+    elif next < positional.len: result.add (p, positional[next]); inc next
+    else: error(usage, call)
+  if next < positional.len: error(usage, positional[next])
+  for (name, value) in named:
+    if not params.anyIt(it.name == name): error(usage & "; no param " & name, value)
+
+proc collect(n, into: NimNode): NimNode =
+  ## Code that adds the views n gives to `into`: a view, a seq of views, or an if, case or for giving them.
+  case n.kind
+  of nnkStmtList, nnkStmtListExpr:
+    result = newStmtList()
+    for c in n: result.add collect(c, into)
+  of nnkLetSection, nnkVarSection, nnkConstSection, nnkDiscardStmt, nnkCommentStmt: result = n
+  of nnkIfStmt, nnkIfExpr, nnkCaseStmt, nnkWhenStmt:
+    result = if n.kind == nnkIfExpr: nnkIfStmt.newTree() else: n.kind.newTree()
+    for i, branch in n:
+      if n.kind == nnkCaseStmt and i == 0: result.add branch; continue
+      let kind = case branch.kind
+        of nnkElifExpr: nnkElifBranch
+        of nnkElseExpr: nnkElse
+        else: branch.kind
+      var b = kind.newTree(branch[0 ..< branch.len - 1])
+      b.add collect(branch[^1], into)
+      result.add b
+  of nnkForStmt:
+    result = nnkForStmt.newTree(n[0 ..< n.len - 1])
+    result.add collect(n[^1], into)
+  else: result = newCall(bindSym"addView", into, n)
+
+proc propCode*(typ: string, arg: NimNode): NimNode {.compileTime.} =
+  ## The string a prop of type typ holds for arg, checking arg's type: an int, the enum, or for a string anything
+  ## with a `toProp` (a route, say).
+  result = if typ == "string": newCall(ident"toProp", arg)
+           elif typ == "int": prefix(newCall(nnkBracketExpr.newTree(bindSym"checked", ident"int"), arg), "$")
+           else: newCall(ident"toProp", newCall(nnkBracketExpr.newTree(bindSym"checked", ident(typ)), arg))
+  result.copyLineInfo(arg)
+
+proc buildView*(kind: string, call: NimNode): NimNode {.compileTime.} =
+  ## The View a call to a primitive builds. Used by the macros `primitive` declares.
+  let kids = genSym(nskVar, "kids")
+  var props = nnkBracket.newTree()
+  var body = newStmtList(nnkVarSection.newTree(newIdentDefs(kids, nnkBracketExpr.newTree(ident"seq", bindSym"View"))))
+  for (p, arg) in bindArgs(call, paramsOf(kind)):
+    case p.kind
+    of pkProp: props.add nnkTupleConstr.newTree(newLit(p.name), propCode(p.typ, arg))
+    of pkView: body.add newCall(bindSym"addView", kids, arg)
+    of pkViews: body.add collect(arg, kids)
+  let view = nnkObjConstr.newTree(bindSym"View", newColonExpr(ident"kind", newLit(kind)),
+    newColonExpr(ident"props", prefix(props, "@")), newColonExpr(ident"children", kids))
+  body.add(if viewType(kind) == "View": view else: newCall(ident(viewType(kind)), view))
+  nnkBlockExpr.newTree(newEmptyNode(), body)
+
+proc parseParams(head: NimNode, what: string): NimNode {.compileTime.} =
+  ## A declaration's params, as the registries keep them.
+  if head.kind notin {nnkCall, nnkObjConstr} or head[0].kind != nnkIdent:
+    error("expected " & what & " name(param: Type, ...)", head)
+  result = nnkBracket.newTree()
+  var seen = pkProp
+  for p in head[1 .. ^1]:
+    if p.kind != nnkExprColonExpr: error("expected param: Type", p)
+    var t = p[1]
+    var optional = false
+    if t.kind == nnkBracketExpr and t[0].eqIdent("Option"):
+      optional = true
+      t = t[1]
+    var pk = pkProp
+    var typ = ""
+    if t.kind == nnkIdent and (t.eqIdent("string") or t.eqIdent("int") or enums.hasKey(t.strVal)): typ = t.strVal
+    elif t.eqIdent("View"): pk = pkView
+    elif t.kind == nnkBracketExpr and t[0].eqIdent("varargs") and t[1].eqIdent("View"): pk = pkViews
+    else: error("params are string, int, a propEnum, Option of those, View or varargs[View]", p[1])
+    if optional and pk != pkProp: error("only props can be optional", p[1])
+    if not optional:
+      if pk < seen or seen == pkViews: error("props come first, then views, then one varargs[View]", p)
+      seen = pk
+    result.add nnkTupleConstr.newTree(newLit(p[0].strVal), newLit(ord(pk)), newLit(typ), newLit(optional))
+
+proc forwarder(name: string, params: seq[NimNode], build: NimNode): NimNode =
+  ## macro name*(<params>): untyped = build(name, <the call, rebuilt>)
+  let call = ident"call"
+  newProc(postfix(ident(name), "*"),
+    @[ident"untyped"] & params,  # untyped, so text(...) keeps its type, Text
+    newStmtList(
+      newVarStmt(call, newCall(bindSym"newCall", newCall(bindSym"ident", newLit(name)))),
+      nnkForStmt.newTree(ident"a", newCall(bindSym"children", ident"args"), newCall(bindSym"add", call, ident"a")),
+      newCall(bindSym"copyLineInfo", call, ident"args"),
+      newCall(build, newLit(name), call)),
+    nnkMacroDef)
+
+macro primitive*(head: untyped, typ: untyped = nil): untyped =
+  ## primitive name(prop: string, other: Option[int], child: View, children: varargs[View]): declares a kind of
+  ## view and defines the macro name(...), which builds it. With `: Type` after it, the view has its own type,
+  ## distinct from View but converting to it, which modifiers can be declared on.
+  let params = parseParams(head, "primitive")
+  let name = head[0].strVal
+  primitives[name] = params
+  primitiveNames.add newLit(name)
+  result = newStmtList()
+  if typ != nil:
+    let t = if typ.kind == nnkStmtList: typ[0] else: typ
+    if t.kind != nnkIdent: error("expected a type name", t)
+    types[name] = newLit(t.strVal)
+    var declared = false
+    for key, _ in types:
+      if key != name and primitives.hasKey(key) and types[key].strVal == t.strVal: declared = true
+    if not declared:
+      # type Text* = distinct View, which converts to View
+      result.add nnkTypeSection.newTree(nnkTypeDef.newTree(postfix(ident(t.strVal), "*"), newEmptyNode(),
+        nnkDistinctTy.newTree(bindSym"View")))
+      result.add nnkConverterDef.newTree(postfix(ident("to" & t.strVal & "View"), "*"), newEmptyNode(), newEmptyNode(),
+        nnkFormalParams.newTree(bindSym"View", newIdentDefs(ident"view", ident(t.strVal))), newEmptyNode(),
+        newEmptyNode(), newStmtList(newCall(bindSym"View", ident"view")))
+  result.add forwarder(name, @[newIdentDefs(ident"args", nnkBracketExpr.newTree(ident"varargs", ident"untyped"))],
+                       bindSym"buildView")
+
+proc buildModified*(name: string, call: NimNode): NimNode {.compileTime.} =
+  ## The View a call to a modifier gives: its first argument, with the modifier added. Used by the macros
+  ## `modifier` declares.
+  if call.len < 2: error("expected a view to modify", call)
+  var rest = newCall(call[0])
+  rest.copyLineInfo(call)
+  for a in call[2 .. ^1]: rest.add a
+  var props = nnkBracket.newTree()
+  for (p, arg) in bindArgs(rest, paramsOf(name)):
+    props.add nnkTupleConstr.newTree(newLit(p.name), propCode(p.typ, arg))
+  let target = viewType(name)
+  # let given = <the view>; when it isn't a Text (or, for View, anything that converts to one): an error.
+  # The view keeps its type, so text(...).fontDesign(serif).font(title) works.
+  let targetType = if target == "View": bindSym"View" else: ident(target)
+  let given = genSym(nskLet, "given")
+  let v = genSym(nskVar, "view")
+  let wrong = if target == "View": prefix(newCall(ident"compiles", newCall(bindSym"View", given)), "not")
+              else: infix(newCall(ident"typeof", given), "isnot", targetType)
+  var check = nnkWhenStmt.newTree(nnkElifBranch.newTree(wrong,
+    nnkPragma.newTree(newColonExpr(ident"error", newLit(name & " goes on " & target & ", and this isn't one")))))
+  check.copyLineInfo(call[1])
+  check[0][1].copyLineInfo(call[1])
+  check[0][1][0].copyLineInfo(call[1])
+  nnkBlockExpr.newTree(newEmptyNode(), newStmtList(
+    newLetStmt(given, call[1]),
+    check,
+    newVarStmt(v, newCall(bindSym"View", given)),
+    newCall(bindSym"add", newDotExpr(v, ident"modifiers"), nnkObjConstr.newTree(bindSym"Modifier",
+      newColonExpr(ident"name", newLit(name)), newColonExpr(ident"props", prefix(props, "@")),
+      newColonExpr(ident"inherited", newLit(isInherited(name))))),
+    newCall(newCall(ident"typeof", given), v)))
+
+macro modifier*(head: untyped): untyped =
+  ## modifier Type.name(prop: Type, ...): declares a modifier on views of a primitive's type (or on any view, with
+  ## View. or no type), with props only, and defines the macro name(view, ...), so view.name(...) gives the view
+  ## with it, of the same type.
+  var head = head
+  var target = "View"
+  if head.kind in {nnkCall, nnkObjConstr} and head[0].kind == nnkDotExpr:
+    target = head[0][0].strVal
+    head = nnkCall.newTree(@[head[0][1]] & head[1 .. ^1])
+  let params = parseParams(head, "modifier")
+  let name = head[0].strVal
+  if target != "View": types[name] = newLit(target)
+  for p in params:
+    if ParamKind(p[1].intVal) != pkProp: error("a modifier's params are props", head)
+  modifiers[name] = params
+  forwarder(name, @[newIdentDefs(ident"args", nnkBracketExpr.newTree(ident"varargs", ident"untyped"))],
+            bindSym"buildModified")
+
+macro inherited*(decl: untyped): untyped =
+  ## inherited modifier View.name(...): a modifier that applies to everything inside the view too.
+  if decl.kind != nnkCommand or not decl[0].eqIdent("modifier"): error("expected inherited modifier View.name(...)", decl)
+  let head = decl[1]
+  if head.kind notin {nnkCall, nnkObjConstr}: error("expected inherited modifier View.name(...)", decl)
+  if head[0].kind == nnkDotExpr and not head[0][0].eqIdent("View"):
+    error("an inherited modifier goes on any View", head[0][0])
+  let name = (if head[0].kind == nnkDotExpr: head[0][1] else: head[0]).strVal
+  inheritedModifiers[name] = newLit(true)
+  newCall(bindSym"modifier", head)
+
+macro propEnum*(body: untyped): untyped =
+  ## propEnum:
+  ##   type TextStyle* = enum largeTitle, title, ...
+  ## An enum that can be a prop: it is pure, its values can be written alone (title) where that is clear, and the
+  ## prop is the value's name.
+  let section = if body.kind == nnkStmtList: body[0] else: body
+  if section.kind != nnkTypeSection or section.len != 1 or section[0][2].kind != nnkEnumTy:
+    error("expected one enum type", body)
+  let def = section[0]
+  var nameNode = def[0]
+  if nameNode.kind == nnkPragmaExpr: nameNode = nameNode[0]
+  def[0] = nnkPragmaExpr.newTree(nameNode, nnkPragma.newTree(ident"pure"))
+  let name = (if nameNode.kind == nnkPostfix: nameNode[1] else: nameNode).strVal
+  var values = nnkBracket.newTree()
+  for v in def[2][1 .. ^1]: values.add newLit((if v.kind == nnkEnumFieldDef: v[0] else: v).strVal)
+  enums[name] = values
+  result = newStmtList(section,
+    newProc(postfix(ident"toProp", "*"), [ident"string", newIdentDefs(ident"value", ident(name))],
+            prefix(ident"value", "$")))

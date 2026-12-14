@@ -1,8 +1,0 @@
-[package]
-name = "router"
-edition = "2024"
-
-[dependencies]
-data.path = "../data"
-router-macros.path = "../router-macros"
-ui.path = "../ui"

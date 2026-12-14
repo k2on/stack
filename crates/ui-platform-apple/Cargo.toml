@@ -1,6 +1,0 @@
-[package]
-name = "ui-platform-apple"
-edition = "2024"
-
-[dependencies]
-ui.path = "../ui"

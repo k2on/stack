@@ -1,0 +1,97 @@
+## Themes: design tokens (colors and type) that platforms turn into their native styling. A theme carries its
+## light and dark colors, and follows the system's light or dark mode live:
+##
+##   theme = standard                                       # one theme
+##   theme = switchable(default = standard, options = [terminal])  # the app can switch theme at runtime
+##
+## A theme of your own changes what differs from the standard one:
+##   const terminal = Theme(name: "terminal", design: monospaced,
+##                          light: Palette(primary: "#1a7f37"), dark: darkPalette(primary = "#3fb950"))
+## and one with no dark mode gives the same palette for both.
+##
+## Which theme is in use is the app's state: the platform shows the one it names.
+##
+## Every theme is compiled in, so switching costs no loading. On the web the tokens are CSS variables: light and
+## dark switch through prefers-color-scheme and themes through a data-theme attribute, with no re-render. In
+## SwiftUI colors resolve per light or dark mode as they draw, and switching theme rebuilds the root once.
+import modifiers/[font, font_design, color]
+
+type
+  Palette* = object
+    ## Colors as hex, #rrggbb, by role. The defaults are the standard light ones.
+    primary* = "#000000"
+    secondary* = "#6e6e73"
+    accent* = "#0071e3"
+    surface* = "#ffffff"
+  TypeToken* = object
+    ## How a text style looks; anything left out is the platform's default for the style.
+    face* = ""      ## a font family, or "" for the system font
+    size* = 0       ## in points (px on the web), or 0 for the style's size
+    weight* = 0     ## 100 to 900, or 0 for the style's weight
+  Theme* = object
+    name* = "standard"                        ## for switching to it: letters, digits, - and _
+    light*: Palette                           ## colors in light mode
+    dark* = Palette(primary: "#ffffff", secondary: "#98989d", accent: "#2997ff", surface: "#000000")
+                                              ## colors in dark mode
+    design* = sansSerif                       ## the font design for everything
+    typography*: seq[(TextStyle, TypeToken)]  ## text styles that differ from the platform's
+  Themes* = object
+    ## The themes an app is built with: the default, and others it can switch to by name.
+    default*: Theme
+    options*: seq[Theme]
+
+const standard* = Theme()
+
+proc darkPalette*(primary = "#ffffff", secondary = "#98989d", accent = "#2997ff", surface = "#000000"): Palette =
+  ## A palette that starts from the standard dark colors.
+  Palette(primary: primary, secondary: secondary, accent: accent, surface: surface)
+
+converter single*(theme: Theme): Themes = Themes(default: theme)
+  ## Just this theme.
+
+proc switchable*(default: Theme, options: openArray[Theme]): Themes =
+  ## default, until the app switches to one of the options by name. All of them are compiled in.
+  Themes(default: default, options: @options)
+
+proc all*(themes: Themes): seq[Theme] = @[themes.default] & themes.options
+
+proc adapts*(theme: Theme): bool = theme.light != theme.dark
+  ## Whether it changes with light and dark mode.
+
+proc rgb*(hex: string): int =
+  ## A #rrggbb color as 0xrrggbb.
+  if hex.len != 7 or hex[0] != '#': raise newException(ValueError, "a color is #rrggbb: " & hex)
+  for c in hex[1 .. ^1]:
+    result = result * 16 + (case c
+      of '0'..'9': ord(c) - ord('0')
+      of 'a'..'f': ord(c) - ord('a') + 10
+      of 'A'..'F': ord(c) - ord('A') + 10
+      else: raise newException(ValueError, "a color is #rrggbb: " & hex))
+
+proc isDark*(theme: Theme): bool =
+  ## Whether a theme that doesn't adapt is a dark one, by its surface, so platform controls can match it.
+  let c = rgb(theme.light.surface)
+  (c shr 16 and 255) * 299 + (c shr 8 and 255) * 587 + (c and 255) * 114 < 128_000
+
+proc check*(themes: Themes) =
+  ## Raises ValueError for a theme name that isn't letters, digits, - and _, a repeated name, or a bad color.
+  var names: seq[string]
+  for t in all(themes):
+    if t.name == "" or t.name in names: raise newException(ValueError, "theme names are distinct and not empty: " & t.name)
+    for c in t.name:
+      if c notin {'a'..'z', 'A'..'Z', '0'..'9', '-', '_'}: raise newException(ValueError, "a theme name is letters, digits, - and _: " & t.name)
+    names.add t.name
+    for p in [t.light, t.dark]:
+      for hex in [p.primary, p.secondary, p.accent, p.surface]: discard rgb(hex)
+
+proc typeToken*(theme: Theme, style: TextStyle): TypeToken =
+  for (s, t) in theme.typography:
+    if s == style: return t
+
+proc colorOf*(p: Palette, role: ColorRole): string =
+  case role
+  of primary: p.primary
+  of secondary: p.secondary
+  of accent: p.accent
+  of surface: p.surface
+
