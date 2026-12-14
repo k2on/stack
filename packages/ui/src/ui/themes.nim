@@ -13,10 +13,10 @@
 ## Which theme is in use is the app's state: the platform shows the one it names.
 ##
 ## Every theme is compiled in, so switching costs no loading. On the web the tokens are CSS variables: light and
-## dark switch through prefers-color-scheme and themes through a data-theme attribute, with no re-render. In
+## dark switch through prefers-color-scheme and themes through a theme-name class, with no re-render. In
 ## SwiftUI colors resolve per light or dark mode as they draw, and switching theme rebuilds the root once.
 import std/options
-import modifiers/[font, font_design, color]
+import modifiers/[font, font_design, foreground_style]
 export options
 
 type

@@ -35,12 +35,12 @@ proc declarations(t, over: Theme): seq[string] =
 
 proc stylesheet*(themes: Themes): string =
   ## The themes as CSS variables: the default's on :root, and each one's for an element showing it (its
-  ## data-theme) and for the page holding that element, so the page's colors follow; the dark colors under
-  ## prefers-color-scheme, so the browser switches them live.
+  ## theme-name class, from .theme) and for the page holding that element, so the page's colors follow; the dark
+  ## colors under prefers-color-scheme, so the browser switches them live.
   check(themes)
-  result = "\n" & rule("[data-theme]", ["color: var(--primary)", "font-family: var(--design)"])
+  result = "\n" & rule(all(themes).mapIt(".theme-" & it.name).join(", "), ["color: var(--primary)", "font-family: var(--design)"])
   for i, t in all(themes):
-    let named = "[data-theme=\"" & t.name & "\"]"
+    let named = ".theme-" & t.name
     let sel = (if i == 0: ":root, " else: "") & ":root:has(" & named & "), " & named
     let over = if i == 0: Theme() else: themes.default
     let declared = declarations(t, over)

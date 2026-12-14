@@ -1,5 +1,5 @@
 // A view in a theme, for .theme, and the app's root.
-// Read into the generated Swift by theme_name.nim.
+// Read into the generated Swift with the .nim of the same name.
 
 /// A view in a theme, by name ("" for the default): its colors and font design for everything inside, rebuilt once
 /// when the name changes. The name comes down from the model, like any prop. Light and dark mode need no rebuild,

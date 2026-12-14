@@ -1,5 +1,4 @@
-## Views as data: a kind, string props and children. Platforms render them with rules, tried in order; the first
-## that knows a view's kind renders it.
+## Views as data: a kind, string props and children. Platforms draw each kind their own way.
 ##
 ## ui knows no particular view. Packages declare primitives, each a kind of view with props and child views:
 ##
@@ -34,43 +33,16 @@ type
     props*: seq[(string, string)]
     children*: seq[View]
     modifiers*: seq[Modifier]
-  Render* = proc (view: View): string
-  Rule* = proc (view: View, render: Render): Option[string]
 
-proc prop*(v: View, key: string): string =
+proc prop*(v: View | Modifier, key: string): string =
+  ## The value of a view's or a modifier's prop, or "" if it has none.
   for (k, value) in v.props:
     if k == key: return value
-  ""
-
-proc has*(v: View, key: string): bool = v.props.anyIt(it[0] == key)
 
 proc getModifier*(v: View, name: string): Option[Modifier] =
   ## The view's last modifier of this name, if it has one.
   for m in v.modifiers:
     if m.name == name: result = some(m)
-
-proc prop*(m: Modifier, key: string): string =
-  for (k, value) in m.props:
-    if k == key: return value
-  ""
-
-proc cascade*(view: View): View =
-  ## The view with its inherited modifiers copied onto everything inside it that doesn't set its own, for platforms
-  ## that don't inherit them (SwiftUI and CSS do).
-  result = view
-  for i in 0 ..< result.children.len:
-    for m in view.modifiers:
-      if m.inherited and not result.children[i].modifiers.anyIt(it.name == m.name):
-        result.children[i].modifiers.add m
-    result.children[i] = cascade(result.children[i])
-
-proc render*(rules: openArray[Rule], view: View): string =
-  let all = @rules
-  proc renderChild(child: View): string = render(all, child)
-  for rule in rules:
-    let html = rule(view, renderChild)
-    if html.isSome: return html.get
-  raise newException(ValueError, "no renderer for " & view.kind)
 
 proc toProp*(s: string): string = s
 proc checked*[T](value: T): T = value

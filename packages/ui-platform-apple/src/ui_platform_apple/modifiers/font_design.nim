@@ -1,12 +1,9 @@
-## .fontDesign(design): SwiftUI's own, inherited by everything inside.
-import std/[options, strutils]
+## .fontDesign(design): SwiftUI's own, inherited by everything inside; a design from the model by name
+## (Font.Design(named:), in font_design.swift).
+import std/strutils
 import ../swift
 
-proc fontDesignSwift*(name: string, props: seq[(string, string)]): Option[string] =
-  if name != "fontDesign": return none(string)
-  let design = props.prop("design").get(".sansSerif")
-  some(".fontDesign(" & (if design == ".sansSerif": ".default" elif design.startsWith("."): design
-                         else: "Font.Design(named: " & design & ")") & ")")
-
-const fontDesignSupport* = staticRead("font_design.swift")
-  ## Font.Design(named:), for a design from the model.
+proc swift*(props: Props): string =
+  let design = props.prop("design", ".sansSerif")
+  ".fontDesign(" & (if design == ".sansSerif": ".default" elif design.startsWith("."): design
+                    else: "Font.Design(named: " & design & ")") & ")"

@@ -1,26 +1,28 @@
-## Renders views as HTML with classes (see `stylesheet`), styled by a theme's CSS variables. One file each in
-## ui_platform_web/primitives and ui_platform_web/modifiers, as in ui.
-import std/[options, strutils]
+## Renders views as HTML with classes (see `stylesheet`), styled by a theme's CSS variables. Each primitive and
+## modifier is a file in ui_platform_web/primitives or ui_platform_web/modifiers, named as in ui, with its CSS and,
+## for a primitive drawn other than as a div of its children, its HTML. A modifier is a class of its name and value
+## (font-title), so it needs only its CSS.
+import std/strutils
 import ui
-import ui_platform_web/[common, attributes, pretty, themes]
-import ui_platform_web/primitives/[text, vstack, hstack, spacer, picker]
-export common.escapeHtml, common.escapeAttribute, common.fontStyle, common.fontFamily, attributes.attributes,
-  pretty.pretty, themes.stylesheet
+import ui_platform_web/[common, pretty, themes]
+export common, pretty.pretty, themes.stylesheet
 
-const rules = [textHtml, vstackHtml, hstackHtml, spacerHtml, pickerHtml]
+importFolder("ui_platform_web/primitives")
+importFolder("ui_platform_web/modifiers")
 
-proc primitives*(view: View, render: Render): Option[string] =
-  ## ui's own primitives.
-  for rule in rules:
-    let html = rule(view, render)
-    if html.isSome: return html
+let rules*: seq[Rule] = eachFile("ui_platform_web/primitives", (kind, Html(when compiles(file.html): file.html else: box)))
+  ## How ui's primitives are drawn.
 
-proc html*(view: View): string = render([Rule(primitives)], view)
+proc html*(view: View): string = render(rules, view)
 
 # ---- stylesheets ----
 
-proc classRules(): seq[ClassRule] = vstackCss() & hstackCss() & spacerCss() & pickerCss() & modifierCss()
+proc classRules(): seq[ClassRule] =
   ## Every class views render with: the class, the selector of a rule for it, and the rule's declarations.
+  for (kind, css) in eachFile("ui_platform_web/primitives", (kind, when compiles(file.css): file.css() else: default(Css))):
+    for (suffix, declarations) in css: result.add (kind, "." & kind & suffix, declarations)
+  for (kind, css) in eachFile("ui_platform_web/modifiers", (kind, file.css())):
+    for (value, declarations) in css: result.add (kind & "-" & value, "." & kind & "-" & value, declarations)
 
 proc stylesheet*(used: openArray[string]): string =
   ## The rules for the classes views render with (see `attributes`) that are in `used`. Values come from the

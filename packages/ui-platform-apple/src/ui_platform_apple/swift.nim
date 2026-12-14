@@ -1,5 +1,5 @@
 ## What the Apple platform's primitives and modifiers share: Swift literals, props, and the rule types.
-import std/[options, strutils]
+import std/strutils
 
 proc swiftString*(s: string): string =
   ## A Swift string literal.
@@ -17,17 +17,26 @@ proc swiftString*(s: string): string =
   result.add "\""
 
 type
-  SwiftRule* = proc (view: string, props: seq[(string, string)], children: string): Option[string]
-    ## The SwiftUI for a primitive, from the props it was given as Swift expressions (a String or an Int) and its
-    ## children's code, or none if it isn't this rule's. A package that declares primitives gives a rule for them.
-  SwiftModifier* = proc (name: string, props: seq[(string, string)]): Option[string]
-    ## The SwiftUI modifier call for a modifier (".font(.title)"), from its props as Swift expressions, or none if
-    ## it isn't this rule's. A prop enum's fixed value comes as its case (.title), else as the String in the model.
+  Props* = seq[(string, string)]
+    ## Props as Swift expressions: a String or an Int from the model, a literal, or a prop enum's case (.title).
+  SwiftView* = proc (props: Props, children: string): string
+    ## The SwiftUI for a primitive, from its props and its children's code.
+  SwiftRule* = tuple[kind: string, swift: SwiftView]
+    ## How to draw one kind of view. A package that declares primitives gives a rule for each.
+  SwiftModifierCall* = proc (props: Props): string
+    ## The SwiftUI modifier call for a modifier, .font(Font(style: .title)).
+  SwiftModifier* = tuple[name: string, swift: SwiftModifierCall]
+    ## How to apply one modifier; with no call, it is SwiftUI's own of the same name: .theme(model.name).
 
-proc prop*(props: seq[(string, string)], name: string): Option[string] =
-  ## The Swift expression for a prop, if it was given.
+proc prop*(props: Props, name: string, default = "\"\""): string =
+  ## The Swift expression for a prop, or default if it wasn't given.
   for (k, v) in props:
-    if k == name: return some(v)
+    if k == name: return v
+  default
+
+proc call*(name: string, children = ""): string =
+  ## A SwiftUI view: VStack { children }, or Spacer() with none.
+  if children == "": name & "()" else: name & " {\n" & children & "\n}"
 
 proc themed*(value, typ, label: string): string =
   ## A prop enum's value as the theme's: .title as Font(style: .title), a model's String as

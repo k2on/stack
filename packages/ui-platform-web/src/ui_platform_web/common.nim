@@ -1,14 +1,49 @@
-## What the web platform's primitives and modifiers share: escaping, CSS rules, and the type and color defaults.
-import std/strutils
+## What the web platform's primitives and modifiers share: elements, escaping, CSS, and the type and color
+## defaults.
+import std/[sequtils, strutils]
+import ui
 
 proc escapeHtml*(s: string): string = s.multiReplace(("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"))
 proc escapeAttribute*(s: string): string = escapeHtml(s).replace("\"", "&quot;")
 
 type
+  Render* = proc (view: View): string
+    ## The HTML for a view inside the one being drawn.
+  Html* = proc (view: View, render: Render): string
+    ## The HTML for a view, given how to draw the views inside it.
+  Rule* = tuple[kind: string, html: Html]
+    ## How to draw one kind of view. A package that declares primitives gives a rule for each.
+  Css* = seq[(string, seq[string])]
+    ## A part's CSS: for a primitive, (what follows its class in the selector, declarations), "" for the class
+    ## itself; for a modifier, (a value, the declarations for its class).
   ClassRule* = tuple[class, selector: string, declarations: seq[string]]
     ## A CSS rule for a class views render with; a page's stylesheet has those of the classes it uses.
-  HtmlAttribute* = tuple[name, value: string]
-    ## An attribute a modifier puts on its view's element; classes are joined into one class attribute.
+
+proc render*(rules: openArray[Rule], view: View): string =
+  ## The HTML for a view, by the rule for its kind.
+  let all = @rules
+  proc inner(child: View): string = render(all, child)
+  for r in rules:
+    if r.kind == view.kind: return r.html(view, inner)
+  raise newException(ValueError, "no HTML for " & view.kind)
+
+proc class*(m: Modifier): string =
+  ## A modifier's class: its name and values, font-title or theme-mono; "" for one with no value.
+  let values = m.props.mapIt(it[1]).filterIt(it != "")
+  if values.len > 0: m.name & "-" & values.join("-") else: ""
+
+proc attributes*(view: View, base = ""): string =
+  ## The class attribute for an element showing this view: its base class (the primitive's, e.g. vstack) then one
+  ## per modifier, which `stylesheet` styles.
+  let classes = (@[base] & view.modifiers.mapIt(class(it))).filterIt(it != "")
+  if classes.len > 0: " class=\"" & escapeAttribute(classes.join(" ")) & "\"" else: ""
+
+proc element*(tag: string, view: View, inner: string, base = ""): string =
+  "<" & tag & attributes(view, base) & ">" & inner & "</" & tag & ">"
+
+proc box*(view: View, render: Render): string =
+  ## A primitive with no HTML of its own: a div with its kind as class, holding its children.
+  element("div", view, view.children.mapIt(render(it)).join(""), view.kind)
 
 proc rule*(selector: string, declarations: openArray[string]): string =
   selector & " { " & declarations.join("; ") & " }\n"

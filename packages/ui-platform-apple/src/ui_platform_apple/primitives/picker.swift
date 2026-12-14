@@ -1,5 +1,5 @@
 // A picker's selection, bound to the core.
-// Read into the generated Swift by picker.nim.
+// Read into the generated Swift with the .nim of the same name.
 
 extension Core {
     /// A picker's selection: the value from the model, and choosing sends the core the message that sets `name`.

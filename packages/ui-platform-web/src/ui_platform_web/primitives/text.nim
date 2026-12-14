@@ -2,10 +2,8 @@
 ## <small>), else a <span>.
 import std/options
 import ui
-import ../[common, attributes]
+import ../common
 
-proc textHtml*(view: View, render: Render): Option[string] =
-  if view.kind != "text": return none(string)
+proc html*(view: View, render: Render): string =
   let font = view.getModifier("font")
-  let tag = if font.isSome: fontStyle(font.get.prop("style")).tag else: "span"
-  some("<" & tag & attributes(view) & ">" & escapeHtml(view.prop("value")) & "</" & tag & ">")
+  element(if font.isSome: fontStyle(font.get.prop("style")).tag else: "span", view, escapeHtml(view.prop("value")))

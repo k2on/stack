@@ -1,5 +1,5 @@
 // Theme colors by role, for .foregroundStyle and .background.
-// Read into the generated Swift by color.nim; it reads the theme in use (see themes.swift).
+// Read into the generated Swift with the .nim of the same name; it reads the theme in use (see themes.swift).
 
 #if canImport(UIKit)
 private typealias PlatformColor = UIColor

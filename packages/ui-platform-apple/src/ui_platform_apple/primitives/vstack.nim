@@ -1,6 +1,4 @@
 ## vstack(children): a VStack.
-import std/options
+import ../swift
 
-proc vstackSwift*(view: string, props: seq[(string, string)], children: string): Option[string] =
-  if view != "vstack": return none(string)
-  some("VStack {\n" & children & "\n}")
+proc swift*(props: Props, children: string): string = call("VStack", children)

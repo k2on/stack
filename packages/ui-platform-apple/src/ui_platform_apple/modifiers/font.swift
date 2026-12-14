@@ -1,5 +1,5 @@
 // Theme fonts by text style, for .font.
-// Read into the generated Swift by font.nim; it reads the theme in use (see themes.swift).
+// Read into the generated Swift with the .nim of the same name; it reads the theme in use (see themes.swift).
 
 extension Font {
     /// A text style as the theme has it. A face scales with the reader's text size; a size in the system font is

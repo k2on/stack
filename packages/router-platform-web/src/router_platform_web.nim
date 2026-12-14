@@ -8,7 +8,7 @@ export paths.file
 
 proc html*(router: Router, page: Page, db: Db): string =
   ## The page as the data has it, in the router's layout.
-  render([linkHtml(page.path), Rule(primitives)], router.show(page, db))
+  render(@[link(page.path)] & rules, router.show(page, db))
 
 when not defined(js):
   import std/os
@@ -44,17 +44,13 @@ when not defined(js):
       createDir(parentDir(path))
       writeFile(path, document(router, page, site, pageStylesheet() & stylesheet(used) & themeCss, script))
 
-  proc write*(router: Router, dir: string, title = "") = writePages(router, dir, title, "", "")
-    ## Static pages, with plain links between them; title is the site's.
-  proc write*(router: Router, dir: string, theme: Themes, title = "") =
+  proc write*(router: Router, dir: string, theme: Themes = standard, title = "") =
+    ## Static pages, with plain links between them, styled by the theme or themes; title is the site's.
     writePages(router, dir, title, stylesheet(theme), "")
-    ## Static pages styled by the theme, or themes.
 
-  proc writeSpa*(router: Router, dir: string, title = "") = writePages(router, dir, title, "", "app.js")
+  proc writeSpa*(router: Router, dir: string, theme: Themes = standard, title = "") =
     ## Pages that load app.js, the app compiled with nim js, which calls start.
-  proc writeSpa*(router: Router, dir: string, theme: Themes, title = "") =
     writePages(router, dir, title, stylesheet(theme), "app.js")
-    ## Pages that load app.js, styled by the theme, or themes.
 
 else:
   import std/options

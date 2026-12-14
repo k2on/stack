@@ -1,41 +1,34 @@
-## Renders views as SwiftUI source: components become model structs and views, and primitives and modifiers are
-## one file each in ui_platform_apple/primitives and ui_platform_apple/modifiers, as in ui.
-import std/[options, sequtils, strutils]
+## Renders views as SwiftUI source: components become model structs and views. Each primitive and modifier is a
+## file in ui_platform_apple/primitives or ui_platform_apple/modifiers, named as in ui, with its SwiftUI and the
+## Swift it needs beside it (font.swift). A modifier with no SwiftUI of its own is SwiftUI's of the same name.
+import std/[sequtils, strutils]
 import ui
 import ui_platform_apple/[swift, themes, core]
-import ui_platform_apple/primitives/[text, vstack, hstack, spacer, picker]
-import ui_platform_apple/modifiers/[font, font_design, color, theme_name]
 export swift, themes.swiftTheme, core.coreHeader, core.exportCore
 
-const primitiveRules = [textSwift, vstackSwift, hstackSwift, spacerSwift, pickerSwift]
-const modifierRules = [fontSwift, fontDesignSwift, colorSwift, themeSwift]
+importFolder("ui_platform_apple/primitives")
+importFolder("ui_platform_apple/modifiers")
 
-proc primitives*(view: string, props: seq[(string, string)], children: string): Option[string] =
-  ## ui's own primitives.
-  for rule in primitiveRules:
-    let code = rule(view, props, children)
-    if code.isSome: return code
+let rules*: seq[SwiftRule] = eachFile("ui_platform_apple/primitives", (kind, SwiftView(file.swift)))
+  ## How ui's primitives are drawn.
+let modifiers*: seq[SwiftModifier] = eachFile("ui_platform_apple/modifiers",
+  (kind, SwiftModifierCall(when compiles(file.swift): file.swift else: nil)))
+  ## How ui's modifiers apply. Fonts and colors come from the theme (see `swiftTheme`).
 
-proc modifiers*(name: string, props: seq[(string, string)]): Option[string] =
-  ## ui's own modifiers. Fonts and colors come from the theme (see `swiftTheme`).
-  for rule in modifierRules:
-    let code = rule(name, props)
-    if code.isSome: return code
+const support* = (eachFile("ui_platform_apple/primitives", sibling(".swift")) &
+                  eachFile("ui_platform_apple/modifiers", sibling(".swift"))).filterIt(it != "").join("\n")
+  ## Swift that ui's primitives and modifiers use; the themes' Swift comes with `swiftTheme`.
 
-const support* = colorSupport & "\n" & fontSupport & "\n" & fontDesignSupport & "\n" & themeNameSupport
-  ## Swift that ui's modifiers use; the themes' Swift comes with `swiftTheme`.
-
-proc swiftFor(rules: openArray[SwiftRule], view: string, props: seq[(string, string)], children: seq[string]): string =
+proc swiftFor(rules: openArray[SwiftRule], view: string, props: Props, children: seq[string]): string =
   let kids = children.mapIt(it.indent(4)).join("\n")
-  for rule in rules:
-    let code = rule(view, props, kids)
-    if code.isSome: return code.get
+  for r in rules:
+    if r.kind == view: return r.swift(props, kids)
   raise newException(ValueError, "no Swift for " & view)
 
-proc swiftModifier(mods: openArray[SwiftModifier], name: string, props: seq[(string, string)]): string =
+proc swiftModifier(mods: openArray[SwiftModifier], name: string, props: Props): string =
   for m in mods:
-    let code = m(name, props)
-    if code.isSome: return code.get
+    if m.name == name:
+      return if m.swift != nil: m.swift(props) else: "." & name & "(" & props.mapIt(it[1]).join(", ") & ")"
   raise newException(ValueError, "no Swift for the modifier " & name)
 
 # ---- components ----
@@ -66,7 +59,7 @@ type Swift = object
 
 proc swiftBody(sw: Swift, nodes: seq[ShapeNode], model: string, depth: int): string
 
-proc swiftProps(props: seq[ShapeProp], model: string): seq[(string, string)] =
+proc swiftProps(props: seq[ShapeProp], model: string): Props =
   props.mapIt((it.name, if it.field != "": model & "." & it.field
                         elif it.typ == "int": it.literal
                         elif it.typ == "string": swiftString(it.literal)
@@ -97,19 +90,7 @@ proc swiftBody(sw: Swift, n: ShapeNode, model: string, depth: int): string =
 proc swiftBody(sw: Swift, nodes: seq[ShapeNode], model: string, depth: int): string =
   nodes.mapIt(swiftBody(sw, it, model, depth).indent(4)).join("\n")
 
-proc uses(nodes: seq[ShapeNode], view: string): bool =
-  for n in nodes:
-    case n.kind
-    of skView:
-      if n.view == view or uses(n.children, view): return true
-    of skIf:
-      if uses(n.then, view) or uses(n.otherwise, view): return true
-    of skFor:
-      if uses(n.body, view): return true
-    of skChild: discard
-
-proc swiftui*(shape: Shape, rules: openArray[SwiftRule] = [SwiftRule(primitives)],
-              mods: openArray[SwiftModifier] = [SwiftModifier(modifiers)]): string =
+proc swiftui*(shape: Shape, rules: openArray[SwiftRule] = rules, mods: openArray[SwiftModifier] = modifiers): string =
   ## The component's model structs and its view.
   let sw = Swift(rules: @rules, mods: @mods)
   for m in shape.models:
@@ -119,14 +100,14 @@ proc swiftui*(shape: Shape, rules: openArray[SwiftRule] = [SwiftRule(primitives)
     for f in m.fields: result.add "        " & f.name & " = " & reads(f) & "\n"
     result.add "    }\n}\n\n"
   let view = shape.name[0].toUpperAscii & shape.name[1 .. ^1] & "View"
-  # a view with a picker sends the core messages
-  let core = if uses(@[shape.body], "picker"): "    @Environment(Core.self) private var core\n" else: ""
+  let body = swiftBody(sw, shape.body, "model", 1)
+  # a view whose parts send the core messages (a picker's core.selection) has the core
+  let core = if "core." in body: "    @Environment(Core.self) private var core\n" else: ""
   result.add "struct " & view & ": View {\n    let model: " & shape.models[0].name & "\n" & core & "\n" &
-    "    var body: some View {\n" & swiftBody(sw, shape.body, "model", 1).indent(8) & "\n    }\n}\n"
+    "    var body: some View {\n" & body.indent(8) & "\n    }\n}\n"
 
-proc swiftApp*(root: Shape, shapes: openArray[Shape], theme: Themes = standard,
-               rules: openArray[SwiftRule] = [SwiftRule(primitives)],
-               mods: openArray[SwiftModifier] = [SwiftModifier(modifiers)], support: openArray[string] = [support]): string =
+proc swiftApp*(root: Shape, shapes: openArray[Shape], theme: Themes = standard, rules: openArray[SwiftRule] = rules,
+               mods: openArray[SwiftModifier] = modifiers, support: openArray[string] = [support]): string =
   ## One Swift file for a screen: every component, the themes, the core (see core), and CoreView, the app's root,
   ## which shows the core's model in the default theme until a view names another. The app's bridging header
   ## includes coreHeader, and the app exports the core (exportCore).
@@ -141,5 +122,4 @@ proc swiftApp*(root: Shape, shapes: openArray[Shape], theme: Themes = standard,
   result.add "\n" & coreSupport
   result.add "\n" & swiftTheme(theme) & "\n" & themesSupport
   for s in support: result.add "\n" & s
-  if shapes.anyIt(uses(@[it.body], "picker")): result.add "\n" & pickerSupport
   for s in shapes: result.add "\n" & swiftui(s, rules, mods)

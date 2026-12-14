@@ -1,5 +1,5 @@
 // Font designs by name, for .fontDesign with a model value.
-// Read into the generated Swift by font_design.nim.
+// Read into the generated Swift with the .nim of the same name.
 
 extension Font.Design {
     /// A font design from its name in a model.
