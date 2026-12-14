@@ -38,24 +38,29 @@ when not defined(js):
       (if script == "": "" else: "  <script src=\"" & up(page.path) & script & "\"></script>\n") &
       "</body>\n</html>\n"
 
-  proc writePages(router: Router, dir, site, css, script: string) =
+  proc writePages(router: Router, dir, site, themeCss, script: string) =
+    ## Each page with the rules for the classes it uses; in the app, which shows every page in place, the classes
+    ## any page uses.
+    var siteClasses: seq[string]
     for page in router.pages:
+      for c in classesIn(html(page)):
+        if c notin siteClasses: siteClasses.add c
+    for page in router.pages:
+      let used = if script == "": classesIn(html(page)) else: siteClasses
       let path = dir / file(page.path)
       createDir(parentDir(path))
-      writeFile(path, document(page, site, css, script))
+      writeFile(path, document(page, site, pageStylesheet() & stylesheet(used) & themeCss, script))
 
-  const base = pageStylesheet() & stylesheet()
-
-  proc write*(router: Router, dir: string, title = "") = writePages(router, dir, title, base, "")
+  proc write*(router: Router, dir: string, title = "") = writePages(router, dir, title, "", "")
     ## Static pages, with plain links between them; title is the site's.
   proc write*(router: Router, dir: string, theme: Themes, title = "") =
-    writePages(router, dir, title, base & stylesheet(theme), "")
+    writePages(router, dir, title, stylesheet(theme), "")
     ## Static pages styled by the theme, or themes.
 
-  proc writeSpa*(router: Router, dir: string, title = "") = writePages(router, dir, title, base, "app.js")
+  proc writeSpa*(router: Router, dir: string, title = "") = writePages(router, dir, title, "", "app.js")
     ## Pages that load app.js, the app compiled with nim js, which calls start.
   proc writeSpa*(router: Router, dir: string, theme: Themes, title = "") =
-    writePages(router, dir, title, base & stylesheet(theme), "app.js")
+    writePages(router, dir, title, stylesheet(theme), "app.js")
     ## Pages that load app.js, styled by the theme, or themes.
 
 else:

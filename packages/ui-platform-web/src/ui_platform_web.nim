@@ -128,22 +128,40 @@ proc rule(selector: string, declarations: openArray[string]): string =
 proc ruleSet(selector: string, declarations: openArray[string]): string =
   selector & " {\n" & declarations.mapIt("  " & it & ";\n").join("") & "}\n"
 
-proc stylesheet*(): string =
-  ## The classes views render with (see `classes`). Values come from the theme's variables, with the platform's
-  ## defaults when a page has no theme. Inherited modifiers are CSS properties that inherit too, so they reach
-  ## everything inside. Sizes are in rem, so they follow the reader's text size.
-  result = rule(".vstack", ["display: flex", "flex-direction: column"]) &
-    rule(".hstack", ["display: flex", "flex-direction: row"])
+proc classRules(): seq[(string, seq[string])] =
+  ## Every class views render with, and its declarations.
+  result = @[("vstack", @["display: flex", "flex-direction: column"]), ("hstack", @["display: flex", "flex-direction: row"])]
   for style in TextStyle:
     let f = fontStyle($style)
     let v = "--stack-" & $style
-    result.add rule(".font-" & $style, ["font-size: var(" & v & "-size, " & rem(f.size) & ")",
+    result.add ("font-" & $style, @["font-size: var(" & v & "-size, " & rem(f.size) & ")",
       "font-weight: var(" & v & "-weight, " & $f.weight & ")", "font-family: var(" & v & "-face, inherit)", "margin: 0"])
-  for design in FontDesign: result.add rule(".design-" & $design, ["font-family: " & fontFamily($design)])
+  for design in FontDesign: result.add ("design-" & $design, @["font-family: " & fontFamily($design)])
   for role in ColorRole:
-    result.add rule(".fg-" & $role, ["color: var(--stack-" & $role & ", " & colorFallback($role) & ")"])
+    result.add ("fg-" & $role, @["color: var(--stack-" & $role & ", " & colorFallback($role) & ")"])
   for role in ColorRole:
-    result.add rule(".bg-" & $role, ["background: var(--stack-" & $role & ", " & colorFallback($role) & ")"])
+    result.add ("bg-" & $role, @["background: var(--stack-" & $role & ", " & colorFallback($role) & ")"])
+
+proc stylesheet*(used: openArray[string]): string =
+  ## The rules for the classes views render with (see `classes`) that are in `used`. Values come from the theme's
+  ## variables, with the platform's defaults when a page has no theme. Inherited modifiers are CSS properties that
+  ## inherit too, so they reach everything inside. Sizes are in rem, so they follow the reader's text size.
+  for (name, declarations) in classRules():
+    if name in used: result.add rule("." & name, declarations)
+
+proc stylesheet*(): string =
+  ## The rules for every class, for HTML that isn't known ahead, e.g. views rendered as the app runs.
+  for (name, declarations) in classRules(): result.add rule("." & name, declarations)
+
+proc classesIn*(html: string): seq[string] =
+  ## The class names used in rendered HTML, each once, so a page's stylesheet can have just those.
+  var i = html.find(" class=\"")
+  while i >= 0:
+    let start = i + " class=\"".len
+    let stop = html.find('"', start)
+    for name in html[start ..< stop].splitWhitespace:
+      if name notin result: result.add name
+    i = html.find(" class=\"", stop)
 
 proc pageStylesheet*(): string =
   ## A whole page's look: the theme's colors and design for its body and links.
