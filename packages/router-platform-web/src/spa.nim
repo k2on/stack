@@ -27,16 +27,22 @@ proc detail(e: Event): cstring {.importjs: "String(#.detail)".}
 proc dispatch(kind, detail: cstring) {.importjs: "window.dispatchEvent(new CustomEvent(#, { detail: # }))".}
 
 var source: Source
+var listeners: seq[proc (db: Db)]
 
 proc send(m: Message) =
   ## Hands a message to whoever listens on the page, e.g. the devtools extension.
   dispatch("stack:out", cstring(encode(m)))
 
-proc update(f: proc (db: Db): Db): Db =
-  ## Updates the shared log and sends the change.
+proc onUpdate*(f: proc (db: Db)) =
+  ## Calls f with the data after every update, e.g. to show the state the app keeps there.
+  listeners.add f
+
+proc update*(f: proc (db: Db): Db): Db =
+  ## Updates the app's data, sends the change, and tells the onUpdate listeners.
   let (next, m) = source.update(f)
   source = next
   send(m)
+  for l in listeners: l(next.db)
   next.db
 
 proc routePath(router: Router, path: string): Option[string] =

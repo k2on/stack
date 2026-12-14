@@ -111,10 +111,13 @@ proc stylesheet*(themes: Themes): string =
     "a{color:var(--stack-accent)}"
 
 proc themeHead*(themes: Themes): string =
-  ## What a page needs for the theme: its stylesheet and, for a switchable theme, a script that applies the theme
-  ## the reader chose before the page shows, and globalThis.stackTheme.select(name) to switch (saved for next time).
-  result = "<style>" & stylesheet(themes) & "</style>"
-  if themes.options.len > 0:
-    result.add "<script>globalThis.stackTheme={select(n){localStorage.setItem(\"stack.theme\",n);" &
-      "document.documentElement.dataset.theme=n},current(){return localStorage.getItem(\"stack.theme\")||" &
-      "\"" & themes.default.name & "\"}};document.documentElement.dataset.theme=stackTheme.current()</script>"
+  ## What a page needs for the themes: their stylesheet. The default shows until the app shows another one.
+  "<style>" & stylesheet(themes) & "</style>"
+
+when defined(js):
+  proc setTheme(name: cstring) {.importjs: "(n => n ? document.documentElement.dataset.theme = n : " &
+    "delete document.documentElement.dataset.theme)(#)".}
+
+  proc showTheme*(name: string) =
+    ## Shows the theme with this name, or the default for "". Only the CSS variables change: nothing re-renders.
+    setTheme(cstring(name))

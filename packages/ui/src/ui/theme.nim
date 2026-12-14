@@ -9,6 +9,8 @@
 ##                          light: Palette(primary: "#1a7f37"), dark: darkPalette(primary = "#3fb950"))
 ## and one with no dark mode gives the same palette for both.
 ##
+## Which theme is in use is the app's state: the platform shows the one it names.
+##
 ## Every theme is compiled in, so switching costs no loading. On the web the tokens are CSS variables: light and
 ## dark switch through prefers-color-scheme and themes through a data-theme attribute, with no re-render. In
 ## SwiftUI colors resolve per light or dark mode as they draw, and switching theme rebuilds the root once.
@@ -92,3 +94,4 @@ proc colorOf*(p: Palette, role: ColorRole): string =
   of secondary: p.secondary
   of accent: p.accent
   of surface: p.surface
+
