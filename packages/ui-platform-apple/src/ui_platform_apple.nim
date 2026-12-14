@@ -9,10 +9,13 @@ export swift, themes.swiftTheme, core.coreHeader, core.exportCore
 importFolder("ui_platform_apple/primitives")
 importFolder("ui_platform_apple/modifiers")
 
+proc sameName(props: Props): string = ""
+  ## For a modifier with no SwiftUI of its own: SwiftUI's of the same name (see swiftModifier).
+
 let rules*: seq[SwiftRule] = eachFile("ui_platform_apple/primitives", (kind, SwiftView(file.swift)))
   ## How ui's primitives are drawn.
 let modifiers*: seq[SwiftModifier] = eachFile("ui_platform_apple/modifiers",
-  (kind, SwiftModifierCall(when compiles(file.swift): file.swift else: nil)))
+  (kind, SwiftModifierCall(when compiles(file.swift): file.swift else: sameName)))
   ## How ui's modifiers apply. Fonts and colors come from the theme (see `swiftTheme`).
 
 const support* = (eachFile("ui_platform_apple/primitives", sibling(".swift")) &
@@ -28,7 +31,8 @@ proc swiftFor(rules: openArray[SwiftRule], view: string, props: Props, children:
 proc swiftModifier(mods: openArray[SwiftModifier], name: string, props: Props): string =
   for m in mods:
     if m.name == name:
-      return if m.swift != nil: m.swift(props) else: "." & name & "(" & props.mapIt(it[1]).join(", ") & ")"
+      let code = m.swift(props)
+      return if code != "": code else: "." & name & "(" & props.mapIt(it[1]).join(", ") & ")"
   raise newException(ValueError, "no Swift for the modifier " & name)
 
 # ---- components ----
@@ -90,21 +94,25 @@ proc swiftBody(sw: Swift, n: ShapeNode, model: string, depth: int): string =
 proc swiftBody(sw: Swift, nodes: seq[ShapeNode], model: string, depth: int): string =
   nodes.mapIt(swiftBody(sw, it, model, depth).indent(4)).join("\n")
 
-proc swiftui*(shape: Shape, rules: openArray[SwiftRule] = rules, mods: openArray[SwiftModifier] = modifiers): string =
-  ## The component's model structs and its view.
+proc swiftView*(shape: Shape, rules: openArray[SwiftRule] = rules, mods: openArray[SwiftModifier] = modifiers): string =
+  ## The component's SwiftUI view, which shows its model.
   let sw = Swift(rules: @rules, mods: @mods)
+  let view = shape.name[0].toUpperAscii & shape.name[1 .. ^1] & "View"
+  let body = swiftBody(sw, shape.body, "model", 1)
+  # a view whose parts send the core messages (a picker's core.selection) has the core
+  let core = if "core." in body: "    @Environment(Core.self) private var core\n" else: ""
+  "struct " & view & ": View {\n    let model: " & shape.models[0].name & "\n" & core & "\n" &
+    "    var body: some View {\n" & body.indent(8) & "\n    }\n}\n"
+
+proc swiftui*(shape: Shape, rules: openArray[SwiftRule] = rules, mods: openArray[SwiftModifier] = modifiers): string =
+  ## The component's model structs, read from the core's view model, and its view.
   for m in shape.models:
     result.add "struct " & m.name & " {\n"
     for f in m.fields: result.add "    let " & f.name & ": " & swiftType(f) & "\n"
     result.add "\n    init(_ r: inout Reader) {\n"
     for f in m.fields: result.add "        " & f.name & " = " & reads(f) & "\n"
     result.add "    }\n}\n\n"
-  let view = shape.name[0].toUpperAscii & shape.name[1 .. ^1] & "View"
-  let body = swiftBody(sw, shape.body, "model", 1)
-  # a view whose parts send the core messages (a picker's core.selection) has the core
-  let core = if "core." in body: "    @Environment(Core.self) private var core\n" else: ""
-  result.add "struct " & view & ": View {\n    let model: " & shape.models[0].name & "\n" & core & "\n" &
-    "    var body: some View {\n" & body.indent(8) & "\n    }\n}\n"
+  result.add swiftView(shape, rules, mods)
 
 proc swiftApp*(root: Shape, shapes: openArray[Shape], theme: Themes = standard, rules: openArray[SwiftRule] = rules,
                mods: openArray[SwiftModifier] = modifiers, support: openArray[string] = [support]): string =

@@ -1,17 +1,23 @@
-import ui
+import data, ui
 import ../examples
+
+const language* = attribute[string]("docs/language")
+  ## Which code the examples show: nim, html or swift. The picker on the page sets it.
 
 proc staticParams*(): seq[string] =
   ## A page for each of ui's primitives, at /name.
   for p in primitives: result.add p.name
 
-proc page*(component: string): View =
-  ## The primitive's name and doc, then each example's code in monospace and the view it makes (see examples).
+proc page*(db: Db, component: string): View =
+  ## The primitive's name and doc, then each example's code in monospace, in the language the picker chooses, and
+  ## the view it makes (see examples).
   let p = primitive(component)
+  let shown = db.latest(language, "nim")
   vstack(
     text(p.name).font(title),
     text(p.doc),
+    picker("Code", language, shown, option("nim", "Nim"), option("html", "HTML"), option("swift", "SwiftUI")),
     for e in p.examples:
       vstack(
-        vstack(for line in e.code: text(codeLine(line))).fontDesign(monospaced),
+        vstack(for line in e.lines(shown): text(codeLine(line))).fontDesign(monospaced),
         example(e.id)))

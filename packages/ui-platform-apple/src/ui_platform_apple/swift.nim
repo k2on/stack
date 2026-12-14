@@ -26,7 +26,7 @@ type
   SwiftModifierCall* = proc (props: Props): string
     ## The SwiftUI modifier call for a modifier, .font(Font(style: .title)).
   SwiftModifier* = tuple[name: string, swift: SwiftModifierCall]
-    ## How to apply one modifier; with no call, it is SwiftUI's own of the same name: .theme(model.name).
+    ## How to apply one modifier; with a call that gives "", it is SwiftUI's own of the same name: .theme(model.name).
 
 proc prop*(props: Props, name: string, default = "\"\""): string =
   ## The Swift expression for a prop, or default if it wasn't given.
