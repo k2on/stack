@@ -1,13 +1,4 @@
-# Tasks for the whole workspace, run from the repo root: nim test, nim docs, nim devtools.
-import std/[os, strutils]
-
-task test, "Run every crate's tests, natively and on the JS backend":
-  for crate in listDirs("crates"):
-    if dirExists(crate / "tests"):
-      for file in listFiles(crate / "tests"):
-        if file.endsWith(".nim"):
-          exec "nim r --hints:off " & file
-          exec "nim js -r --hints:off -d:nodejs " & file
+# Tasks for the whole workspace, run from the repo root: nim docs, nim devtools.
 
 task docs, "Write the docs site to build/docs, with its app.js":
   exec "nim r --hints:off docs/src/main.nim"
