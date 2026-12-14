@@ -14,6 +14,13 @@ proc selectTheme*(name: string): Msg = theme.msg(name)
 
 proc selectedTheme*(db: Db): string = db.latest(theme, "")
 
+when defined(js):
+  import router_platform_web, ui_platform_web
+  # Show the theme the data names; for now, switch from the console: selectTheme("terminal").
+  subscribe(proc (db: Db) = showTheme(selectedTheme(db)))
+  proc select(name: cstring) = dispatch(selectTheme($name))
+  {.emit: "globalThis.selectTheme = `select`;".}
+
 proc page*(): View =
   vstack(
     link(Route.text, text("Text")),

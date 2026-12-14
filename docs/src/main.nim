@@ -7,11 +7,6 @@ import routes
 routePages("app")
 
 when defined(js):
-  import data, ui_platform_web
-  # Show the theme the data names; for now, switch from the console: selectTheme("terminal").
-  subscribe(proc (db: Db) = showTheme(indexPage.selectedTheme(db)))
-  proc select(name: cstring) = dispatch(indexPage.selectTheme($name))
-  {.emit: "globalThis.selectTheme = `select`;".}
   start(router())
 else:
   writeSpa(router(), "build/docs", indexPage.themes)
