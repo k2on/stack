@@ -1,5 +1,5 @@
 import data, router, ui
-import ../[routes, primitive_pages]
+import ../[routes, examples]
 
 # The docs' themes, and which one is in use: app state, in the data like the path.
 const mono* = Theme(name: "mono", design: some(monospaced))

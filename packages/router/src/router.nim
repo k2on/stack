@@ -1,12 +1,14 @@
-## File-based routes. Each `name.nim` in an app folder is a page at /name (index.nim is /), with a `page*(): View`
-## proc, except layout.nim: if there is one, its `layout*(db: Db, page: View): View` wraps every page (a header,
-## a sidebar, the theme in use). Two macros turn the folder into typed routes:
+## File-based routes, as in Expo Router. Each `name.nim` in an app folder is a page at /name (index.nim is /), with
+## a `page*(): View` proc. A `[param].nim` is a dynamic page at /<value> for each value its `staticParams*():
+## seq[string]` gives, with `page*(param: string): View` showing one (or `page*(db: Db, param: string)`). And
+## layout.nim, if there is one, has `layout*(db: Db, page: View): View`, which wraps every page (a header, a
+## sidebar, the theme in use). Two macros turn the folder into typed routes:
 ##
 ##   routes.nim:  routeEnum("app")   the `Route` enum, its paths and toProp, so pages can link to a Route
 ##   main.nim:    routePages("app")  imports the pages and the layout, and defines view(Route, Db) and router()
 ##
 ## Every proc returning View in a page is a component (see ui), with no pragma, except one that takes a View (a
-## layout): a page is plain Nim, so editors check it as it is, and routePages compiles it as components. Errors
+## layout) or is marked {.plain.}, which builds its View directly, e.g. from views made elsewhere: a page is plain Nim, so editors check it as it is, and routePages compiles it as components. Errors
 ## point at the page itself.
 import std/[algorithm, hashes, macros, options, os, sequtils, strutils]
 import data, ui
@@ -48,10 +50,18 @@ proc current*(db: Db): string = db.latest(location, "/")
 
 proc pageNames(dir: string): seq[string] =
   for kind, p in walkDir(dir):
-    if kind in {pcFile, pcLinkToFile} and p.endsWith(".nim") and p.extractFilename != "layout.nim":
-      result.add p.extractFilename.changeFileExt("")
+    let name = p.extractFilename.changeFileExt("")
+    if kind in {pcFile, pcLinkToFile} and p.endsWith(".nim") and name != "layout" and not name.startsWith("["):
+      result.add name
   result.sort()
-  if result.len == 0: error("no pages in " & dir)
+
+proc dynamicNames(dir: string): seq[string] =
+  ## The params of the folder's dynamic pages: component for [component].nim.
+  for kind, p in walkDir(dir):
+    let name = p.extractFilename.changeFileExt("")
+    if kind in {pcFile, pcLinkToFile} and p.endsWith(".nim") and name.startsWith("[") and name.endsWith("]"):
+      result.add name[1 .. ^2]
+  result.sort()
 
 proc folder(dir: NimNode): string =
   ## The page folder, relative to the module that calls the macro.
@@ -127,7 +137,11 @@ proc wrapsViews(def: NimNode): bool =
   for p in def.params[1 .. ^1]:
     if p[^2].kind == nnkIdent and p[^2].eqIdent("View"): return true
 
-proc isComponent(st: NimNode): bool = isViewProc(st) and not wrapsViews(st)
+proc isPlain(def: NimNode): bool =
+  for p in def.pragma:
+    if p.eqIdent("plain"): return true
+
+proc isComponent(st: NimNode): bool = isViewProc(st) and not wrapsViews(st) and not isPlain(st)
 
 macro pageBody*(file: static string): untyped =
   ## The page's code after its imports, with every proc returning View made a component, except those that take a
@@ -153,30 +167,44 @@ macro pageModule*(file: static string): untyped =
   result.add newCall(bindSym"pageBody", newLit(file))
 
 macro routePages*(dir: untyped): untyped =
-  ## Imports every page as <name>Page and layout.nim, if there is one, as appLayout, then defines
-  ## view(Route, Db): View, and router(): Router, in the layout, and router(layout): Router. A page is
-  ## `page*(db: Db): View` if it shows the app's data, else `page*(): View`. Each page comes in through a module in
-  ## the user's cache folder that runs pageModule on it.
+  ## Imports every page as <name>Page, each dynamic page as <param>Page, and layout.nim, if there is one, as
+  ## appLayout, then defines view(Route, Db): View, and router(): Router, in the layout, and router(layout): Router.
+  ## A page is `page*(db: Db): View` if it shows the app's data, else `page*(): View`. Each page comes in through a
+  ## module in the user's cache folder that runs pageModule on it.
   let base = folder(dir)
   let names = pageNames(base)
+  let dynamic = dynamicNames(base)
+  if names.len + dynamic.len == 0: error("no pages in " & base)
   let stubs = getEnv("XDG_CACHE_HOME", getHomeDir() / ".cache") / "nim" / "router-pages" / $abs(hash(base))
   discard staticExec("mkdir -p '" & stubs & "'")
   var hasLayout = false  # walkDir, unlike fileExists, works when compiling to JavaScript
   for _, p in walkDir(base): hasLayout = hasLayout or p.extractFilename == "layout.nim"
   result = newStmtList()
-  for (name, alias) in names.mapIt((it, it & "Page")) & (if hasLayout: @[("layout", "appLayout")] else: @[]):
+  let files = names.mapIt((it, it & "Page")) & dynamic.mapIt("[" & it & "]").mapIt((it, it[1 .. ^2] & "Page")) &
+              (if hasLayout: @[("layout", "appLayout")] else: @[])
+  for (name, alias) in files:
     let stub = stubs / alias & ".nim"
     writeFile(stub, "from router import pageModule, pageBody\npageModule(" & newLit(base / name & ".nim").repr & ")\n")
     result.add nnkImportStmt.newTree(nnkInfix.newTree(ident"as", newLit(stub.changeFileExt("")), ident(alias)))
-  result.add newProc(postfix(ident"view", "*"), [ident"View", newIdentDefs(ident"r", ident"Route"),
-                                                newIdentDefs(ident"db", bindSym"Db")],
-    newStmtList(routeCase(names, proc (name: string): NimNode =
-      let page = nnkDotExpr.newTree(ident(name & "Page"), ident"page")
-      # the page with the data if it takes it
-      nnkWhenStmt.newTree(nnkElifBranch.newTree(newCall(ident"compiles", newCall(page, ident"db")), newCall(page, ident"db")),
-                          nnkElse.newTree(newCall(page))))))
-  result.add parseStmt("proc router*(): Router =\n  var pages: seq[Page]\n" &
-                       "  proc routeView(r: Route): proc (db: Db): View = (proc (db: Db): View = view(r, db))\n" &
-                       "  for r in allRoutes: pages.add page(path(r), routeView(r))\n" &
-                       "  router(pages" & (if hasLayout: ", appLayout.layout" else: "") & ")\n" &
-                       "proc router*(layout: Layout): Router =\n  result = router()\n  result.layout = layout")
+  if names.len > 0:
+    result.add newProc(postfix(ident"view", "*"), [ident"View", newIdentDefs(ident"r", ident"Route"),
+                                                  newIdentDefs(ident"db", bindSym"Db")],
+      newStmtList(routeCase(names, proc (name: string): NimNode =
+        let page = nnkDotExpr.newTree(ident(name & "Page"), ident"page")
+        # the page with the data if it takes it
+        nnkWhenStmt.newTree(nnkElifBranch.newTree(newCall(ident"compiles", newCall(page, ident"db")), newCall(page, ident"db")),
+                            nnkElse.newTree(newCall(page))))))
+  var code = "proc router*(): Router =\n  var pages: seq[Page]\n"
+  if names.len > 0:
+    code.add "  proc routeView(r: Route): proc (db: Db): View = (proc (db: Db): View = view(r, db))\n" &
+             "  for r in allRoutes: pages.add page(path(r), routeView(r))\n"
+  for param in dynamic:
+    # a page for each value, showing that one
+    let m = param & "Page"
+    code.add "  proc " & param & "View(value: string): proc (db: Db): View =\n" &
+             "    result = proc (db: Db): View =\n" &
+             "      when compiles(" & m & ".page(db, value)): " & m & ".page(db, value) else: " & m & ".page(value)\n" &
+             "  for value in " & m & ".staticParams(): pages.add page(\"/\" & value, " & param & "View(value))\n"
+  code.add "  router(pages" & (if hasLayout: ", appLayout.layout" else: "") & ")\n" &
+           "proc router*(layout: Layout): Router =\n  result = router()\n  result.layout = layout"
+  result.add parseStmt(code)

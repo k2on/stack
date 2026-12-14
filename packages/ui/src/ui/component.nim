@@ -402,6 +402,10 @@ proc viewComponent*(def: NimNode, views: seq[string] = @[], anyChild = false): N
   result.add parseStmt("const " & name & "Shape" & star & " = Shape(name: " & newLit(name).repr & ", models: " &
                        models & ", body: " & shapeCode(root) & ")")
 
+template plain*() {.pragma.}
+  ## {.plain.} on a proc returning View: it builds its View directly, as plain Nim, rather than as a component, so
+  ## it can show views made elsewhere. Router pages use it to opt out of being components.
+
 macro component*(def: untyped): untyped =
   ## {.component.} on a proc returning View; see above.
   viewComponent(def, anyChild = true)

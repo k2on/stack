@@ -1,8 +1,8 @@
-## A page for each of ui's primitives, made from its file: its doc comment, and each of its runnableExamples shown
-## as code and drawn live. An example ends with `let view = ...`, the view it shows. Adding a primitive to
-## ui/primitives adds its page; nim doc runs the same examples, so they stay working.
+## ui's primitives as the docs show them, read from their files: each one's doc comment, and its runnableExamples
+## as code and as the view they make. An example ends with `let view = ...`, the view it shows. nim doc runs the
+## same examples, so they stay working. app/[component].nim is a page for each.
 import std/[algorithm, macros, os, strutils]
-import ui, router
+import ui
 
 type
   Example* = object
@@ -67,13 +67,15 @@ proc code(lines: seq[string]): View =
            let indent = line.len - line.strip(trailing = false).len
            text(" ".repeat(indent) & line.strip(trailing = false))).fontDesign(monospaced)
 
-proc view(p: PrimitiveDoc): View =
+proc view*(p: PrimitiveDoc): View =
+  ## The primitive's page: its name and doc, then each example's code in monospace and the view it makes.
   vstack(
     text(p.name).font(title),
     text(p.doc),
     for e in p.examples:
       vstack(code(e.code), e.view()))
 
-proc pages*(): seq[Page] =
-  ## A page for each primitive, at /name.
-  for p in primitives: result.add page(p.path, p.view)
+proc primitive*(name: string): PrimitiveDoc =
+  for p in primitives:
+    if p.name == name: return p
+  raise newException(KeyError, "no primitive " & name)
