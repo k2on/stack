@@ -102,6 +102,9 @@ type
 
 proc attribute*[T](name: string, entity: Entity = 0): Attribute[T] = Attribute[T](name: name, entity: entity)
 
+proc toProp*[T](a: Attribute[T]): string = a.name
+  ## The attribute as a view's prop: its name, so a picker can choose it.
+
 proc msg*[T](a: Attribute[T], v: T): Msg =
   ## A message that sets the attribute to v.
   Msg(facts: @[datom(a.entity, a.name, value(v))])

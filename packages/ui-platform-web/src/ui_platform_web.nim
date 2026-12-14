@@ -3,6 +3,7 @@ import std/[options, sequtils, strutils]
 import ui
 
 proc escapeHtml*(s: string): string = s.multiReplace(("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"))
+proc escapeAttribute*(s: string): string = escapeHtml(s).replace("\"", "&quot;")
 
 type FontStyle = tuple[tag: string, size: int, weight: int]
 
@@ -63,6 +64,12 @@ proc primitives*(view: View, render: Render): Option[string] =
     some("<" & tag & classes(view) & ">" & escapeHtml(view.prop("value")) & "</" & tag & ">")
   of "vstack": some("<div" & classes(view, "vstack") & ">" & children() & "</div>")
   of "hstack": some("<div" & classes(view, "hstack") & ">" & children() & "</div>")
+  of "picker":
+    # data-selection names what it chooses: the app shows its value there, and sets it when the reader chooses
+    some("<label" & classes(view, "picker") & "><span>" & escapeHtml(view.prop("label")) & "</span><select " &
+         "data-selection=\"" & escapeAttribute(view.prop("selection")) & "\">" & children() & "</select></label>")
+  of "option":
+    some("<option value=\"" & escapeAttribute(view.prop("value")) & "\">" & escapeHtml(view.prop("label")) & "</option>")
   else: none(string)
 
 proc html*(view: View): string = render([Rule(primitives)], view)
@@ -128,30 +135,34 @@ proc rule(selector: string, declarations: openArray[string]): string =
 proc ruleSet(selector: string, declarations: openArray[string]): string =
   selector & " {\n" & declarations.mapIt("  " & it & ";\n").join("") & "}\n"
 
-proc classRules(): seq[(string, seq[string])] =
-  ## Every class views render with, and its declarations.
-  result = @[("vstack", @["display: flex", "flex-direction: column"]), ("hstack", @["display: flex", "flex-direction: row"])]
+proc classRules(): seq[(string, string, seq[string])] =
+  ## Every class views render with: the class, the selector of a rule for it, and the rule's declarations.
+  result = @[("vstack", ".vstack", @["display: flex", "flex-direction: column"]),
+             ("hstack", ".hstack", @["display: flex", "flex-direction: row"]),
+             ("picker", ".picker", @["display: inline-flex", "gap: 0.5em", "align-items: baseline"]),
+             ("picker", ".picker select", @["font: inherit", "color: inherit"])]
   for style in TextStyle:
     let f = fontStyle($style)
     let v = "--stack-" & $style
-    result.add ("font-" & $style, @["font-size: var(" & v & "-size, " & rem(f.size) & ")",
+    result.add ("font-" & $style, ".font-" & $style, @["font-size: var(" & v & "-size, " & rem(f.size) & ")",
       "font-weight: var(" & v & "-weight, " & $f.weight & ")", "font-family: var(" & v & "-face, inherit)", "margin: 0"])
-  for design in FontDesign: result.add ("design-" & $design, @["font-family: " & fontFamily($design)])
+  for design in FontDesign:
+    result.add ("design-" & $design, ".design-" & $design, @["font-family: " & fontFamily($design)])
   for role in ColorRole:
-    result.add ("fg-" & $role, @["color: var(--stack-" & $role & ", " & colorFallback($role) & ")"])
+    result.add ("fg-" & $role, ".fg-" & $role, @["color: var(--stack-" & $role & ", " & colorFallback($role) & ")"])
   for role in ColorRole:
-    result.add ("bg-" & $role, @["background: var(--stack-" & $role & ", " & colorFallback($role) & ")"])
+    result.add ("bg-" & $role, ".bg-" & $role, @["background: var(--stack-" & $role & ", " & colorFallback($role) & ")"])
 
 proc stylesheet*(used: openArray[string]): string =
   ## The rules for the classes views render with (see `classes`) that are in `used`. Values come from the theme's
   ## variables, with the platform's defaults when a page has no theme. Inherited modifiers are CSS properties that
   ## inherit too, so they reach everything inside. Sizes are in rem, so they follow the reader's text size.
-  for (name, declarations) in classRules():
-    if name in used: result.add rule("." & name, declarations)
+  for (name, selector, declarations) in classRules():
+    if name in used: result.add rule(selector, declarations)
 
 proc stylesheet*(): string =
   ## The rules for every class, for HTML that isn't known ahead, e.g. views rendered as the app runs.
-  for (name, declarations) in classRules(): result.add rule("." & name, declarations)
+  for (_, selector, declarations) in classRules(): result.add rule(selector, declarations)
 
 proc classesIn*(html: string): seq[string] =
   ## The class names used in rendered HTML, each once, so a page's stylesheet can have just those.

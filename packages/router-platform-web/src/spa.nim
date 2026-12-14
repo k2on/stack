@@ -26,6 +26,12 @@ proc href(a: Element): cstring {.importjs: "#.href".}
 proc detail(e: Event): cstring {.importjs: "String(#.detail)".}
 proc emit(kind, detail: cstring) {.importjs: "window.dispatchEvent(new CustomEvent(#, { detail: # }))".}
 
+proc selection(e: Event): cstring {.importjs: "(e => e.target instanceof HTMLSelectElement ? " &
+  "e.target.dataset.selection ?? null : null)(#)".}
+proc chosen(e: Event): cstring {.importjs: "#.target.value".}
+proc showSelections(latest: proc (name: cstring): cstring) {.importjs: "(f => document.querySelectorAll(" &
+  "'select[data-selection]').forEach(s => { const v = f(s.dataset.selection); if (v != null) s.value = v }))(#)".}
+
 var source: Source
 var listeners: seq[proc (db: Db)]
 
@@ -37,6 +43,12 @@ proc subscribe*(view: proc (db: Db)) =
   ## Calls view with the data after every message, to show what it says. The router's pages are one.
   listeners.add view
 
+proc showSelections(db: Db) =
+  ## Each picker on the page shows the latest value of what it chooses, if the data has one.
+  showSelections(proc (name: cstring): cstring =
+    let v = db.latest(attribute[string]($name))
+    if v.isSome: cstring(v.get) else: nil)
+
 proc dispatch*(m: Msg) =
   ## The Elm loop: the update applies the message to the data, the change goes to peers (e.g. the devtools),
   ## and every subscriber shows the new data.
@@ -44,6 +56,7 @@ proc dispatch*(m: Msg) =
   source = next
   send(patch)
   for view in listeners: view(next.db)
+  showSelections(next.db)
 
 proc routePath(router: Router, path: string): Option[string] =
   let last = path[path.rfind('/') + 1 .. ^1]
@@ -61,6 +74,7 @@ proc pages(router: Router, shown: string): proc (db: Db) =
     for page in router.pages:
       if page.path == now:
         setMain(cstring(html(page)))
+        showSelections(db)
         scrollTop()
         return
 
@@ -86,6 +100,11 @@ proc start*(router: Router) =
       e.preventDefault()
       pushState(a.href)
       dispatch(navigate(path.get)))
+
+  documentObject().addEventListener("change", proc (e: Event) =
+    # a picker sets what it chooses to the option chosen
+    let name = e.selection
+    if not name.isNil: dispatch(attribute[string]($name).msg($e.chosen)))
 
   windowObject().addEventListener("popstate", proc (e: Event) =
     let path = routePath(router, $pathname())

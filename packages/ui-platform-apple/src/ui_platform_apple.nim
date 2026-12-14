@@ -32,6 +32,10 @@ proc primitives*(view: string, props: seq[(string, string)], children: string): 
   of "text": some("Text(verbatim: " & props.prop("value").get("\"\"") & ")")
   of "vstack": some("VStack {\n" & children & "\n}")
   of "hstack": some("HStack {\n" & children & "\n}")
+  of "picker":
+    some("Picker(" & props.prop("label").get("\"\"") & ", selection: stackSelection(" &
+         props.prop("selection").get("\"\"") & ")) {\n" & children & "\n}\n.pickerStyle(.menu)")
+  of "option": some("Text(verbatim: " & props.prop("label").get("\"\"") & ").tag(" & props.prop("value").get("\"\"") & ")")
   else: none(string)
 
 type SwiftModifier* = proc (name: string, props: seq[(string, string)]): Option[string]
@@ -306,6 +310,27 @@ proc swiftui*(shape: Shape, rules: openArray[SwiftRule] = [SwiftRule(primitives)
   result.add "struct " & view & ": View {\n    let model: " & shape.models[0].name & "\n\n" &
     "    var body: some View {\n" & swiftBody(sw, shape.body, "model", 1).indent(8) & "\n    }\n}\n"
 
+const selectionSupport = """
+@_silgen_name("stack_selection") private func stackSelectionValue(_ name: UnsafePointer<CChar>) -> UnsafePointer<CChar>
+@_silgen_name("stack_select") private func stackSelect(_ name: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>)
+
+/// What a picker chooses, by name: read from the app, and set by sending the app a message (see exportSelections).
+func stackSelection(_ name: String) -> Binding<String> {
+    Binding(get: { String(cString: stackSelectionValue(name)) }, set: { stackSelect(name, $0) })
+}
+"""
+
+proc uses(nodes: seq[ShapeNode], view: string): bool =
+  for n in nodes:
+    case n.kind
+    of skView:
+      if n.view == view or uses(n.children, view): return true
+    of skIf:
+      if uses(n.then, view) or uses(n.otherwise, view): return true
+    of skFor:
+      if uses(n.body, view): return true
+    of skChild: discard
+
 proc swiftApp*(root: Shape, shapes: openArray[Shape], theme: Themes = standard,
                rules: openArray[SwiftRule] = [SwiftRule(primitives)],
                mods: openArray[SwiftModifier] = [SwiftModifier(modifiers)], support: openArray[string] = [support]): string =
@@ -323,6 +348,7 @@ proc swiftApp*(root: Shape, shapes: openArray[Shape], theme: Themes = standard,
       "func rootTheme() -> String { String(cString: stackTheme()) }\n"
   result.add "\n" & swiftTheme(theme)
   for s in support: result.add "\n" & s
+  if shapes.anyIt(uses(@[it.body], "picker")): result.add "\n" & selectionSupport
   for s in shapes: result.add "\n" & swiftui(s, rules, mods)
 
 template exportModel*(model: untyped) =
@@ -340,3 +366,13 @@ template exportTheme*(name: untyped) =
     var s {.global.}: string
     s = name
     cstring(s)
+
+template exportSelections*(get, select: untyped) =
+  ## Exports what pickers need: stack_selection(name), the current value of what a picker chooses (`get`, a proc
+  ## from its name to the value), and stack_select(name, value), which sets it (`select`, a proc from the name and
+  ## the value, which sends the app the message). The string stays valid until the next call.
+  proc stackSelectionValue(name: cstring): cstring {.exportc: "stack_selection".} =
+    var s {.global.}: string
+    s = get($name)
+    cstring(s)
+  proc stackSelectSwift(name, value: cstring) {.exportc: "stack_select".} = select($name, $value)
