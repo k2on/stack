@@ -1,4 +1,4 @@
-import ui
+import router, ui
 import ../routes
 
 proc page*(): View =

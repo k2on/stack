@@ -1,7 +1,7 @@
 ## File-based routes. Each `name.nim` in an app folder is a page at /name (index.nim is /), with a `page*(): View`
 ## proc. Two macros turn the folder into typed routes:
 ##
-##   routes.nim:  routeEnum("app")   the `Route` enum and its paths; pages import this to link to each other
+##   routes.nim:  routeEnum("app")   the `Route` enum, its paths and toProp, so pages can link to a Route
 ##   main.nim:    routePages("app")  imports the pages, and defines view(Route) and router()
 ##
 ## Every proc returning View in a page is a component (see ui), with no pragma: a page is plain Nim, so editors check
@@ -15,6 +15,9 @@ type
     view*: View
   Router* = object
     pages*: seq[Page]
+
+# A link to a path, or to a route: link(Route.text, text("Text")).
+primitive link(to: string, child: View)
 
 proc page*(path: string, view: View): Page = Page(path: path, view: view)
 proc router*(pages: openArray[Page]): Router = Router(pages: @pages)
@@ -49,7 +52,8 @@ proc routeCase(names: seq[string], body: proc (name: string): NimNode): NimNode 
     result.add nnkOfBranch.newTree(nnkDotExpr.newTree(ident"Route", ident(name)), body(name))
 
 macro routeEnum*(dir: untyped): untyped =
-  ## type Route* {.pure.} = enum <page names>, with path(Route): string and allRoutes.
+  ## type Route* {.pure.} = enum <page names>, with path(Route): string, toProp (the path, so a Route can be a
+  ## link's `to`) and allRoutes.
   let names = pageNames(folder(dir))
   let enumTy = nnkEnumTy.newTree(newEmptyNode())
   for name in names: enumTy.add ident(name)
@@ -58,6 +62,7 @@ macro routeEnum*(dir: untyped): untyped =
       nnkPragmaExpr.newTree(postfix(ident"Route", "*"), nnkPragma.newTree(ident"pure")), newEmptyNode(), enumTy)),
     newProc(postfix(ident"path", "*"), [ident"string", newIdentDefs(ident"r", ident"Route")],
             newStmtList(routeCase(names, proc (name: string): NimNode = newLit(pathOf(name))))))
+  result.add parseStmt("proc toProp*(r: Route): string = path(r)")
   result.add parseStmt("const allRoutes* = block:\n  var all: seq[Route]\n  for r in Route: all.add r\n  all")
 
 proc absolute(n: NimNode, dir: string): NimNode =
@@ -84,6 +89,8 @@ macro pageModule*(file: static string): untyped =
   ## point there.
   result = parseStmt(staticRead(file), file)
   let dir = parentDir(file)
+  # the components replace calls to primitives with their data, so an import a page needs can look unused
+  result.insert 0, parseStmt("{.warning[UnusedImport]: off.}")
   var views: seq[string]
   for st in result:
     if isViewProc(st): views.add procName(st)

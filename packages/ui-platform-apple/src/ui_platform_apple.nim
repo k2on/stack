@@ -1,5 +1,5 @@
 ## Renders views as SwiftUI source.
-import std/[json, options, strutils]
+import std/[json, options, sequtils, strutils]
 import ui
 
 proc swiftString*(s: string): string =
@@ -17,18 +17,33 @@ proc swiftString*(s: string): string =
     else: result.add c
   result.add "\""
 
-proc primitives*(view: View, render: Render): Option[string] =
-  proc children(): string =
-    var parts: seq[string]
-    for c in view.children: parts.add render(c)
-    parts.join("\n")
-  case view.kind
-  of "text": some("Text(" & swiftString(view.prop("value")) & ")")
-  of "vstack": some("VStack {\n" & children() & "\n}")
-  of "hstack": some("HStack {\n" & children() & "\n}")
+type SwiftRule* = proc (view: string, props: seq[(string, string)], children: string): Option[string]
+  ## The SwiftUI for a primitive, from its props as Swift expressions and its children's code, or none if it isn't
+  ## this rule's. A package that declares primitives gives a rule for them.
+
+proc prop(props: seq[(string, string)], name: string): string =
+  for (k, v) in props:
+    if k == name: return v
+  "\"\""
+
+proc primitives*(view: string, props: seq[(string, string)], children: string): Option[string] =
+  ## ui's own primitives.
+  case view
+  of "text": some("Text(verbatim: " & props.prop("value") & ")")
+  of "vstack": some("VStack {\n" & children & "\n}")
+  of "hstack": some("HStack {\n" & children & "\n}")
   else: none(string)
 
-proc swiftui*(view: View): string = render([Rule(primitives)], view)
+proc swiftFor(rules: openArray[SwiftRule], view: string, props: seq[(string, string)], children: seq[string]): string =
+  let kids = children.mapIt(it.indent(4)).join("\n")
+  for rule in rules:
+    let code = rule(view, props, kids)
+    if code.isSome: return code.get
+  raise newException(ValueError, "no Swift for " & view)
+
+proc swiftui*(view: View, rules: openArray[SwiftRule] = [SwiftRule(primitives)]): string =
+  ## SwiftUI that shows this view as it is.
+  swiftFor(rules, view.kind, view.props.mapIt((it[0], swiftString(it[1]))), view.children.mapIt(swiftui(it, rules)))
 
 # ---- components ----
 # A component's Shape becomes Decodable model structs and a SwiftUI view that reads them. The app exports one C
@@ -42,35 +57,28 @@ proc swiftType(f: ModelField): string =
   of fkList: "[" & f.model & "]"
   of fkModel: f.model
 
-proc swiftBody(n: ShapeNode, model: string, depth: int): string =
-  let pad = repeat("    ", depth)
+proc swiftBody(rules: openArray[SwiftRule], nodes: seq[ShapeNode], model: string, depth: int): string
+
+proc swiftBody(rules: openArray[SwiftRule], n: ShapeNode, model: string, depth: int): string =
   case n.kind
-  of skText:
-    pad & "Text(verbatim: " & (if n.field == "": swiftString(n.literal) else: model & "." & n.field) & ")\n"
-  of skStack:
-    var s = pad & (if n.axis == "vstack": "VStack" else: "HStack") & " {\n"
-    for c in n.children: s.add swiftBody(c, model, depth + 1)
-    s & pad & "}\n"
-  of skLink:
-    var s = pad & "NavigationLink(value: " & model & "." & n.to & ") {\n"
-    for c in n.content: s.add swiftBody(c, model, depth + 1)
-    s & pad & "}\n"
+  of skView:
+    let props = n.props.mapIt((it.name, if it.field == "": swiftString(it.literal) else: model & "." & it.field))
+    swiftFor(rules, n.view, props, n.children.mapIt(swiftBody(rules, it, model, depth + 1)))
   of skIf:
-    var s = pad & "if " & model & "." & n.cond & " {\n"
-    for c in n.then: s.add swiftBody(c, model, depth + 1)
-    if n.otherwise.len > 0:
-      s.add pad & "} else {\n"
-      for c in n.otherwise: s.add swiftBody(c, model, depth + 1)
-    s & pad & "}\n"
+    var s = "if " & model & "." & n.cond & " {\n" & swiftBody(rules, n.then, model, depth)
+    if n.otherwise.len > 0: s.add "\n} else {\n" & swiftBody(rules, n.otherwise, model, depth)
+    s & "\n}"
   of skFor:
     let item = "item" & $depth
-    var s = pad & "ForEach(Array(" & model & "." & n.list & ".enumerated()), id: \\.offset) { _, " & item & " in\n"
-    for c in n.body: s.add swiftBody(c, item, depth + 1)
-    s & pad & "}\n"
+    "ForEach(Array(" & model & "." & n.list & ".enumerated()), id: \\.offset) { _, " & item & " in\n" &
+      swiftBody(rules, n.body, item, depth + 1) & "\n}"
   of skChild:
-    pad & n.component[0].toUpperAscii & n.component[1 .. ^1] & "View(model: " & model & "." & n.slot & ")\n"
+    n.component[0].toUpperAscii & n.component[1 .. ^1] & "View(model: " & model & "." & n.slot & ")"
 
-proc swiftui*(shape: Shape): string =
+proc swiftBody(rules: openArray[SwiftRule], nodes: seq[ShapeNode], model: string, depth: int): string =
+  nodes.mapIt(swiftBody(rules, it, model, depth).indent(4)).join("\n")
+
+proc swiftui*(shape: Shape, rules: openArray[SwiftRule] = [SwiftRule(primitives)]): string =
   ## The component's model structs and its view.
   for m in shape.models:
     result.add "struct " & m.name & ": Decodable {\n"
@@ -78,16 +86,16 @@ proc swiftui*(shape: Shape): string =
     result.add "}\n\n"
   let view = shape.name[0].toUpperAscii & shape.name[1 .. ^1] & "View"
   result.add "struct " & view & ": View {\n    let model: " & shape.models[0].name & "\n\n" &
-    "    var body: some View {\n" & swiftBody(shape.body, "model", 2) & "    }\n}\n"
+    "    var body: some View {\n" & swiftBody(rules, shape.body, "model", 1).indent(8) & "\n    }\n}\n"
 
-proc swiftApp*(root: Shape, shapes: openArray[Shape]): string =
+proc swiftApp*(root: Shape, shapes: openArray[Shape], rules: openArray[SwiftRule] = [SwiftRule(primitives)]): string =
   ## One Swift file for a screen: every component, and rootModel(), which makes the single call into the app.
   result = "// Generated by ui_platform_apple.\nimport Foundation\nimport SwiftUI\n\n" &
     "@_silgen_name(\"stack_model\") private func stackModel() -> UnsafePointer<CChar>\n\n" &
     "/// The whole screen's model, from one call into the app.\n" &
     "func rootModel() -> " & root.models[0].name & " {\n" &
     "    try! JSONDecoder().decode(" & root.models[0].name & ".self, from: Data(String(cString: stackModel()).utf8))\n}\n"
-  for s in shapes: result.add "\n" & swiftui(s)
+  for s in shapes: result.add "\n" & swiftui(s, rules)
 
 template exportModel*(model: untyped) =
   ## Exports stack_model(), which returns `model` (an expression giving the root component's model) as JSON.

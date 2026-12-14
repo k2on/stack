@@ -1,6 +1,17 @@
 ## Views as data: a kind, string props and children. Platforms render them with rules, tried in order; the first
 ## that knows a view's kind renders it.
-import std/[macros, options, sequtils, strutils]
+##
+## ui knows no particular view. Packages declare primitives, each a kind of view with string props and child views:
+##
+##   primitive text(value: string)
+##   primitive vstack(children: varargs[View])
+##   primitive link(to: string, child: View)      # in router
+##
+## A primitive is a macro that builds the View, so a varargs child list can hold if, case and for:
+##   vstack(text("A"), if done: text("✓") else: text("…"), for i in 0 ..< 3: text($i))
+## A prop is given as a string, or as anything with a `toProp` proc turning it into one (router's routes have one).
+## Components (below) build on the declared primitives, and platforms say how to draw each one.
+import std/[macros, macrocache, options, sequtils, strutils]
 
 type
   View* = object
@@ -15,24 +26,36 @@ proc prop*(v: View, key: string): string =
     if k == key: return value
   ""
 
-proc text*(s: string): View = View(kind: "text", props: @[("value", s)])
-proc linkTo*(to: string): string = to
-proc linkTo*[R](to: R): string =
-  ## Where a link goes: a path, or anything with a `path` proc, like the Route enum router's routeEnum makes.
-  mixin path
-  path(to)
-proc link*[R](to: R, child: View): View = View(kind: "link", props: @[("to", linkTo(to))], children: @[child])
+proc render*(rules: openArray[Rule], view: View): string =
+  let all = @rules
+  proc renderChild(child: View): string = render(all, child)
+  for rule in rules:
+    let html = rule(view, renderChild)
+    if html.isSome: return html.get
+  raise newException(ValueError, "no renderer for " & view.kind)
+
+proc toProp*(s: string): string = s
 
 proc addView*(views: var seq[View], view: View) = views.add view
 proc addView*(views: var seq[View], more: openArray[View]) = views.add more
 
+# ---- primitives ----
+
+type ParamKind = enum pkProp, pkView, pkViews  # a string prop, one child view, the rest of the children
+
+const primitives = CacheTable"stack.primitives"  # name: the primitive's params, as (name, kind) pairs
+const primitiveNames = CacheSeq"stack.primitiveNames"
+
+proc paramsOf(name: string): seq[(string, ParamKind)] {.compileTime.} =
+  for p in primitives[name]: result.add (p[0].strVal, ParamKind(p[1].intVal))
+
 proc collect(n, into: NimNode): NimNode =
-  ## Code that adds the views n gives to `into`, for stacks written with if, case and for inside them.
+  ## Code that adds the views n gives to `into`: a view, a seq of views, or an if, case or for giving them.
   case n.kind
   of nnkStmtList, nnkStmtListExpr:
     result = newStmtList()
     for c in n: result.add collect(c, into)
-  of nnkLetSection, nnkVarSection, nnkConstSection, nnkDiscardStmt: result = n
+  of nnkLetSection, nnkVarSection, nnkConstSection, nnkDiscardStmt, nnkCommentStmt: result = n
   of nnkIfStmt, nnkIfExpr, nnkCaseStmt, nnkWhenStmt:
     result = if n.kind == nnkIfExpr: nnkIfStmt.newTree() else: n.kind.newTree()
     for i, branch in n:
@@ -49,30 +72,63 @@ proc collect(n, into: NimNode): NimNode =
     result.add collect(n[^1], into)
   else: result = newCall(bindSym"addView", into, n)
 
-proc stack(kind: string, args: NimNode): NimNode =
+proc arity(call: NimNode, params: seq[(string, ParamKind)]) =
+  ## Errors unless call gives one argument per prop and View param, and any number for a varargs[View].
+  let given = call.len - 1
+  let least = params.countIt(it[1] != pkViews)
+  if given < least or (given > least and (params.len == 0 or params[^1][1] != pkViews)):
+    error("expected " & call[0].repr & "(" & params.mapIt(it[0]).join(", ") & ")", call)
+
+proc buildView*(kind: string, call: NimNode): NimNode {.compileTime.} =
+  ## The View a call to a primitive builds. Used by the macros `primitive` declares.
+  let params = paramsOf(kind)
+  arity(call, params)
   let kids = genSym(nskVar, "kids")
-  result = newStmtList(nnkVarSection.newTree(newIdentDefs(kids, nnkBracketExpr.newTree(ident"seq", bindSym"View"))))
-  for a in args: result.add collect(a, kids)
-  result.add nnkObjConstr.newTree(bindSym"View", newColonExpr(ident"kind", newLit(kind)),
-                                  newColonExpr(ident"children", kids))
-  result = nnkBlockExpr.newTree(newEmptyNode(), result)
+  var props = nnkBracket.newTree()
+  var body = newStmtList(nnkVarSection.newTree(newIdentDefs(kids, nnkBracketExpr.newTree(ident"seq", bindSym"View"))))
+  for i, (name, pk) in params:
+    case pk
+    of pkProp: props.add nnkTupleConstr.newTree(newLit(name), newCall(ident"toProp", call[i + 1]))
+    of pkView: body.add newCall(bindSym"addView", kids, call[i + 1])
+    of pkViews:
+      for arg in call[i + 1 .. ^1]: body.add collect(arg, kids)
+  body.add nnkObjConstr.newTree(bindSym"View", newColonExpr(ident"kind", newLit(kind)),
+    newColonExpr(ident"props", prefix(props, "@")), newColonExpr(ident"children", kids))
+  nnkBlockExpr.newTree(newEmptyNode(), body)
 
-macro vstack*(children: varargs[untyped]): View =
-  ## A column of views. Each child is a view, a seq of views, or an if, case or for giving views:
-  ##   vstack(text("A"), if done: text("✓") else: text("…"), for i in 0 ..< 3: text($i))
-  stack("vstack", children)
+macro primitive*(head: untyped): untyped =
+  ## primitive name(prop: string, child: View, children: varargs[View]): declares a kind of view and defines the
+  ## macro name(...), which builds it. Props come first, then views; a varargs[View] last takes the rest.
+  if head.kind notin {nnkCall, nnkObjConstr} or head[0].kind != nnkIdent: error("expected primitive name(param: Type, ...)", head)
+  let name = head[0].strVal
+  var params = nnkBracket.newTree()
+  var seen = pkProp
+  for p in head[1 .. ^1]:
+    if p.kind != nnkExprColonExpr: error("expected param: Type", p)
+    var pk = pkProp
+    if p[1].eqIdent("string"): pk = pkProp
+    elif p[1].eqIdent("View"): pk = pkView
+    elif p[1].kind == nnkBracketExpr and p[1][0].eqIdent("varargs") and p[1][1].eqIdent("View"): pk = pkViews
+    else: error("a primitive's params are string, View or varargs[View]", p[1])
+    if pk < seen or seen == pkViews: error("props come first, then views, then one varargs[View]", p)
+    seen = pk
+    params.add nnkTupleConstr.newTree(newLit(p[0].strVal), newLit(ord(pk)))
+  primitives[name] = params
+  primitiveNames.add newLit(name)
+  # macro name*(args: varargs[untyped]): View = buildView(name, <the call>)
+  let call = ident"call"
+  result = newProc(postfix(ident(name), "*"),
+    [bindSym"View", newIdentDefs(ident"args", nnkBracketExpr.newTree(ident"varargs", ident"untyped"))],
+    newStmtList(
+      newVarStmt(call, newCall(bindSym"newCall", newCall(bindSym"ident", newLit(name)))),
+      nnkForStmt.newTree(ident"a", ident"args", newCall(bindSym"add", call, ident"a")),
+      newCall(bindSym"copyLineInfo", call, ident"args"),
+      newCall(bindSym"buildView", newLit(name), call)),
+    nnkMacroDef)
 
-macro hstack*(children: varargs[untyped]): View =
-  ## A row of views; children as in vstack.
-  stack("hstack", children)
-
-proc render*(rules: openArray[Rule], view: View): string =
-  let all = @rules
-  proc renderChild(child: View): string = render(all, child)
-  for rule in rules:
-    let html = rule(view, renderChild)
-    if html.isSome: return html.get
-  raise newException(ValueError, "no renderer for " & view.kind)
+primitive text(value: string)
+primitive vstack(children: varargs[View])
+primitive hstack(children: varargs[View])
 
 # ---- components ----
 #
@@ -91,11 +147,11 @@ proc render*(rules: openArray[Rule], view: View): string =
 #       else:
 #         for i in 0 ..< count(db): item(db, i))
 #
-# Its body is text, vstack, hstack and link, with if/elif/else, case, for and let among them and calls to other
-# components, written as calls (vstack(a, b)) or as blocks (vstack: and a line per child). Without the pragma the
+# Its body is primitives (text, vstack, link, ...) and calls to other components, with if/elif/else, case, for and
+# let among them, written as calls (vstack(a, b)) or as blocks (vstack: and a line per child). Without the pragma the
 # proc builds its View directly; with it (and in a router page, where every proc returning View is a component), the
 # proc keeps its signature and for `list` there is also:
-#   ListModel          every value and condition the view shows, with child components' models nested inside
+#   ListModel          every prop the view shows that isn't fixed, every condition, and child components' models
 #   listModel(db)      computes it; values inside a branch are only computed when that branch is taken
 #   listView(model)    the View for a model, so every platform renders the same data
 #   listShape          the view's structure, which platforms turn into native code (ui_platform_apple: SwiftUI)
@@ -103,18 +159,17 @@ proc render*(rules: openArray[Rule], view: View): string =
 # everything nested in it.
 
 type
-  ShapeKind* = enum skText, skStack, skLink, skIf, skFor, skChild
+  ShapeKind* = enum skView, skIf, skFor, skChild
+  ShapeProp* = object
+    name*: string
+    literal*: string     ## the value when it is fixed
+    field*: string       ## else the model field holding it
   ShapeNode* = object
     case kind*: ShapeKind
-    of skText:
-      literal*: string   ## the text when it is fixed
-      field*: string     ## else the model field holding it
-    of skStack:
-      axis*: string      ## "vstack" or "hstack"
+    of skView:
+      view*: string      ## the primitive
+      props*: seq[ShapeProp]
       children*: seq[ShapeNode]
-    of skLink:
-      to*: string        ## the field holding the path
-      content*: seq[ShapeNode]
     of skIf:
       cond*: string      ## the bool field
       then*, otherwise*: seq[ShapeNode]
@@ -176,6 +231,10 @@ proc nameOf(e: NimNode): string =
   of nnkStrLit, nnkRStrLit:
     if e.strVal.len > 0 and e.strVal.allCharsInSet(IdentChars): e.strVal else: "value"
   of nnkInfix:
+    if e[0].eqIdent("&"):  # "#" & $i is named after i
+      for x in e[1 .. 2]:
+        if x.kind notin nnkLiterals: return nameOf(x)
+      return "value"
     let op = case e[0].strVal
       of ">": "above"
       of "<": "below"
@@ -216,7 +275,12 @@ proc branches(b: var ComponentBuilder, conds: seq[Branch], i: int, otherwise: Ni
                                nnkElse.newTree(elseCode))
   shapes.add node
 
-const expected = "expected text, vstack, hstack, link, if, case, for or "
+proc expected(child: string): string {.compileTime.} =
+  ## The error for a call that isn't a view. (With no argument, Nim would work this out once, before other packages
+  ## declare their primitives.)
+  var names: seq[string]
+  for name in primitiveNames: names.add name.strVal
+  "expected a primitive (" & names.join(", ") & "), if, case, for or " & child
 
 proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
           shapes: var seq[ShapeNode]): NimNode =
@@ -229,7 +293,7 @@ proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
   of nnkLetSection, nnkVarSection, nnkConstSection: result.add n
   of nnkCommentStmt: discard
   of nnkPar:
-    if n.len != 1: error(expected & child, n)
+    if n.len != 1: error(expected(child), n)
     result.add b.walk(n[0], model, target, shapes)
   of nnkIfStmt, nnkIfExpr:
     var conds: seq[Branch]
@@ -273,45 +337,47 @@ proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
     shapes.add node
   of nnkCall, nnkCommand:
     let head = headOf(n)
+    if head != "" and primitives.hasKey(head):
+      let params = paramsOf(head)
+      arity(n, params)
+      var node = ShapeNode(kind: skView, view: head)
+      for i, (name, pk) in params:
+        case pk
+        of pkProp:
+          let arg = n[i + 1]
+          if arg.kind in {nnkStrLit, nnkRStrLit, nnkTripleStrLit}:
+            node.props.add ShapeProp(name: name, literal: arg.strVal)
+          else:
+            let base = if params.len == 1: nameOf(arg) else: nameOf(arg) & capital(name)
+            let field = b.addField(model, base, fkText)
+            result.add set(target, field, newCall(ident"toProp", arg))
+            node.props.add ShapeProp(name: name, field: field)
+        of pkView: result.add b.walk(n[i + 1], model, target, node.children)
+        of pkViews:
+          for arg in n[i + 1 .. ^1]: result.add b.walk(arg, model, target, node.children)
+      shapes.add node
+      return
     case head
-    of "text":
-      if n.len != 2: error("expected text(expr)", n)
-      if n[1].kind in {nnkStrLit, nnkRStrLit, nnkTripleStrLit}:
-        shapes.add ShapeNode(kind: skText, literal: n[1].strVal)
-      else:
-        let field = b.addField(model, nameOf(n[1]), fkText)
-        result.add set(target, field, n[1])
-        shapes.add ShapeNode(kind: skText, field: field)
-    of "vstack", "hstack":
-      var node = ShapeNode(kind: skStack, axis: head)
-      for arg in n[1 .. ^1]: result.add b.walk(arg, model, target, node.children)
-      shapes.add node
-    of "link":
-      if n.len != 3: error("expected link(to, view)", n)
-      let field = b.addField(model, nameOf(n[1]) & "Link", fkText)
-      result.add set(target, field, newCall(bindSym"linkTo", n[1]))
-      var node = ShapeNode(kind: skLink, to: field)
-      result.add b.walk(n[2], model, target, node.content)
-      shapes.add node
     of "":
-      error(expected & child, n)
+      error(expected(child), n)
     else:
-      if not b.anyChild and head notin b.views: error(expected & child & ", not " & head, n)
+      if not b.anyChild and head notin b.views: error(expected(child) & ", not " & head, n)
       let field = b.addField(model, head, fkModel, head.capital & "Model")
       var call = newCall(ident(head & "Model"))
       for arg in n[1 .. ^1]: call.add arg
       result.add set(target, field, call)
       shapes.add ShapeNode(kind: skChild, slot: field, component: head)
   else:
-    error(expected & child, n)
+    error(expected(child), n)
 
 proc shapeCode(n: ShapeNode): string =
   ## Nim source that builds n.
   proc list(nodes: seq[ShapeNode]): string = "@[" & nodes.mapIt(shapeCode(it)).join(", ") & "]"
   case n.kind
-  of skText: "ShapeNode(kind: skText, literal: " & newLit(n.literal).repr & ", field: " & newLit(n.field).repr & ")"
-  of skStack: "ShapeNode(kind: skStack, axis: " & newLit(n.axis).repr & ", children: " & list(n.children) & ")"
-  of skLink: "ShapeNode(kind: skLink, to: " & newLit(n.to).repr & ", content: " & list(n.content) & ")"
+  of skView:
+    "ShapeNode(kind: skView, view: " & newLit(n.view).repr & ", props: @[" & n.props.mapIt(
+      "ShapeProp(name: " & newLit(it.name).repr & ", literal: " & newLit(it.literal).repr & ", field: " &
+      newLit(it.field).repr & ")").join(", ") & "], children: " & list(n.children) & ")"
   of skIf:
     "ShapeNode(kind: skIf, cond: " & newLit(n.cond).repr & ", then: " & list(n.then) &
       ", otherwise: " & list(n.otherwise) & ")"
@@ -329,10 +395,11 @@ proc viewCode(n: ShapeNode, model: string, into: string, depth: int): string =
     for c in nodes: result.add viewCode(c, model, kids, depth + 1)
     result.add pad & "  " & into & ".add " & make.replace("$kids", kids) & "\n"
   case n.kind
-  of skText:
-    pad & into & ".add text(" & (if n.field == "": newLit(n.literal).repr else: model & "." & n.field) & ")\n"
-  of skStack: wrap(n.children, "View(kind: " & newLit(n.axis).repr & ", children: $kids)")
-  of skLink: wrap(n.content, "View(kind: \"link\", props: @[(\"to\", " & model & "." & n.to & ")], children: $kids)")
+  of skView:
+    let props = n.props.mapIt("(" & newLit(it.name).repr & ", " &
+      (if it.field == "": newLit(it.literal).repr else: model & "." & it.field) & ")")
+    wrap(n.children, "View(kind: " & newLit(n.view).repr & ", props: " &
+      (if props.len == 0: "@[]" else: "@[" & props.join(", ") & "]") & ", children: $kids)")
   of skIf:
     var s = pad & "if " & model & "." & n.cond & ":\n" & pad & "  discard\n"
     for c in n.then: s.add viewCode(c, model, into, depth + 1)
@@ -384,8 +451,9 @@ proc viewComponent*(def: NimNode, views: seq[string] = @[], anyChild = false): N
   var shapes: seq[ShapeNode]
   let fill = b.walk(def.body, 0, ident"result", shapes)
   if shapes.len == 0: error("a view proc must give a view", def)
-  let root = if shapes.len == 1 and shapes[0].kind in {skText, skStack, skLink, skChild}: shapes[0]
-             else: ShapeNode(kind: skStack, axis: "vstack", children: shapes)
+  if shapes.len != 1 or shapes[0].kind notin {skView, skChild}:
+    error("a view proc gives one view; put several in a stack", def)
+  let root = shapes[0]
 
   var types = "type\n"
   for m in b.models:
