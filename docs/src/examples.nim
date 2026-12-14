@@ -1,6 +1,6 @@
 ## ui's primitives as the docs show them, read from their files: each one's doc comment, and its runnableExamples
 ## as code and as the view they make. An example ends with `let view = ...`, the view it shows. nim doc runs the
-## same examples, so they stay working. app/[component].nim is a page for each.
+## same examples, so they stay working. app/[component].nim shows each on its page.
 import std/[algorithm, macros, os, strutils]
 import ui
 
@@ -60,20 +60,6 @@ macro primitiveDocs(dir: static string): untyped =
 let primitives* = primitiveDocs("../../packages/ui/src/ui/primitives")
 
 proc path*(p: PrimitiveDoc): string = "/" & p.name
-
-proc code(lines: seq[string]): View =
-  ## Code, a line each, in the monospaced design, keeping its indentation.
-  vstack(for line in lines:
-           let indent = line.len - line.strip(trailing = false).len
-           text(" ".repeat(indent) & line.strip(trailing = false))).fontDesign(monospaced)
-
-proc view*(p: PrimitiveDoc): View =
-  ## The primitive's page: its name and doc, then each example's code in monospace and the view it makes.
-  vstack(
-    text(p.name).font(title),
-    text(p.doc),
-    for e in p.examples:
-      vstack(code(e.code), e.view()))
 
 proc primitive*(name: string): PrimitiveDoc =
   for p in primitives:
