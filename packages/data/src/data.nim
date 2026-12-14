@@ -1,5 +1,13 @@
 ## The fact log: an append-only list of (entity, attribute, value) facts, the patches that copy it from one peer to
 ## another, and their wire format.
+##
+## An app runs on it the Elm way: the log is the model, a Msg says what happened, update applies it, and views read
+## the latest facts. Every package's messages are the same kind of thing, the facts they record:
+##
+##   const path* = attribute[string]("router/path")
+##   proc navigate*(to: string): Msg = path.msg(to)     # a message
+##   db = db.update(navigate("/text"))                  # the update
+##   db.latest(path, "/")                               # what a view reads
 import std/[options, strutils]
 
 type
@@ -77,6 +85,50 @@ iterator history*(db: Db, e: Entity, a: string): Value =
 proc get*(db: Db, e: Entity, a: string): Option[Value] =
   for v in db.history(e, a): return some(v)
   none(Value)
+
+# ---- messages ----
+
+type
+  Attribute*[T: string | int64 | bool] = object
+    ## An attribute whose values are T, so messages and reads are typed. Its name is namespaced by its package,
+    ## e.g. router/path.
+    name*: string
+    entity*: Entity  ## whose: 0, the app, unless it is about something in the app
+
+  Msg* = object
+    ## Something that happened, as the facts it records. Every message in an app has this one shape, whichever
+    ## package makes it.
+    facts*: seq[Datom]
+
+proc attribute*[T](name: string, entity: Entity = 0): Attribute[T] = Attribute[T](name: name, entity: entity)
+
+proc msg*[T](a: Attribute[T], v: T): Msg =
+  ## A message that sets the attribute to v.
+  Msg(facts: @[datom(a.entity, a.name, value(v))])
+
+proc `&`*(x, y: Msg): Msg =
+  ## Both messages as one, applied together.
+  Msg(facts: x.facts & y.facts)
+
+proc update*(db: Db, m: Msg): Db =
+  ## The update: the log with the message's facts.
+  db.transact(m.facts)
+
+proc latest*[T](db: Db, a: Attribute[T]): Option[T] =
+  ## The attribute's latest value, if it has one of type T.
+  for v in db.history(a.entity, a.name):
+    when T is string:
+      if v.kind == vkStr: return some(v.s)
+    elif T is int64:
+      if v.kind == vkInt: return some(v.i)
+    else:
+      if v.kind == vkBool: return some(v.b)
+    return none(T)
+  none(T)
+
+proc latest*[T](db: Db, a: Attribute[T], default: T): T =
+  ## The attribute's latest value, or default.
+  db.latest(a).get(default)
 
 proc patch*(db: Db, id: uint64, start: int): Patch =
   Patch(id: id, start: start, datoms: if start <= db.datoms.len: db.datoms[start .. ^1] else: @[])

@@ -9,8 +9,8 @@ routePages("app")
 when defined(js):
   import data, ui_platform_web
   # Show the theme the data names; for now, switch from the console: selectTheme("terminal").
-  onUpdate(proc (db: Db) = showTheme(indexPage.selectedTheme(db)))
-  proc select(name: cstring) = discard update(proc (db: Db): Db = indexPage.selectTheme(db, $name))
+  subscribe(proc (db: Db) = showTheme(indexPage.selectedTheme(db)))
+  proc select(name: cstring) = dispatch(indexPage.selectTheme($name))
   {.emit: "globalThis.selectTheme = `select`;".}
   start(router())
 else:

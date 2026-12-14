@@ -24,26 +24,26 @@ proc origin(a: Element): cstring {.importjs: "#.origin".}
 proc pathname(a: Element): cstring {.importjs: "#.pathname".}
 proc href(a: Element): cstring {.importjs: "#.href".}
 proc detail(e: Event): cstring {.importjs: "String(#.detail)".}
-proc dispatch(kind, detail: cstring) {.importjs: "window.dispatchEvent(new CustomEvent(#, { detail: # }))".}
+proc emit(kind, detail: cstring) {.importjs: "window.dispatchEvent(new CustomEvent(#, { detail: # }))".}
 
 var source: Source
 var listeners: seq[proc (db: Db)]
 
 proc send(m: Message) =
   ## Hands a message to whoever listens on the page, e.g. the devtools extension.
-  dispatch("stack:out", cstring(encode(m)))
+  emit("stack:out", cstring(encode(m)))
 
-proc onUpdate*(f: proc (db: Db)) =
-  ## Calls f with the data after every update, e.g. to show the state the app keeps there.
-  listeners.add f
+proc subscribe*(view: proc (db: Db)) =
+  ## Calls view with the data after every message, to show what it says. The router's pages are one.
+  listeners.add view
 
-proc update*(f: proc (db: Db): Db): Db =
-  ## Updates the app's data, sends the change, and tells the onUpdate listeners.
-  let (next, m) = source.update(f)
+proc dispatch*(m: Msg) =
+  ## The Elm loop: the update applies the message to the data, the change goes to peers (e.g. the devtools),
+  ## and every subscriber shows the new data.
+  let (next, patch) = source.update(proc (db: Db): Db = db.update(m))
   source = next
-  send(m)
-  for l in listeners: l(next.db)
-  next.db
+  send(patch)
+  for view in listeners: view(next.db)
 
 proc routePath(router: Router, path: string): Option[string] =
   let last = path[path.rfind('/') + 1 .. ^1]
@@ -51,19 +51,25 @@ proc routePath(router: Router, path: string): Option[string] =
   for page in router.pages:
     if file(page.path) == name: return some(page.path)
 
-proc go(router: Router, path: string) =
-  let db = update(proc (db: Db): Db = navigate(db, path))
-  let now = current(db)
-  for page in router.pages:
-    if page.path == now:
-      setMain(cstring(html(page)))
-      scrollTop()
-      return
+proc pages(router: Router, shown: string): proc (db: Db) =
+  ## The router's view: the page at the path the data names, drawn when the path changes.
+  var shown = shown
+  result = proc (db: Db) =
+    let now = current(db)
+    if now == shown: return
+    shown = now
+    for page in router.pages:
+      if page.path == now:
+        setMain(cstring(html(page)))
+        scrollTop()
+        return
 
 proc start*(router: Router) =
+  ## Runs the app: the page in the address bar, served as written, is already shown.
   source = Source(id: uint64(randomId()))
   let first = routePath(router, $pathname())
-  if first.isSome: discard update(proc (db: Db): Db = navigate(db, first.get))
+  subscribe(pages(router, first.get("")))
+  if first.isSome: dispatch(navigate(first.get))
 
   windowObject().addEventListener("stack:in", proc (e: Event) =
     let m = decode($e.detail)
@@ -79,8 +85,8 @@ proc start*(router: Router) =
     if path.isSome:
       e.preventDefault()
       pushState(a.href)
-      go(router, path.get))
+      dispatch(navigate(path.get)))
 
   windowObject().addEventListener("popstate", proc (e: Event) =
     let path = routePath(router, $pathname())
-    if path.isSome: go(router, path.get))
+    if path.isSome: dispatch(navigate(path.get)))

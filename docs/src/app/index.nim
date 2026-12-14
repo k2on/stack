@@ -1,4 +1,3 @@
-import std/options
 import data, router, ui
 import ../routes
 
@@ -7,14 +6,13 @@ const terminal* = Theme(name: "terminal", design: monospaced,
                         light: Palette(primary: "#1a7f37"), dark: darkPalette(primary = "#3fb950"))
 const themes* = switchable(default = standard, options = [terminal])
 
-proc selectTheme*(db: Db, name: string): Db =
-  ## Switches to the theme with this name; "" is the default.
-  db.transact([datom(0, "docs/theme", value(name))])
-
-proc selectedTheme*(db: Db): string =
+const theme* = attribute[string]("docs/theme")
   ## The theme's name, or "" for the default.
-  let v = db.get(0, "docs/theme")
-  if v.isSome and v.get.kind == vkStr: v.get.s else: ""
+
+proc selectTheme*(name: string): Msg = theme.msg(name)
+  ## The message to switch theme, as navigate is the message to switch page.
+
+proc selectedTheme*(db: Db): string = db.latest(theme, "")
 
 proc page*(): View =
   vstack(

@@ -22,13 +22,14 @@ primitive link(to: string, child: View)
 proc page*(path: string, view: View): Page = Page(path: path, view: view)
 proc router*(pages: openArray[Page]): Router = Router(pages: @pages)
 
-const nav: Entity = 0
+const location* = attribute[string]("router/path")
+  ## The path shown.
 
-proc navigate*(db: Db, path: string): Db = db.transact([datom(nav, "router/path", value(path))])
+proc navigate*(to: string): Msg = location.msg(to)
+  ## The message to show the page at a path.
 
-proc current*(db: Db): string =
-  let v = db.get(nav, "router/path")
-  if v.isSome and v.get.kind == vkStr: v.get.s else: "/"
+proc current*(db: Db): string = db.latest(location, "/")
+  ## The path shown.
 
 # ---- the macros ----
 
