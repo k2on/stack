@@ -23,6 +23,9 @@ when defined(js):
 
 proc page*(): View =
   vstack(
-    link(Route.text, text("Text")),
-    link(Route.vstack, text("VStack")),
-    link(Route.hstack, text("HStack")))
+    hstack(link(Route.index, text("Stack")), text("Select theme")),
+    vstack(
+      link(Route.text, text("Text")),
+      link(Route.vstack, text("VStack")),
+      link(Route.hstack, text("HStack")))
+  )
