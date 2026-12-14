@@ -62,4 +62,4 @@ proc primitives*(view: View, render: Render): Option[string] =
   of "hstack": some("<div" & style(view, "display:flex;flex-direction:row") & ">" & children() & "</div>")
   else: none(string)
 
-proc html*(view: View): string = render([Rule(primitives)], view)
+proc html*(view: View): string = render([Rule(primitives)], resolve(view))

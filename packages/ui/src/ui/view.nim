@@ -73,7 +73,8 @@ proc render*(rules: openArray[Rule], view: View): string =
   raise newException(ValueError, "no renderer for " & view.kind)
 
 proc toProp*(s: string): string = s
-proc toProp*(n: int): string = $n
+proc checked*[T](value: T): T = value
+  ## value, which must already be a T: what props use to check their type.
 
 proc addView*(views: var seq[View], view: View) = views.add view
 proc addView*(views: var seq[View], more: openArray[View]) = views.add more
@@ -170,6 +171,16 @@ proc collect(n, into: NimNode): NimNode =
     result.add collect(n[^1], into)
   else: result = newCall(bindSym"addView", into, n)
 
+proc propCode*(typ: string, arg: NimNode): NimNode {.compileTime.} =
+  ## The string a prop of type typ holds for arg, checking arg's type: an int, the enum, env(key) of a key of that
+  ## type, or for a string anything with a `toProp` (a route, say).
+  let isEnv = arg.kind in {nnkCall, nnkCommand} and arg.len == 2 and arg[0].eqIdent("env")
+  let t = if isEnv: nnkBracketExpr.newTree(ident"EnvRef", ident(typ)) else: ident(typ)
+  result = if typ == "string" and not isEnv: newCall(ident"toProp", arg)
+           elif typ == "int" and not isEnv: prefix(newCall(nnkBracketExpr.newTree(bindSym"checked", t), arg), "$")
+           else: newCall(ident"toProp", newCall(nnkBracketExpr.newTree(bindSym"checked", t), arg))
+  result.copyLineInfo(arg)
+
 proc buildView*(kind: string, call: NimNode): NimNode {.compileTime.} =
   ## The View a call to a primitive builds. Used by the macros `primitive` declares.
   let kids = genSym(nskVar, "kids")
@@ -177,7 +188,7 @@ proc buildView*(kind: string, call: NimNode): NimNode {.compileTime.} =
   var body = newStmtList(nnkVarSection.newTree(newIdentDefs(kids, nnkBracketExpr.newTree(ident"seq", bindSym"View"))))
   for (p, arg) in bindArgs(call, paramsOf(kind)):
     case p.kind
-    of pkProp: props.add nnkTupleConstr.newTree(newLit(p.name), newCall(ident"toProp", arg))
+    of pkProp: props.add nnkTupleConstr.newTree(newLit(p.name), propCode(p.typ, arg))
     of pkView: body.add newCall(bindSym"addView", kids, arg)
     of pkViews: body.add collect(arg, kids)
   let view = nnkObjConstr.newTree(bindSym"View", newColonExpr(ident"kind", newLit(kind)),
@@ -257,7 +268,7 @@ proc buildModified*(name: string, call: NimNode): NimNode {.compileTime.} =
   for a in call[2 .. ^1]: rest.add a
   var props = nnkBracket.newTree()
   for (p, arg) in bindArgs(rest, paramsOf(name)):
-    props.add nnkTupleConstr.newTree(newLit(p.name), newCall(ident"toProp", arg))
+    props.add nnkTupleConstr.newTree(newLit(p.name), propCode(p.typ, arg))
   let target = viewType(name)
   # let given = <the view>; when it isn't a Text (or, for View, anything that converts to one): an error.
   # The view keeps its type, so text(...).fontDesign(serif).font(title) works.

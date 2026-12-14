@@ -80,20 +80,18 @@ proc absolute(n: NimNode, dir: string): NimNode =
       return
     newLit(normalizedPath(dir / path))
   of nnkPrefix, nnkStrLit:
+    if n.kind == nnkPrefix and n[1].kind == nnkBracket:  # ../[a, b]
+      result = nnkBracket.newTree()
+      for m in n[1]: result.add newLit(normalizedPath(dir / n[0].strVal / m.repr))
+      return
     let path = (if n.kind == nnkStrLit: n.strVal else: n.repr.replace(" ", ""))
     if path.startsWith("."): newLit(normalizedPath(dir / path)) else: n
   else: n
 
-macro pageModule*(file: static string): untyped =
-  ## A page's code, with every proc returning View made a component. It is read from the page file, so errors in it
-  ## point there.
+proc pageCode(file: string): NimNode =
+  ## The page's code, with imports of paths relative to the page made absolute.
   result = parseStmt(staticRead(file), file)
   let dir = parentDir(file)
-  # the components replace calls to primitives with their data, so an import a page needs can look unused
-  result.insert 0, parseStmt("{.warning[UnusedImport]: off.}")
-  var views: seq[string]
-  for st in result:
-    if isViewProc(st): views.add procName(st)
   for i in 0 ..< result.len:
     let st = result[i]
     case st.kind
@@ -104,10 +102,32 @@ macro pageModule*(file: static string): untyped =
         if a.kind == nnkBracket:
           for x in a: paths.add x
         else: paths.add a
+      paths.copyLineInfo(st)
       result[i] = paths
     of nnkFromStmt, nnkImportExceptStmt: st[0] = absolute(st[0], dir)
-    else:
-      if isViewProc(st): result[i] = viewComponent(st, views)
+    else: discard
+
+macro pageBody*(file: static string): untyped =
+  ## The page's code after its imports, with every proc returning View made a component.
+  result = newStmtList()
+  let code = pageCode(file)
+  var views: seq[string]
+  for st in code:
+    if isViewProc(st): views.add procName(st)
+  for st in code:
+    if st.kind in {nnkImportStmt, nnkFromStmt, nnkImportExceptStmt}: continue
+    result.add(if isViewProc(st): viewComponent(st, views) else: st)
+
+macro pageModule*(file: static string): untyped =
+  ## A page's code, with every proc returning View made a component. It is read from the page file, so errors in it
+  ## point there. The page's imports come first, and the components after them, so they know the primitives,
+  ## modifiers and environment keys the page imports.
+  result = newStmtList()
+  # the components replace calls to primitives with their data, so an import a page needs can look unused
+  result.add parseStmt("{.warning[UnusedImport]: off.}")
+  for st in pageCode(file):
+    if st.kind in {nnkImportStmt, nnkFromStmt, nnkImportExceptStmt}: result.add st
+  result.add newCall(bindSym"pageBody", newLit(file))
 
 macro routePages*(dir: untyped): untyped =
   ## Imports every page as <name>Page, then defines view(Route): View and router(): Router. Each page comes in
@@ -119,7 +139,7 @@ macro routePages*(dir: untyped): untyped =
   result = newStmtList()
   for name in names:
     let stub = stubs / name & "Page.nim"
-    writeFile(stub, "from router import pageModule\npageModule(" & newLit(base / name & ".nim").repr & ")\n")
+    writeFile(stub, "from router import pageModule, pageBody\npageModule(" & newLit(base / name & ".nim").repr & ")\n")
     result.add nnkImportStmt.newTree(nnkInfix.newTree(ident"as", newLit(stub.changeFileExt("")), ident(name & "Page")))
   result.add newProc(postfix(ident"view", "*"), [ident"View", newIdentDefs(ident"r", ident"Route")],
     newStmtList(routeCase(names, proc (name: string): NimNode =

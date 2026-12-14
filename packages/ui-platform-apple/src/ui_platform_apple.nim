@@ -44,6 +44,11 @@ proc modifiers*(name: string, props: seq[(string, string)]): Option[string] =
   of "font":
     let style = props.prop("style").get(".body")
     some(".font(" & (if style.startsWith("."): style else: ".stack(" & style & ")") & ")")
+  of "environment":
+    # the key comes as a String literal; an enum's value is a String in the environment, as in the model
+    let key = props.prop("key").get("\"\"")
+    let value = props.prop("value").get("\"\"")
+    some(".environment(\\." & key[1 .. ^2] & ", " & (if value.startsWith("."): swiftString(value[1 .. ^1]) else: value) & ")")
   of "fontDesign":
     let design = props.prop("design").get(".standard")
     some(".fontDesign(" & (if design == ".standard": ".default" elif design.startsWith("."): design
@@ -51,6 +56,19 @@ proc modifiers*(name: string, props: seq[(string, string)]): Option[string] =
   else: none(string)
 
 const support* = """
+/// Reads an environment value where it is used, so views read the values set around them.
+struct EnvironmentReader<Value, Content: View>: View {
+    @Environment private var value: Value
+    private let content: (Value) -> Content
+
+    init(_ key: KeyPath<EnvironmentValues, Value>, @ViewBuilder content: @escaping (Value) -> Content) {
+        _value = Environment(key)
+        self.content = content
+    }
+
+    var body: some View { content(value) }
+}
+
 extension Font {
     /// A text style from its name in a model.
     static func stack(_ style: String) -> Font {
@@ -117,17 +135,43 @@ type Swift = object
 proc swiftBody(sw: Swift, nodes: seq[ShapeNode], model: string, depth: int): string
 
 proc swiftProps(props: seq[ShapeProp], model: string): seq[(string, string)] =
-  props.mapIt((it.name, if it.field != "": model & "." & it.field
+  props.mapIt((it.name, if it.env != "": it.env
+                        elif it.field != "": model & "." & it.field
                         elif it.typ == "int": it.literal
                         elif it.typ == "string": swiftString(it.literal)
                         else: "." & it.literal))
+
+proc reading(keys: seq[string], code: string): string =
+  ## code, inside an EnvironmentReader for each key it reads, so each reads the value where it is used.
+  result = code
+  for k in keys.deduplicate:
+    result = "EnvironmentReader(\\." & k & ") { " & k & " in\n" & result.indent(4) & "\n}"
+
+proc withModifiers(sw: Swift, code: string, n: ShapeNode, model: string, reads: seq[string]): string =
+  ## A view's code with its modifiers. Values it reads from the environment are read inside the values it sets
+  ## itself, as on the web: text(env(k)).environment(k, v) shows v.
+  var inner = code
+  var reads = reads
+  var sets, setReads: seq[string]
+  for m in n.modifiers:
+    let call = swiftModifier(sw.mods, m.name, swiftProps(m.props, model))
+    let keys = m.props.filterIt(it.env != "").mapIt(it.env)
+    if m.name == "environment":
+      sets.add call
+      setReads.add keys
+    else:
+      inner.add "\n    " & call
+      reads.add keys
+  result = reading(reads, inner)
+  for call in sets: result.add "\n    " & call
+  result = reading(setReads, result)
 
 proc swiftBody(sw: Swift, n: ShapeNode, model: string, depth: int): string =
   case n.kind
   of skView:
     result = swiftFor(sw.rules, n.view, swiftProps(n.props, model),
                       n.children.mapIt(swiftBody(sw, it, model, depth + 1)))
-    for m in n.modifiers: result.add "\n    " & swiftModifier(sw.mods, m.name, swiftProps(m.props, model))
+    result = withModifiers(sw, result, n, model, n.props.filterIt(it.env != "").mapIt(it.env))
   of skIf:
     var s = "if " & model & "." & n.cond & " {\n" & swiftBody(sw, n.then, model, depth)
     if n.otherwise.len > 0: s.add "\n} else {\n" & swiftBody(sw, n.otherwise, model, depth)
@@ -137,8 +181,8 @@ proc swiftBody(sw: Swift, n: ShapeNode, model: string, depth: int): string =
     result = "ForEach(Array(" & model & "." & n.list & ".enumerated()), id: \\.offset) { _, " & item & " in\n" &
       swiftBody(sw, n.body, item, depth + 1) & "\n}"
   of skChild:
-    result = n.component[0].toUpperAscii & n.component[1 .. ^1] & "View(model: " & model & "." & n.slot & ")"
-    for m in n.modifiers: result.add "\n    " & swiftModifier(sw.mods, m.name, swiftProps(m.props, model))
+    result = withModifiers(sw, n.component[0].toUpperAscii & n.component[1 .. ^1] & "View(model: " & model & "." &
+                           n.slot & ")", n, model, @[])
 
 proc swiftBody(sw: Swift, nodes: seq[ShapeNode], model: string, depth: int): string =
   nodes.mapIt(swiftBody(sw, it, model, depth).indent(4)).join("\n")
@@ -164,6 +208,14 @@ proc swiftApp*(root: Shape, shapes: openArray[Shape], rules: openArray[SwiftRule
     "func rootModel() -> " & root.models[0].name & " {\n" &
     "    try! JSONDecoder().decode(" & root.models[0].name & ".self, from: Data(String(cString: stackModel()).utf8))\n}\n"
   for s in support: result.add "\n" & s
+  for k in environmentKeys:
+    # an EnvironmentKey for each declared key; enums are Strings, as in the model
+    let typ = if k.typ == "int": "Int" else: "String"
+    let default = if k.typ == "int": k.default else: swiftString(k.default)
+    let key = k.name[0].toUpperAscii & k.name[1 .. ^1] & "Key"
+    result.add "\nprivate struct " & key & ": EnvironmentKey {\n    static let defaultValue: " & typ & " = " & default &
+      "\n}\n\nextension EnvironmentValues {\n    var " & k.name & ": " & typ & " {\n        get { self[" & key &
+      ".self] }\n        set { self[" & key & ".self] = newValue }\n    }\n}\n"
   for s in shapes: result.add "\n" & swiftui(s, rules, mods)
 
 template exportModel*(model: untyped) =

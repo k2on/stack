@@ -15,7 +15,7 @@ proc links(source: string): Rule =
     if view.kind != "link": return none(string)
     some("<a href=\"" & up(source) & file(view.prop("to")) & "\"" & style(view) & ">" & render(view.children[0]) & "</a>")
 
-proc html*(page: Page): string = render([links(page.path), Rule(primitives)], page.view)
+proc html*(page: Page): string = render([links(page.path), Rule(primitives)], resolve(page.view))
 
 when not defined(js):
   import std/os

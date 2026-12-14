@@ -24,7 +24,7 @@
 ## and list(db) is listView(listModel(db)). A screen is then one call: the root model, which holds the models of
 ## everything nested in it.
 import std/[macros, sequtils, strutils]
-import view
+import view, environment
 
 type
   ShapeKind* = enum skView, skIf, skFor, skChild
@@ -33,6 +33,7 @@ type
     typ*: string         ## "string", "int" or a propEnum
     literal*: string     ## the value when it is fixed
     field*: string       ## else the model field holding it
+    env*: string         ## or the environment key it reads
   ShapeModifier* = object
     name*: string
     props*: seq[ShapeProp]
@@ -160,6 +161,11 @@ proc props(b: var ComponentBuilder, call: NimNode, params: seq[Param], model: in
   let first = params[0].name
   for (p, arg) in bindArgs(call, params):
     if p.kind != pkProp: continue
+    if envRead(arg) != "":
+      # discard checked[EnvRef[TextStyle]](env(key)), so a key of the wrong type doesn't compile
+      result.add nnkDiscardStmt.newTree(propCode(p.typ, arg))
+      props.add ShapeProp(name: p.name, typ: p.typ, env: envRead(arg))
+      continue
     let fixed = if p.typ == "int": (if arg.kind in {nnkIntLit .. nnkInt64Lit}: $arg.intVal else: "")
                 elif p.typ == "string": (if arg.kind in {nnkStrLit, nnkRStrLit, nnkTripleStrLit}: arg.strVal else: "")
                 else: enumLiteral(p.typ, arg)
@@ -174,7 +180,8 @@ proc props(b: var ComponentBuilder, call: NimNode, params: seq[Param], model: in
                  elif named == "value": suffix
                  else: named & capital(suffix)
       let field = b.addField(model, base, if p.typ == "int": fkInt else: fkText)
-      result.add set(target, field, if p.typ == "int": arg else: newCall(ident"toProp", arg))
+      result.add set(target, field, if p.typ == "int": newCall(nnkBracketExpr.newTree(bindSym"checked", ident"int"), arg)
+                                    else: propCode(p.typ, arg))
       props.add ShapeProp(name: p.name, typ: p.typ, field: field)
 
 proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
@@ -232,6 +239,31 @@ proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
     shapes.add node
   of nnkCall, nnkCommand:
     let head = headOf(n)
+    # view.environment(key, value) or environment(view, key, value)
+    var envView, envArgs: NimNode = nil
+    if n[0].kind == nnkDotExpr and n[0][1].eqIdent("environment"):
+      envView = n[0][0]
+      envArgs = newStmtList()
+      for a in n[1 .. ^1]: envArgs.add a
+    elif head == "environment" and n.len == 4:
+      envView = n[1]
+      envArgs = newStmtList(n[2], n[3])
+    if envView != nil:
+      if envArgs.len != 2: error("expected view.environment(key, value)", n)
+      let key = envArgs[0]
+      if key.kind != nnkIdent or envType(key.strVal) == "": error("expected a key declared with environmentKey", key)
+      var inner: seq[ShapeNode]
+      result.add b.walk(envView, model, target, inner)
+      if inner.len != 1 or inner[0].kind notin {skView, skChild}: error("environment goes on a view", envView)
+      var m = ShapeModifier(name: "environment", inherited: true,
+                            props: @[ShapeProp(name: "key", typ: "string", literal: key.strVal)])
+      var value = newCall(ident"environment", envArgs[1])
+      value.copyLineInfo(n)
+      result.add b.props(value, @[Param(name: "value", kind: pkProp, typ: envType(key.strVal))], model, target,
+                         m.props, key.strVal)
+      inner[0].modifiers.add m
+      shapes.add inner[0]
+      return
     # view.font(title) or font(view, title)
     var modified, modArgs: NimNode = nil
     var modName = ""
@@ -284,7 +316,7 @@ proc shapeCode(n: ShapeNode): string =
   proc list(nodes: seq[ShapeNode]): string = "@[" & nodes.mapIt(shapeCode(it)).join(", ") & "]"
   proc props(ps: seq[ShapeProp]): string =
     "@[" & ps.mapIt("ShapeProp(name: " & newLit(it.name).repr & ", typ: " & newLit(it.typ).repr & ", literal: " &
-      newLit(it.literal).repr & ", field: " & newLit(it.field).repr & ")").join(", ") & "]"
+      newLit(it.literal).repr & ", field: " & newLit(it.field).repr & ", env: " & newLit(it.env).repr & ")").join(", ") & "]"
   let mods = "modifiers: @[" & n.modifiers.mapIt("ShapeModifier(name: " & newLit(it.name).repr & ", props: " &
     props(it.props) & ", inherited: " & $it.inherited & ")").join(", ") & "]"
   case n.kind
@@ -310,7 +342,8 @@ proc viewCode(n: ShapeNode, model: string, into: string, depth: int): string =
     result.add pad & "  " & into & ".add " & make.replace("$kids", kids) & "\n"
   proc props(ps: seq[ShapeProp]): string =
     "@[" & ps.mapIt("(" & newLit(it.name).repr & ", " &
-      (if it.field == "": newLit(it.literal).repr
+      (if it.env != "": newLit(envMarker & it.env).repr
+       elif it.field == "": newLit(it.literal).repr
        elif it.typ == "int": "$" & model & "." & it.field
        else: model & "." & it.field) & ")").join(", ") & "]"
   let mods = n.modifiers.mapIt("Modifier(name: " & newLit(it.name).repr & ", props: " & props(it.props) &
