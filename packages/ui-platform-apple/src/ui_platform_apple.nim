@@ -51,6 +51,10 @@ proc swiftBody(n: ShapeNode, model: string, depth: int): string =
     var s = pad & (if n.axis == "vstack": "VStack" else: "HStack") & " {\n"
     for c in n.children: s.add swiftBody(c, model, depth + 1)
     s & pad & "}\n"
+  of skLink:
+    var s = pad & "NavigationLink(value: " & model & "." & n.to & ") {\n"
+    for c in n.content: s.add swiftBody(c, model, depth + 1)
+    s & pad & "}\n"
   of skIf:
     var s = pad & "if " & model & "." & n.cond & " {\n"
     for c in n.then: s.add swiftBody(c, model, depth + 1)
