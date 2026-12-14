@@ -72,6 +72,7 @@ type
     models: seq[ModelType]
     views: seq[string]   ## the procs a call may name as a child component
     anyChild: bool       ## or any call at all
+    checks: seq[NimNode] ## that calls to components from other modules are to components
   Branch = tuple[cond: NimNode, name: string, body: NimNode]
 
 proc capital(s: string): string = s[0].toUpperAscii & s[1 .. ^1]
@@ -103,7 +104,11 @@ proc nameOf(e: NimNode): string =
   of nnkAccQuoted: nameOf(e[0])
   of nnkIntLit .. nnkUInt64Lit: $e.intVal
   of nnkStrLit, nnkRStrLit:
-    if e.strVal.len > 0 and e.strVal.allCharsInSet(IdentChars): e.strVal else: "value"
+    # its letters and digits: "text-0" is text0
+    var name = ""
+    for c in e.strVal:
+      if c in IdentChars and c != '_': name.add c
+    if name.len > 0 and name[0] in IdentStartChars: name else: "value"
   of nnkInfix:
     if e[0].eqIdent("&"):  # "#" & $i is named after i
       for x in e[1 .. 2]:
@@ -182,7 +187,7 @@ proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
           shapes: var seq[ShapeNode]): NimNode =
   ## The statements that fill `target` (a value of models[model]) for this part of the body, adding its shape.
   result = newStmtList()
-  let child = if b.anyChild: "a component" else: "a view proc from this file"
+  let child = if b.anyChild: "a component" else: "a view proc from this file or a component it imports"
   case n.kind
   of nnkStmtList, nnkStmtListExpr:
     for c in n: result.add b.walk(c, model, target, shapes)
@@ -271,7 +276,15 @@ proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
     of "":
       error(expected(child), n)
     else:
-      if not b.anyChild and head notin b.views: error(expected(child) & ", not " & head, n)
+      if not b.anyChild and head notin b.views:
+        # a component from another module: an error, at the call, if it isn't one
+        var check = nnkWhenStmt.newTree(nnkElifBranch.newTree(
+          prefix(newCall(ident"declared", ident(head & "Model")), "not"),
+          nnkPragma.newTree(newColonExpr(ident"error", newLit(expected(child) & ", not " & head)))))
+        check.copyLineInfo(n)
+        check[0][1].copyLineInfo(n)
+        check[0][1][0].copyLineInfo(n)
+        b.checks.add check
       let field = b.addField(model, head, fkModel, head.capital & "Model")
       var call = newCall(ident(head & "Model"))
       for arg in n[1 .. ^1]: call.add arg
@@ -384,7 +397,8 @@ proc viewComponent*(def: NimNode, views: seq[string] = @[], anyChild = false): N
     types.add "  " & m.name & star & " = object\n"
     if m.fields.len == 0: types.add "    discard\n"
     for f in m.fields: types.add "    " & f.name & "*: " & fieldType(f) & "\n"
-  result = parseStmt(types)
+  result = newStmtList(b.checks)  # before the model types, which name the child models
+  result.add parseStmt(types)
   result.add newProc(pub(name & "Model"), @[ident(modelName)] & params, fill)
   result.add parseStmt("proc " & name & "View" & star & "(model: " & modelName & "): View =\n" &
     "  var top: seq[View]\n" & viewCode(root, "model", "top", 1) & "  top[0]\n")
