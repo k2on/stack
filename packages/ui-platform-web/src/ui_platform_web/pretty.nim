@@ -1,7 +1,10 @@
-## Indents rendered HTML to read: an element to a line, with text and elements inside text kept on their line.
+## Indents rendered HTML to read: an element to a line, with text, and text-level elements holding only text, kept
+## on their line.
 import std/[sequtils, strutils]
 
-const blockTags = ["html", "head", "body", "main", "div", "section", "nav", "header", "footer", "ul", "ol"]
+const textTags = ["span", "a", "small", "strong", "em", "b", "i", "code", "p", "h1", "h2", "h3", "h4", "h5", "h6",
+                  "option"]
+  ## elements that stay on one line when everything inside them does
 
 type Node = object
   tag: string    ## "" for text
@@ -34,7 +37,11 @@ proc parse(html: string, i: var int, tag: string): seq[Node] =
       i = j + 1
       result.add Node(tag: name, open: open, kids: parse(html, i, name))
 
-proc isBlock(n: Node): bool = (n.tag in blockTags and n.kids.len > 0) or n.kids.anyIt(it.isBlock)
+proc isInline(n: Node): bool =
+  ## Text, an element with only text inside, or a text-level element with only inline things inside.
+  n.tag == "" or n.kids.allIt(it.tag == "") or (n.tag in textTags and n.kids.allIt(it.isInline))
+
+proc isBlock(n: Node): bool = not n.isInline
 
 proc format(n: Node, depth: int): string =
   let pad = "  ".repeat(depth)
