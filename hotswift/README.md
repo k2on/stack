@@ -113,6 +113,42 @@ it expires after 7 days. Hot reload on the device won't work this way, because
 `hotswift` can't sign builds with the certificate those tools create. The Simulator
 works without any account.
 
+## Linux laptop
+
+`hotswift --target device` works on Linux. It cross-compiles with swift.org's Swift
+compiler, links with `ld64.lld` (included with it) and signs with `rcodesign`. The
+"hotswift on Linux" workflow (`.github/workflows/linux-laptop.yml`) runs exactly this
+and checks that the result is a signed iOS dylib.
+
+You need:
+
+1. **Swift from swift.org**, the same version as the Xcode that builds your app
+   (the "iOS app" workflow log prints it under `xcrun swiftc --version`).
+   Put its `usr/bin` on your `PATH`.
+2. **Apple's iOS SDK** (`iPhoneOS.sdk`). It isn't redistributable, so get your own copy:
+   - from any Mac with Xcode:
+     `tar -C "$(xcrun --sdk iphoneos --show-sdk-path)" -czf iPhoneOS.sdk.tar.gz .`, then
+     unpack into a folder named `iPhoneOS.sdk` on the laptop; or
+   - from `Xcode.xip` (downloaded with your Apple ID), using a tool such as xtool
+     that extracts the SDK on Linux.
+
+   Xcode's license is written for Apple hardware, so using the SDK on Linux is a gray area.
+3. **rcodesign** (`cargo install apple-codesign`, or a release binary from
+   indygreg/apple-platform-rs).
+4. **Your Apple Development certificate as a `.p12`**, the same one the app is
+   signed with (the `IOS_CERTIFICATE_P12` secret).
+5. Optional: **avahi-utils**, so the app finds the laptop over Bonjour. Without it,
+   pass the laptop's IP: `HotReloadView(host: "192.168.1.20") { HotRoot() }`.
+
+Then:
+
+```bash
+HOTSWIFT_P12_PASSWORD=... hotswift --target device --sdk ~/iPhoneOS.sdk --p12 ~/dev.p12 --dir hotswift/app/hot
+```
+
+The first build compiles SwiftUI from the SDK's interfaces and takes a while. It's
+cached in `.hotswift/ModuleCache`, so later builds are fast.
+
 ## Limits (by design, to keep it simple)
 
 - **Only the watched folder is reloaded.** Code in it can use SwiftUI, Foundation
@@ -127,8 +163,8 @@ works without any account.
   since builds are ad-hoc signed.
 - **Physical device:** builds are signed with your first "Apple Development"
   identity (`--sign` to choose). It must be the team the app is signed with.
-- **The laptop needs Xcode.** Compiling for iOS needs Apple's SDK, so the laptop
-  running `hotswift` must be a Mac (CI only builds the app, not the reloads).
+- **The laptop needs Apple's iOS SDK:** a Mac with Xcode, or Linux set up as
+  described in [Linux laptop](#linux-laptop). The Simulator needs a Mac.
 
 ## Speed
 

@@ -1,0 +1,127 @@
+name: hotswift on Linux
+
+# Proves a Linux laptop can build hot-reload dylibs for an iPhone:
+#   1. macOS: pack Xcode's iPhoneOS.sdk into the Actions cache (private to this repo's workflows).
+#   2. Linux: build hotswift/app/hot with hotswift --target device, using swift.org's compiler at
+#      the same version as Xcode's, ld64.lld and rcodesign (with a throwaway self-signed certificate).
+#   3. macOS: check the result is an arm64 iOS dylib that is signed and exports hotswift_root.
+
+on:
+  push:
+    paths:
+      - "hotswift/**"
+      - ".github/workflows/linux-laptop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sdk:
+    runs-on: macos-15
+    outputs:
+      swift: ${{ steps.pack.outputs.swift }}
+    steps:
+      - id: pack
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun swiftc --version
+          echo "SDK: $SDK"
+          SWIFT="$(xcrun swiftc --version 2>&1 | sed -nE 's/.*Swift version ([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/p' | head -1)"
+          echo "swift=$SWIFT" >> "$GITHUB_OUTPUT"
+          mkdir -p sdk-cache
+          tar -C "$SDK" -czf sdk-cache/iPhoneOS.sdk.tar.gz .
+          ls -lh sdk-cache
+      - uses: actions/cache/save@v4
+        with:
+          path: sdk-cache
+          key: ios-sdk-${{ github.run_id }}
+          enableCrossOsArchive: true
+
+  linux:
+    needs: sdk
+    runs-on: ubuntu-24.04
+    env:
+      SWIFT_VERSION: ${{ needs.sdk.outputs.swift }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: sdk-cache
+          key: ios-sdk-${{ github.run_id }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+
+      - name: Unpack the SDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/iPhoneOS.sdk"
+          tar -xzf sdk-cache/iPhoneOS.sdk.tar.gz -C "$RUNNER_TEMP/iPhoneOS.sdk"
+          rm -rf sdk-cache
+
+      - name: Install Swift ${{ env.SWIFT_VERSION }} from swift.org
+        run: |
+          set -euo pipefail
+          V="$SWIFT_VERSION"
+          curl -fsSL "https://download.swift.org/swift-$V-release/ubuntu2404/swift-$V-RELEASE/swift-$V-RELEASE-ubuntu24.04.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/swift-$V-RELEASE-ubuntu24.04/usr/bin" >> "$GITHUB_PATH"
+
+      - name: Install rcodesign
+        run: |
+          set -euo pipefail
+          V=0.29.0
+          curl -fsSL "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F$V/apple-codesign-$V-x86_64-unknown-linux-musl.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/apple-codesign-$V-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+
+      - name: Build hotswift
+        working-directory: hotswift/cli
+        run: cargo build --release
+
+      - name: Make a throwaway signing certificate
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=hotswift CI" \
+            -keyout "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/cert.pem"
+          openssl pkcs12 -export -legacy -inkey "$RUNNER_TEMP/key.pem" -in "$RUNNER_TEMP/cert.pem" \
+            -out "$RUNNER_TEMP/ci.p12" -passout pass:ci
+
+      - name: Build the hot folder for an iPhone (cold, then warm)
+        working-directory: hotswift/app
+        env:
+          HOTSWIFT_P12_PASSWORD: ci
+        run: |
+          set -euo pipefail
+          swiftc --version
+          HS=../cli/target/release/hotswift
+          ARGS=(--target device --sdk "$RUNNER_TEMP/iPhoneOS.sdk" --p12 "$RUNNER_TEMP/ci.p12" --dir hot --once)
+          echo "--- cold build (compiles SwiftUI's interface into the module cache)"
+          time "$HS" "${ARGS[@]}"
+          echo "--- warm build (what each save costs)"
+          time "$HS" "${ARGS[@]}"
+          mkdir -p out && cp .hotswift/Hot1.dylib out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hot-dylib-from-linux
+          path: hotswift/app/out/Hot1.dylib
+
+  verify:
+    needs: linux
+    runs-on: macos-15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: hot-dylib-from-linux
+      - name: Check the dylib
+        run: |
+          set -euo pipefail
+          file Hot1.dylib
+          xcrun vtool -show-build Hot1.dylib
+          xcrun vtool -show-build Hot1.dylib | grep -q "platform IOS$"
+          otool -L Hot1.dylib
+          otool -L Hot1.dylib | grep -q SwiftUI.framework
+          nm -gU Hot1.dylib | grep hotswift_root
+          codesign -dv --verbose=2 Hot1.dylib 2>&1 | tee sig.txt
+          grep -q "Authority=hotswift CI" sig.txt
+          echo "OK: arm64 iOS dylib built and signed on Linux"

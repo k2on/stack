@@ -28,7 +28,15 @@ options:
   --min-os VERSION   deployment target, <= your app's         (default: 17.0 for iOS, 14.0 for mac)
   --port PORT        TCP port the app connects to             (default: 8899)
   --root NAME        root view type                           (default: HotRoot)
-  --sign IDENTITY    codesigning identity for --target device (default: first \"Apple Development\")
+  --sign IDENTITY    macOS: codesigning identity for --target device
+                     (default: first \"Apple Development\")
+  --sdk PATH         Linux: iPhoneOS.sdk for --target device  (default: $HOTSWIFT_IOS_SDK)
+  --p12 FILE         Linux: your Apple Development certificate as .p12, to sign
+                     builds for a phone (password in $HOTSWIFT_P12_PASSWORD)
+  --once             build once, print the dylib's path and exit
+
+On Linux, --target device compiles with swiftc from PATH (or $HOTSWIFT_SWIFTC),
+links with ld64.lld and signs with rcodesign.
 ";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -48,7 +56,12 @@ struct Config {
     port: u16,
     root: String,
     sign: Option<String>,
+    sdk: Option<PathBuf>,
+    p12: Option<PathBuf>,
+    once: bool,
 }
+
+const ON_MAC: bool = cfg!(target_os = "macos");
 
 fn parse_args(args: &[String]) -> Result<Config, String> {
     let mut cfg = Config {
@@ -58,6 +71,9 @@ fn parse_args(args: &[String]) -> Result<Config, String> {
         port: 8899,
         root: "HotRoot".into(),
         sign: None,
+        sdk: env::var_os("HOTSWIFT_IOS_SDK").map(PathBuf::from),
+        p12: None,
+        once: false,
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -77,6 +93,9 @@ fn parse_args(args: &[String]) -> Result<Config, String> {
             "--port" => cfg.port = val()?.parse().map_err(|_| "invalid --port".to_string())?,
             "--root" => cfg.root = val()?,
             "--sign" => cfg.sign = Some(val()?),
+            "--sdk" => cfg.sdk = Some(PathBuf::from(val()?)),
+            "--p12" => cfg.p12 = Some(PathBuf::from(val()?)),
+            "--once" => cfg.once = true,
             "-h" | "--help" => return Err(String::new()),
             other => return Err(format!("unknown option `{other}`")),
         }
@@ -103,7 +122,27 @@ fn main() {
         eprintln!("error: watch folder `{}` does not exist", cfg.dir.display());
         std::process::exit(1);
     }
-    if cfg.target == Target::Device && cfg.sign.is_none() {
+    if !ON_MAC && matches!(cfg.target, Target::Sim | Target::Mac) {
+        eprintln!("error: --target sim and --target mac need a Mac; on Linux use --target device");
+        std::process::exit(1);
+    }
+    if !ON_MAC && cfg.target == Target::Device {
+        match &cfg.sdk {
+            Some(sdk) if sdk.join("SDKSettings.json").is_file() => {}
+            Some(sdk) => {
+                eprintln!("error: {} is not an iPhoneOS.sdk (no SDKSettings.json)", sdk.display());
+                std::process::exit(1);
+            }
+            None => {
+                eprintln!("error: --target device on Linux needs Apple's iOS SDK: pass --sdk or set HOTSWIFT_IOS_SDK");
+                std::process::exit(1);
+            }
+        }
+        if cfg.p12.is_none() && !cfg.once {
+            eprintln!("warning: no --p12, so builds are not signed and a phone will refuse to load them");
+        }
+    }
+    if ON_MAC && cfg.target == Target::Device && cfg.sign.is_none() {
         match find_signing_identity() {
             Some(id) => cfg.sign = Some(id),
             None => {
@@ -115,6 +154,21 @@ fn main() {
 
     let build_dir = PathBuf::from(".hotswift");
     fs::create_dir_all(&build_dir).expect("create .hotswift");
+
+    if cfg.once {
+        let t = Instant::now();
+        match compile(&cfg, &build_dir, 1) {
+            Ok(dylib) => {
+                eprintln!("built in {:.2}s", t.elapsed().as_secs_f64());
+                println!("{}", dylib.display());
+                return;
+            }
+            Err(err) => {
+                eprintln!("{err}");
+                std::process::exit(1);
+            }
+        }
+    }
     let hub = Hub::default();
     let listener = TcpListener::bind(("0.0.0.0", cfg.port)).unwrap_or_else(|e| {
         eprintln!("error: cannot listen on port {}: {e}", cfg.port);
@@ -241,6 +295,17 @@ fn compile(cfg: &Config, build_dir: &Path, n: u32) -> Result<PathBuf, String> {
         Target::Linux => {
             cmd = Command::new("swiftc");
         }
+        Target::Device if !ON_MAC => {
+            // Cross-compile from Linux: swift.org's compiler, Apple's SDK, LLVM's Mach-O linker.
+            let swiftc = env::var("HOTSWIFT_SWIFTC").unwrap_or_else(|_| "swiftc".into());
+            cmd = Command::new(swiftc);
+            cmd.args(["-target", &format!("arm64-apple-ios{v}"), "-use-ld=lld", "-sdk"]);
+            cmd.arg(cfg.sdk.as_ref().expect("checked in main"));
+            // SwiftUI and the other system modules are compiled from the SDK's interfaces
+            // on the first build (slow), then reused from this cache.
+            cmd.arg("-module-cache-path").arg(build_dir.join("ModuleCache"));
+            cmd.args(["-Xlinker", "-install_name", "-Xlinker", &format!("@rpath/{module}.dylib")]);
+        }
         t => {
             let (sdk, triple) = match t {
                 Target::Device => ("iphoneos", format!("arm64-apple-ios{v}")),
@@ -263,6 +328,17 @@ fn compile(cfg: &Config, build_dir: &Path, n: u32) -> Result<PathBuf, String> {
         return Err(msg.trim().to_string());
     }
 
+    if let Some(p12) = &cfg.p12 {
+        let mut sign = Command::new("rcodesign");
+        sign.arg("sign").arg("--p12-file").arg(p12);
+        if let Ok(pw) = env::var("HOTSWIFT_P12_PASSWORD") {
+            sign.arg("--p12-password").arg(pw);
+        }
+        let s = sign.arg(&out).output().map_err(|e| format!("failed to run rcodesign (is it installed?): {e}"))?;
+        if !s.status.success() {
+            return Err(format!("rcodesign failed:\n{}", String::from_utf8_lossy(&s.stderr)));
+        }
+    }
     if let Some(id) = &cfg.sign {
         let s = Command::new("codesign")
             .args(["--force", "--sign", id, "--timestamp=none"])
@@ -286,17 +362,25 @@ fn find_signing_identity() -> Option<String> {
 }
 
 /// Advertises the server over Bonjour so the app finds the laptop without an IP.
-/// Uses macOS's built-in `dns-sd`; elsewhere the app needs an explicit host.
+/// Uses macOS's built-in `dns-sd`, or Avahi's `avahi-publish-service` on Linux.
+/// Without either, the app needs the laptop's IP.
 fn advertise(port: u16) -> Option<ChildGuard> {
-    if !cfg!(target_os = "macos") {
-        return None;
+    let port = port.to_string();
+    let mut cmd = if ON_MAC {
+        let mut c = Command::new("dns-sd");
+        c.args(["-R", "hotswift", "_hotswift._tcp", "local", &port]);
+        c
+    } else {
+        let mut c = Command::new("avahi-publish-service");
+        c.args(["hotswift", "_hotswift._tcp", &port]);
+        c
+    };
+    let child = cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+    if child.is_err() && !ON_MAC {
+        println!("note: avahi-publish-service not found, so the app can't find this laptop by itself;");
+        println!("      install avahi-utils or pass the laptop's IP to HotReloadView(host:)");
     }
-    Command::new("dns-sd")
-        .args(["-R", "hotswift", "_hotswift._tcp", "local", &port.to_string()])
-        .stdout(std::process::Stdio::null())
-        .spawn()
-        .ok()
-        .map(ChildGuard)
+    child.ok().map(ChildGuard)
 }
 
 struct ChildGuard(Child);
