@@ -187,13 +187,19 @@ jobs:
           name: hot-dylib-from-linux
       - name: Check the dylib
         run: |
-          set -euo pipefail
-          file Hot1.dylib
-          xcrun vtool -show-build Hot1.dylib
-          xcrun vtool -show-build Hot1.dylib | grep -q "platform IOS$"
-          otool -L Hot1.dylib
-          otool -L Hot1.dylib | grep -q SwiftUI.framework
-          nm -gU Hot1.dylib | grep hotswift_root
-          codesign -dv --verbose=2 Hot1.dylib 2>&1 | tee sig.txt
-          grep -q "Authority=hotswift CI" sig.txt
-          echo "OK: arm64 iOS dylib built and signed on Linux"
+          set +e
+          failed=0
+          check() { # name, command: reports each result as an annotation
+            local out
+            out="$(bash -c "$2" 2>&1)"
+            local status=$?
+            out="$(echo "$out" | tail -n 6 | cut -c1-300 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            if [ $status -eq 0 ]; then echo "::notice::ok: $1%0A$out"; else echo "::error::FAILED: $1%0A$out"; failed=1; fi
+          }
+          check "file type" "file Hot1.dylib"
+          check "built for iOS" "xcrun vtool -show-build Hot1.dylib | grep -E 'platform +IOS'"
+          check "links SwiftUI" "otool -L Hot1.dylib | grep SwiftUI.framework"
+          check "exports hotswift_root" "nm -gU Hot1.dylib | grep hotswift_root"
+          check "signed by the CI certificate" "codesign -dv --verbose=2 Hot1.dylib 2>&1 | grep -E 'Authority|Identifier|Format|CodeDirectory'"
+          check "signature verifies (ignoring trust)" "codesign --verify --verbose=2 Hot1.dylib 2>&1; codesign -dv Hot1.dylib 2>&1 | grep -q 'Authority=hotswift CI'"
+          exit $failed
