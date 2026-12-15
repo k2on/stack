@@ -1,0 +1,118 @@
+name: iOS app
+
+# Builds the hotswift dev-build app (hotswift/app) as an .ipa, and the hotswift CLI for macOS.
+#
+# Signing is optional. With these repository secrets the .ipa is signed and installs on the devices in the profile:
+#   IOS_CERTIFICATE_P12       base64 of your "Apple Development" certificate exported as .p12
+#   IOS_CERTIFICATE_PASSWORD  the .p12's password
+#   IOS_PROFILE               base64 of a Development provisioning profile that includes your iPhone
+# Without them it builds an unsigned .ipa, for a sideloading tool to sign.
+
+on:
+  push:
+    paths:
+      - "hotswift/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Generate the Xcode project
+        working-directory: hotswift/app
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build the .ipa
+        working-directory: hotswift/app
+        env:
+          CERT: ${{ secrets.IOS_CERTIFICATE_P12 }}
+          CERT_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROFILE }}
+        run: |
+          set -euo pipefail
+          if [ -n "$CERT" ] && [ -n "$PROFILE" ]; then
+            # Temporary keychain with the certificate.
+            KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+            KEYCHAIN_PASSWORD="$(uuidgen)"
+            security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN"
+            security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+            echo "$CERT" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+            security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+            security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+
+            # Read the profile: its UUID, team, bundle ID and whether it is a development profile.
+            echo "$PROFILE" | base64 --decode > "$RUNNER_TEMP/app.mobileprovision"
+            security cms -D -i "$RUNNER_TEMP/app.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+            plist() { /usr/libexec/PlistBuddy -c "Print $1" "$RUNNER_TEMP/profile.plist"; }
+            UUID="$(plist UUID)"
+            TEAM="$(plist TeamIdentifier:0)"
+            APP_ID="$(plist Entitlements:application-identifier)"
+            BUNDLE_ID="${APP_ID#*.}"
+            if [ "$BUNDLE_ID" = "*" ]; then BUNDLE_ID="dev.hotswift.app"; fi
+            if [ "$(plist Entitlements:get-task-allow)" = "true" ]; then
+              IDENTITY="Apple Development"
+            else
+              IDENTITY="Apple Distribution"
+              echo "::warning::This is not a Development profile; hot reload on the device needs one."
+            fi
+            for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" \
+                       "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+              mkdir -p "$dir"
+              cp "$RUNNER_TEMP/app.mobileprovision" "$dir/$UUID.mobileprovision"
+            done
+            SIGNING=(CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_IDENTITY="$IDENTITY"
+                     PROVISIONING_PROFILE_SPECIFIER="$UUID" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID"
+                     OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN")
+            NAME=HotApp-signed
+            echo "Signing $BUNDLE_ID for team $TEAM with $IDENTITY"
+          else
+            SIGNING=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
+            NAME=HotApp-unsigned
+            echo "::notice::No signing secrets; building an unsigned .ipa."
+          fi
+
+          # Debug configuration: hot reload is compiled in only for debug builds.
+          xcodebuild build \
+            -project HotApp.xcodeproj -scheme HotApp -configuration Debug \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            "${SIGNING[@]}" | tail -n 40
+
+          # An .ipa is the .app in a Payload folder, zipped.
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" out
+          cp -R "$RUNNER_TEMP/dd/Build/Products/Debug-iphoneos/HotApp.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/hotswift/app/out/$NAME.ipa" Payload)
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: hotswift/app/out/*.ipa
+
+      - name: Remove the signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+
+  cli:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and test hotswift
+        working-directory: hotswift/cli
+        run: |
+          cargo test --release
+          cargo build --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hotswift-macos-arm64
+          path: hotswift/cli/target/release/hotswift

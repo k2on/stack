@@ -1,0 +1,33 @@
+# Xcode project for the dev-build app, generated with `xcodegen generate`.
+name: HotApp
+options:
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  HotReload:
+    path: ../client
+targets:
+  HotApp:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - hot          # the hot-reloadable views; release builds use them directly
+    dependencies:
+      - package: HotReload
+    scheme: {}
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: HotApp
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        NSLocalNetworkUsageDescription: Connects to hotswift on your laptop for hot reload during development.
+        NSBonjourServices:
+          - _hotswift._tcp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.hotswift.app
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
