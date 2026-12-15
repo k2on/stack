@@ -36,7 +36,7 @@ options:
   --once             build once, print the dylib's path and exit
 
 On Linux, --target device compiles with swiftc from PATH (or $HOTSWIFT_SWIFTC),
-links with ld64.lld and signs with rcodesign.
+links with LLVM's ld64.lld 18+ (or $HOTSWIFT_LD) and signs with rcodesign.
 ";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -301,7 +301,10 @@ fn compile(cfg: &Config, build_dir: &Path, n: u32) -> Result<PathBuf, String> {
             let resource_dir = darwin_resource_dir(&swiftc, build_dir)?;
             cmd = Command::new(swiftc);
             cmd.arg("-resource-dir").arg(resource_dir);
-            cmd.args(["-target", &format!("arm64-apple-ios{v}"), "-use-ld=lld", "-sdk"]);
+            // Swift 6.1's bundled lld refuses iOS; use LLVM's own (e.g. Ubuntu's lld-18).
+            cmd.args(["-use-ld=lld", "-Xclang-linker", "--ld-path"]);
+            cmd.arg(find_ios_linker()?);
+            cmd.args(["-target", &format!("arm64-apple-ios{v}"), "-sdk"]);
             cmd.arg(cfg.sdk.as_ref().expect("checked in main"));
             // SwiftUI and the other system modules are compiled from the SDK's interfaces
             // on the first build (slow), then reused from this cache.
@@ -376,6 +379,8 @@ fn darwin_resource_dir(swiftc: &str, build_dir: &Path) -> Result<PathBuf, String
     let dir = build_dir.join("ios-resource-dir");
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    // Empty: the iOS runtime comes from the SDK, but the driver adds this to the library path.
+    fs::create_dir_all(dir.join("iphoneos")).map_err(|e| e.to_string())?;
     for part in ["shims", "clang", "apinotes", "host", "swiftToCxx"] {
         let src = toolchain_lib.join(part);
         if src.exists() {
@@ -383,6 +388,28 @@ fn darwin_resource_dir(swiftc: &str, build_dir: &Path) -> Result<PathBuf, String
         }
     }
     fs::canonicalize(&dir).map_err(|e| e.to_string())
+}
+
+/// LLVM's Mach-O linker for iOS: $HOTSWIFT_LD, else the newest `ld64.lld-NN` (NN >= 18) on
+/// PATH or in /usr/lib/llvm-NN/bin.
+fn find_ios_linker() -> Result<PathBuf, String> {
+    if let Some(ld) = env::var_os("HOTSWIFT_LD") {
+        return Ok(PathBuf::from(ld));
+    }
+    let path_dirs: Vec<PathBuf> = env::var_os("PATH").map(|p| env::split_paths(&p).collect()).unwrap_or_default();
+    for version in (18..=30).rev() {
+        let name = format!("ld64.lld-{version}");
+        let candidates = path_dirs
+            .iter()
+            .map(|d| d.join(&name))
+            .chain([PathBuf::from(format!("/usr/lib/llvm-{version}/bin/ld64.lld"))]);
+        for c in candidates {
+            if c.is_file() {
+                return Ok(c);
+            }
+        }
+    }
+    Err("no LLVM linker for iOS found: install lld 18 or newer (e.g. `apt install lld-18`) or set HOTSWIFT_LD".into())
 }
 
 #[cfg(unix)]

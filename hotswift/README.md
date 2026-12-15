@@ -116,7 +116,7 @@ works without any account.
 ## Linux laptop
 
 `hotswift --target device` works on Linux. It cross-compiles with swift.org's Swift
-compiler, links with `ld64.lld` (included with it) and signs with `rcodesign`. The
+compiler, links with LLVM's `ld64.lld` and signs with `rcodesign`. The
 "hotswift on Linux" workflow (`.github/workflows/linux-laptop.yml`) runs exactly this
 and checks that the result is a signed iOS dylib.
 
@@ -133,11 +133,14 @@ You need:
      that extracts the SDK on Linux.
 
    Xcode's license is written for Apple hardware, so using the SDK on Linux is a gray area.
-3. **rcodesign** (`cargo install apple-codesign`, or a release binary from
+3. **LLVM's linker, version 18 or newer** (`sudo apt install lld-18`). The `lld` bundled
+   with Swift 6.1 refuses to link for iOS, so `hotswift` looks for `ld64.lld-NN`
+   (or set `HOTSWIFT_LD`).
+4. **rcodesign** (`cargo install apple-codesign`, or a release binary from
    indygreg/apple-platform-rs).
-4. **Your Apple Development certificate as a `.p12`**, the same one the app is
+5. **Your Apple Development certificate as a `.p12`**, the same one the app is
    signed with (the `IOS_CERTIFICATE_P12` secret).
-5. Optional: **avahi-utils**, so the app finds the laptop over Bonjour. Without it,
+6. Optional: **avahi-utils**, so the app finds the laptop over Bonjour. Without it,
    pass the laptop's IP: `HotReloadView(host: "192.168.1.20") { HotRoot() }`.
 
 Then:

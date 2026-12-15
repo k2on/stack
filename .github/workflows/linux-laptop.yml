@@ -3,7 +3,8 @@ name: hotswift on Linux
 # Proves a Linux laptop can build hot-reload dylibs for an iPhone:
 #   1. macOS: pack Xcode's iPhoneOS.sdk into the Actions cache (private to this repo's workflows).
 #   2. Linux: build hotswift/app/hot with hotswift --target device, using swift.org's compiler at
-#      the same version as Xcode's, ld64.lld and rcodesign (with a throwaway self-signed certificate).
+#      the same version as Xcode's, LLVM's ld64.lld 18 and rcodesign (with a throwaway self-signed
+#      certificate).
 #   3. macOS: check the result is an arm64 iOS dylib that is signed and exports hotswift_root.
 
 on:
@@ -81,6 +82,9 @@ jobs:
           curl -fsSL "https://download.swift.org/swift-$V-release/ubuntu2404/swift-$V-RELEASE/swift-$V-RELEASE-ubuntu24.04.tar.gz" \
             | tar -xz -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/swift-$V-RELEASE-ubuntu24.04/usr/bin" >> "$GITHUB_PATH"
+
+      - name: Install LLVM's linker (lld 18)
+        run: sudo apt-get install -y -qq lld-18
 
       - name: Install rcodesign
         run: |
