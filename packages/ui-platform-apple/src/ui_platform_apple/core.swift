@@ -100,7 +100,13 @@ private extension Array where Element == UInt8 {
 @MainActor @Observable final class Core {
     private(set) var model: Model
 
-    init() { model = Core.view() }
+    /// The Nim runtime, started the first time a core is made.
+    private static let started: Void = NimMain()
+
+    init() {
+        _ = Core.started
+        model = Core.view()
+    }
 
     func update(_ msg: Msg) {
         let effects = msg.bytes.withUnsafeBufferPointer { core_update($0.baseAddress, $0.count) }

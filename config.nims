@@ -4,6 +4,9 @@ task docs, "Write the docs site to build/docs, with its app.js":
   exec "nim r --hints:off docs/src/main.nim"
   exec "nim js --hints:off -d:release -o:build/docs/app.js docs/src/main.nim"
 
+task apple, "Write the docs as a Swift package for any Apple platform, to build/apple (swift run there, on a Mac)":
+  exec "nim r --hints:off -d:apple docs/src/main.nim"
+
 task devtools, "Build the Stack Explorer extension's app.js":
   exec "nim js --hints:off -d:release -o:devtools/extension/app.js devtools/src/devtools.nim"
 

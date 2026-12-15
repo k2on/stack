@@ -275,14 +275,14 @@ proc putString*(b: var string, s: string) =
   b.add s
 
 proc putBinary*[T](b: var string, x: T) =
-  ## x in the binary format: a string, bool, integer, seq of these, or object of these.
+  ## x in the binary format: a string, bool, integer, seq of these, or object or tuple of these.
   when T is string: b.putString(x)
   elif T is bool: b.putBool(x)
   elif T is SomeInteger: b.putInt(int64(x))
   elif T is seq:
     b.putVarint(uint64(x.len))
     for item in x: b.putBinary(item)
-  elif T is object:
+  elif T is object or T is tuple:
     for f in fields(x): b.putBinary(f)
   else: {.error: "no binary format for " & $T.}
 

@@ -34,6 +34,14 @@ type
     children*: seq[View]
     modifiers*: seq[Modifier]
 
+func `==`*(a, b: View): bool =
+  ## Whether two views are the same, all the way down (Nim's own == can't see through View's own children).
+  if a.kind != b.kind or a.props != b.props or a.modifiers != b.modifiers or a.children.len != b.children.len:
+    return false
+  for i in 0 ..< a.children.len:
+    if a.children[i] != b.children[i]: return false
+  true
+
 proc prop*(v: View | Modifier, key: string): string =
   ## The value of a view's or a modifier's prop, or "" if it has none.
   for (k, value) in v.props:
@@ -95,6 +103,24 @@ proc paramsOf*(name: string): seq[Param] {.compileTime.} =
   ## A primitive's or a modifier's params.
   for p in (if primitives.hasKey(name): primitives[name] else: modifiers[name]):
     result.add Param(name: p[0].strVal, kind: ParamKind(p[1].intVal), typ: p[2].strVal, optional: p[3].boolVal)
+
+proc propTable(registry: CacheTable): NimNode {.compileTime.} =
+  result = nnkBracket.newTree()
+  for name, params in registry:
+    var props = nnkBracket.newTree()
+    for p in params:
+      if ParamKind(p[1].intVal) == pkProp: props.add newLit(p[0].strVal)
+    result.add nnkTupleConstr.newTree(newLit(name), prefix(props, "@"))
+  result = prefix(result, "@")
+
+macro primitiveProps*(): untyped =
+  ## The props of every primitive declared so far, by name: @[("text", @["value"]), ...]. For platforms that draw
+  ## views as they come, rather than from a component's shape.
+  propTable(primitives)
+
+macro modifierProps*(): untyped =
+  ## The props of every modifier declared so far, by name, as for primitiveProps.
+  propTable(modifiers)
 
 proc bindArgs*(call: NimNode, params: seq[Param]): seq[(Param, NimNode)] {.compileTime.} =
   ## Each argument of a call to a primitive with its param, in the params' order. Named arguments go to their
