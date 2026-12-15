@@ -70,6 +70,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/iPhoneOS.sdk"
           tar -xzf sdk-cache/iPhoneOS.sdk.tar.gz -C "$RUNNER_TEMP/iPhoneOS.sdk"
+          echo "::notice::SDK $(du -sh "$RUNNER_TEMP/iPhoneOS.sdk" | cut -f1), $(find "$RUNNER_TEMP/iPhoneOS.sdk" -name '*.swiftinterface' | wc -l) swiftinterfaces, Swift $(cat sdk-cache/swift-version)"
           echo "SWIFT_VERSION=$(cat sdk-cache/swift-version)" >> "$GITHUB_ENV"
           rm -rf sdk-cache
 
@@ -105,10 +106,14 @@ jobs:
         working-directory: hotswift/app
         run: |
           set -uo pipefail
-          annotate() { # level title file
-            local body
-            body="$(tail -c 3000 "$3" | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
-            echo "::$1 title=$2::$body"
+          annotate() { # level title file: one annotation per compiler error line (first 8), plus the tail
+            echo "::$1::$2"
+            grep -E "error:|fatal" "$3" | head -8 | cut -c1-900 | sed -e 's/%/%25/g' | while IFS= read -r line; do
+              echo "::$1::$line"
+            done
+            tail -n 15 "$3" | cut -c1-400 | sed -e 's/%/%25/g' | while IFS= read -r line; do
+              echo "::warning::$line"
+            done
           }
           swiftc --version
           mkdir -p .hotswift
@@ -121,7 +126,7 @@ jobs:
             status=$?
             secs=$(( $(date +%s) - start ))
             if [ $status -eq 0 ]; then
-              echo "::notice title=import $mod::ok in ${secs}s"
+              echo "::notice::import $mod ok in ${secs}s"
             else
               annotate error "import $mod failed (exit $status after ${secs}s)" "$RUNNER_TEMP/probe.log"
               exit 1
@@ -135,9 +140,13 @@ jobs:
         run: |
           set -uo pipefail
           annotate() {
-            local body
-            body="$(tail -c 3000 "$3" | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
-            echo "::$1 title=$2::$body"
+            echo "::$1::$2"
+            grep -E "error:|fatal" "$3" | head -8 | cut -c1-900 | sed -e 's/%/%25/g' | while IFS= read -r line; do
+              echo "::$1::$line"
+            done
+            tail -n 15 "$3" | cut -c1-400 | sed -e 's/%/%25/g' | while IFS= read -r line; do
+              echo "::warning::$line"
+            done
           }
           ARGS=(--target device --sdk "$RUNNER_TEMP/iPhoneOS.sdk" --p12 "$RUNNER_TEMP/ci.p12" --dir hot --once)
           for run in 1 2; do
@@ -147,7 +156,7 @@ jobs:
               exit 1
             fi
             ms=$(( ($(date +%s%N) - start) / 1000000 ))
-            echo "::notice title=hotswift build $run::ok in ${ms} ms"
+            echo "::notice::hotswift build $run ok in ${ms} ms"
           done
           cat "$RUNNER_TEMP/build.log"
           mkdir -p out && cp .hotswift/Hot1.dylib out/
