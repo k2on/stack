@@ -298,7 +298,9 @@ fn compile(cfg: &Config, build_dir: &Path, n: u32) -> Result<PathBuf, String> {
         Target::Device if !ON_MAC => {
             // Cross-compile from Linux: swift.org's compiler, Apple's SDK, LLVM's Mach-O linker.
             let swiftc = env::var("HOTSWIFT_SWIFTC").unwrap_or_else(|_| "swiftc".into());
+            let resource_dir = darwin_resource_dir(&swiftc, build_dir)?;
             cmd = Command::new(swiftc);
+            cmd.arg("-resource-dir").arg(resource_dir);
             cmd.args(["-target", &format!("arm64-apple-ios{v}"), "-use-ld=lld", "-sdk"]);
             cmd.arg(cfg.sdk.as_ref().expect("checked in main"));
             // SwiftUI and the other system modules are compiled from the SDK's interfaces
@@ -350,6 +352,47 @@ fn compile(cfg: &Config, build_dir: &Path, n: u32) -> Result<PathBuf, String> {
         }
     }
     Ok(out)
+}
+
+/// The Linux toolchain's resource folder also holds Linux builds of Dispatch, CoreFoundation
+/// and others, which clash with the real ones in the iOS SDK. For iOS, use a folder with only
+/// the compiler's own parts, linked from the toolchain.
+fn darwin_resource_dir(swiftc: &str, build_dir: &Path) -> Result<PathBuf, String> {
+    let exe = if swiftc.contains('/') {
+        PathBuf::from(swiftc)
+    } else {
+        env::var_os("PATH")
+            .and_then(|paths| env::split_paths(&paths).map(|d| d.join(swiftc)).find(|p| p.is_file()))
+            .ok_or_else(|| format!("`{swiftc}` not found on PATH; install Swift from swift.org"))?
+    };
+    let exe = fs::canonicalize(&exe).map_err(|e| format!("{}: {e}", exe.display()))?;
+    let toolchain_lib = exe
+        .parent()
+        .and_then(Path::parent)
+        .map(|usr| usr.join("lib/swift"))
+        .filter(|p| p.join("shims").is_dir())
+        .ok_or_else(|| format!("can't find lib/swift next to {}", exe.display()))?;
+
+    let dir = build_dir.join("ios-resource-dir");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    for part in ["shims", "clang", "apinotes", "host", "swiftToCxx"] {
+        let src = toolchain_lib.join(part);
+        if src.exists() {
+            symlink(&src, &dir.join(part)).map_err(|e| format!("link {}: {e}", src.display()))?;
+        }
+    }
+    fs::canonicalize(&dir).map_err(|e| e.to_string())
+}
+
+#[cfg(unix)]
+fn symlink(src: &Path, dst: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(src, dst)
+}
+
+#[cfg(not(unix))]
+fn symlink(_: &Path, _: &Path) -> std::io::Result<()> {
+    Err(std::io::Error::other("building for iOS from this OS is not supported"))
 }
 
 fn find_signing_identity() -> Option<String> {

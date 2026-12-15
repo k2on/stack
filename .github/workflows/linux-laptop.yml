@@ -117,10 +117,17 @@ jobs:
           }
           swiftc --version
           mkdir -p .hotswift
+          # The same resource folder hotswift makes: the toolchain's own parts, without its
+          # Linux Dispatch/CoreFoundation, which clash with the SDK's.
+          TOOLCHAIN_LIB="$(dirname "$(dirname "$(readlink -f "$(command -v swiftc)")")")/lib/swift"
+          RD="$RUNNER_TEMP/ios-resource-dir"; mkdir -p "$RD"
+          for part in shims clang apinotes host swiftToCxx; do
+            [ -e "$TOOLCHAIN_LIB/$part" ] && ln -s "$TOOLCHAIN_LIB/$part" "$RD/$part"
+          done
           for mod in Swift Foundation UIKit SwiftUI; do
             echo "import $mod" > "$RUNNER_TEMP/probe.swift"
             start=$(date +%s)
-            timeout 20m swiftc -target arm64-apple-ios17.0 -sdk "$RUNNER_TEMP/iPhoneOS.sdk" \
+            timeout 20m swiftc -target arm64-apple-ios17.0 -sdk "$RUNNER_TEMP/iPhoneOS.sdk" -resource-dir "$RD" \
               -module-cache-path .hotswift/ModuleCache -typecheck "$RUNNER_TEMP/probe.swift" \
               > "$RUNNER_TEMP/probe.log" 2>&1
             status=$?
