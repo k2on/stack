@@ -105,7 +105,7 @@ jobs:
       - name: Probe the SDK's modules one at a time
         working-directory: hotswift/app
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           annotate() { # level title file: one annotation per compiler error line (first 8), plus the tail
             echo "::$1::$2"
             grep -E "error:|fatal" "$3" | head -8 | cut -c1-900 | sed -e 's/%/%25/g' | while IFS= read -r line; do
@@ -138,7 +138,7 @@ jobs:
         env:
           HOTSWIFT_P12_PASSWORD: ci
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           annotate() {
             echo "::$1::$2"
             grep -E "error:|fatal" "$3" | head -8 | cut -c1-900 | sed -e 's/%/%25/g' | while IFS= read -r line; do
