@@ -100,7 +100,9 @@ jobs:
 
       - name: Make a throwaway signing certificate
         run: |
+          # Marked for code signing, like a real Apple Development certificate.
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=hotswift CI" \
+            -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=critical,codeSigning" \
             -keyout "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/cert.pem"
           openssl pkcs12 -export -legacy -inkey "$RUNNER_TEMP/key.pem" -in "$RUNNER_TEMP/cert.pem" \
             -out "$RUNNER_TEMP/ci.p12" -passout pass:ci
@@ -201,5 +203,6 @@ jobs:
           check "links SwiftUI" "otool -L Hot1.dylib | grep SwiftUI.framework"
           check "exports hotswift_root" "nm -gU Hot1.dylib | grep hotswift_root"
           check "signed by the CI certificate" "codesign -dv --verbose=2 Hot1.dylib 2>&1 | grep -E 'Authority|Identifier|Format|CodeDirectory'"
-          check "signature verifies (ignoring trust)" "codesign --verify --verbose=2 Hot1.dylib 2>&1; codesign -dv Hot1.dylib 2>&1 | grep -q 'Authority=hotswift CI'"
+          # The throwaway certificate isn't trusted by macOS, so only a trust error is acceptable here.
+          check "signature verifies (apart from trust)" "out=\$(codesign --verify --verbose=2 Hot1.dylib 2>&1); echo \"\$out\"; ! echo \"\$out\" | grep -qiE 'invalid|modified|not signed|damaged|key usage'"
           exit $failed
