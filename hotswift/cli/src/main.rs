@@ -302,8 +302,8 @@ fn compile(cfg: &Config, build_dir: &Path, n: u32) -> Result<PathBuf, String> {
             cmd = Command::new(swiftc);
             cmd.arg("-resource-dir").arg(resource_dir);
             // Swift 6.1's bundled lld refuses iOS; use LLVM's own (e.g. Ubuntu's lld-18).
-            cmd.args(["-use-ld=lld", "-Xclang-linker", "--ld-path"]);
-            cmd.arg(find_ios_linker()?);
+            let ld = find_ios_linker()?;
+            cmd.args(["-use-ld=lld", "-Xclang-linker", &format!("--ld-path={}", ld.display())]);
             cmd.args(["-target", &format!("arm64-apple-ios{v}"), "-sdk"]);
             cmd.arg(cfg.sdk.as_ref().expect("checked in main"));
             // SwiftUI and the other system modules are compiled from the SDK's interfaces
