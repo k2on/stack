@@ -86,19 +86,56 @@ jobs:
           openssl pkcs12 -export -legacy -inkey "$RUNNER_TEMP/key.pem" -in "$RUNNER_TEMP/cert.pem" \
             -out "$RUNNER_TEMP/ci.p12" -passout pass:ci
 
-      - name: Build the hot folder for an iPhone (cold, then warm)
+      # Results are also written as job annotations, which can be read through the public API.
+      - name: Probe the SDK's modules one at a time
+        working-directory: hotswift/app
+        run: |
+          set -uo pipefail
+          annotate() { # level title file
+            local body
+            body="$(tail -c 3000 "$3" | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            echo "::$1 title=$2::$body"
+          }
+          swiftc --version
+          mkdir -p .hotswift
+          for mod in Swift Foundation UIKit SwiftUI; do
+            echo "import $mod" > "$RUNNER_TEMP/probe.swift"
+            start=$(date +%s)
+            timeout 20m swiftc -target arm64-apple-ios17.0 -sdk "$RUNNER_TEMP/iPhoneOS.sdk" \
+              -module-cache-path .hotswift/ModuleCache -typecheck "$RUNNER_TEMP/probe.swift" \
+              > "$RUNNER_TEMP/probe.log" 2>&1
+            status=$?
+            secs=$(( $(date +%s) - start ))
+            if [ $status -eq 0 ]; then
+              echo "::notice title=import $mod::ok in ${secs}s"
+            else
+              annotate error "import $mod failed (exit $status after ${secs}s)" "$RUNNER_TEMP/probe.log"
+              exit 1
+            fi
+          done
+
+      - name: Build the hot folder for an iPhone (warm, as on every save)
         working-directory: hotswift/app
         env:
           HOTSWIFT_P12_PASSWORD: ci
         run: |
-          set -euo pipefail
-          swiftc --version
-          HS=../cli/target/release/hotswift
+          set -uo pipefail
+          annotate() {
+            local body
+            body="$(tail -c 3000 "$3" | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            echo "::$1 title=$2::$body"
+          }
           ARGS=(--target device --sdk "$RUNNER_TEMP/iPhoneOS.sdk" --p12 "$RUNNER_TEMP/ci.p12" --dir hot --once)
-          echo "--- cold build (compiles SwiftUI's interface into the module cache)"
-          time "$HS" "${ARGS[@]}"
-          echo "--- warm build (what each save costs)"
-          time "$HS" "${ARGS[@]}"
+          for run in 1 2; do
+            start=$(date +%s%N)
+            if ! timeout 20m ../cli/target/release/hotswift "${ARGS[@]}" > "$RUNNER_TEMP/build.log" 2>&1; then
+              annotate error "hotswift build $run failed" "$RUNNER_TEMP/build.log"
+              exit 1
+            fi
+            ms=$(( ($(date +%s%N) - start) / 1000000 ))
+            echo "::notice title=hotswift build $run::ok in ${ms} ms"
+          done
+          cat "$RUNNER_TEMP/build.log"
           mkdir -p out && cp .hotswift/Hot1.dylib out/
 
       - uses: actions/upload-artifact@v4
