@@ -9,7 +9,7 @@ import ui, ui_platform_web, ui_platform_apple
 type
   Example* = object
     id*: string              ## its branch of example(id): the primitive's name and the example's number, text-0
-    code*: seq[string]       ## its lines, without imports, ending with the view rather than let view =
+    code*: seq[string]       ## its lines, without imports, with the view rather than let view =
     html*: seq[string]       ## the HTML it renders as
     swift*: seq[string]      ## the SwiftUI view it generates
   PrimitiveDoc* = object
@@ -34,7 +34,8 @@ proc parse(source: string): tuple[doc: string, examples: seq[seq[string]]] =
         if not lines[i].strip.startsWith("import "): code.add(if lines[i] == "": "" else: lines[i][2 .. ^1])
         inc i
       while code.len > 0 and code[^1] == "": code.setLen(code.len - 1)
-      if code.len > 0 and code[^1].startsWith("let view = "): code[^1] = code[^1]["let view = ".len .. ^1]
+      for line in code.mitems:  # the view, which may go on over the lines after
+        if line.startsWith("let view = "): line = line["let view = ".len .. ^1]
       result.examples.add code
     else: inc i
 

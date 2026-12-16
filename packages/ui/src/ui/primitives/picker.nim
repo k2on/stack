@@ -8,7 +8,10 @@ primitive picker(label: string, selection: string, value: string, options: varar
 
 runnableExamples:
   import ui
-  let view = picker("Size", "example/size", "m", option("s", "Small"), option("m", "Medium"), option("l", "Large"))
+  let view = picker("Size", "example/size", "m",
+    option("s", "Small"),
+    option("m", "Medium"),
+    option("l", "Large"))
 
 # One choice in a picker: the value it sets, and what it shows.
 primitive option(value: string, label: string)
