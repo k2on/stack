@@ -17,13 +17,16 @@ proc html*(source: string, db: Db): Rule =
       render(view.children[1]) & "</div>", "splitView")))
 
 proc css*(): ClassCss = @[
-  # the button above the sidebar, the page beside both
-  ("$", @["display: grid", "grid-template-columns: auto 1fr", "grid-template-rows: auto 1fr", "align-self: stretch",
-          "flex-grow: 1", "min-height: 0"]),
-  # the toggle at the sidebar's trailing end; the column is never narrower than it, so with the sidebar collapsed
-  # it's at the leading end, the page beside it
-  ("$ > :first-child", @["grid-column: 1", "grid-row: 1", "justify-self: end", "align-self: center",
-                         "margin: 0.5rem 1rem"]),
+  # three columns: the sidebar, the button's (--toggle-area), the page. The page starts after the sidebar, below the
+  # button's row, so with the sidebar collapsed it has the whole width.
+  ("$", @["display: grid", "grid-template-columns: auto var(--toggle-area, 3.5rem) 1fr", "grid-template-rows: auto 1fr",
+          "align-self: stretch", "flex-grow: 1", "min-height: 0"]),
+  # the toggle: over the sidebar's trailing end while it's shown, as a Mac's, and at the leading end once it's
+  # collapsed, sliding between the two with it
+  ("$ > :first-child", @["grid-column: 2", "grid-row: 1", "justify-self: center", "align-self: center",
+                         "margin-block: 0.5rem", "translate: calc(-1 * var(--toggle-area, 3.5rem)) 0",
+                         "transition: translate 0.25s ease"]),
+  ("$:has(> :first-child :checked) > :first-child", @["translate: 0 0"]),
   # the sidebar, its rows' width: collapsing takes its column from its width to none (a 0fr track, which eases
   # between the two) as it slides out whole, so the page follows it in step and nothing in it is squeezed
   ("$ > .sidebarColumn", @["grid-column: 1", "grid-row: 2", "display: grid", "grid-template-columns: minmax(0, 1fr)",
@@ -32,12 +35,14 @@ proc css*(): ClassCss = @[
   ("$:has(> :first-child :checked) > .sidebarColumn", @["grid-template-columns: minmax(0, 0fr)"]),
   ("$:has(> :first-child :checked) > .sidebarColumn > *", @["translate: -100% 0", "opacity: 0", "visibility: hidden",
       "transition: translate 0.25s ease, opacity 0.25s ease, visibility 0s 0.25s"]),
-  ("$ > .detail", @["grid-column: 2", "grid-row: 1 / span 2", "min-width: 0", "display: flex",
+  ("$ > .detail", @["grid-column: 2 / -1", "grid-row: 2", "min-width: 0", "display: flex",
                     "flex-direction: column", "align-items: center", "justify-content: center"]),
   ("$ > .detail > [class*='frame-winfinity']", @["width: 100%"]),
   ("$ > .detail > [class*='hinfinity']", @["flex-grow: 1", "align-self: stretch"]),
-  # a toolbar on it: its bar beside the button, over the page
-  (".toolbar:has(> $)", @["display: grid", "grid-template-columns: auto 1fr", "grid-template-rows: auto 1fr"]),
+  # a toolbar on it: its bar over the page, after the button once the sidebar is collapsed
+  (".toolbar:has(> $)", @["display: grid", "grid-template-columns: auto var(--toggle-area, 3.5rem) 1fr",
+                          "grid-template-rows: auto 1fr"]),
   (".toolbar > $", @["display: contents"]),
-  (".toolbar:has(> $) > .toolbarItems", @["grid-column: 2", "grid-row: 1", "padding-left: 0"]),
-  (".toolbar > $ > .detail", @["grid-row: 2"])]
+  (".toolbar:has(> $) > .toolbarItems", @["grid-column: 2 / -1", "grid-row: 1", "padding-left: 0",
+                                          "transition: padding-left 0.25s ease"]),
+  (".toolbar:has(> $ > :first-child :checked) > .toolbarItems", @["padding-left: var(--toggle-area, 3.5rem)"])]
