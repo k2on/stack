@@ -1,3 +1,4 @@
+import std/[sequtils, strutils]
 import data, ui
 import ../examples
 
@@ -10,8 +11,8 @@ proc staticParams*(): seq[string] =
   for p in primitives: result.add p.name
 
 proc page*(db: Db, component: string): View =
-  ## The primitive's name and doc, then each example's code in monospace, in the language the picker chooses, and
-  ## the view it makes (see examples).
+  ## The primitive's name and doc, then each example's code in monospace, one text of its lines, in the language the
+  ## picker chooses, and the view it makes (see examples).
   let p = primitive(component)
   let shown = db.latest(language, "nim")
   vstack(alignment = leading,
@@ -20,6 +21,6 @@ proc page*(db: Db, component: string): View =
     picker("Code", language, shown, option("nim", "Nim"), option("html", "HTML"), option("swift", "SwiftUI")).fixedSize(),
     for e in p.examples:
       vstack(alignment = leading,
-        vstack(alignment = leading, for line in e.lines(shown): text(codeLine(line))).fontDesign(monospaced),
+        text(e.lines(shown).map(codeLine).join("\n")).fontDesign(monospaced),
         example(e.id)))
   .navigationTitle(p.name)
