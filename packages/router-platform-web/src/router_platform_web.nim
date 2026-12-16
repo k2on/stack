@@ -3,20 +3,36 @@
 ## navigation goes through the shared fact log, which devtools can read.
 import std/strutils
 import data, ui, ui_platform_web, router
-import router_platform_web/paths, router_platform_web/primitives/link
+import router_platform_web/paths
 export paths.file
+
+# how the router's views are drawn, a file each as in router
+importFolder("router_platform_web/primitives")
+
+proc routerRules(source: string, db: Db): seq[Rule] =
+  ## How the router's views are drawn on the page at source, with the router's state in the data.
+  eachFile("router_platform_web/primitives", file.html(source, db))
+
+proc routerStylesheet(): string =
+  ## The rules for the router's views: each file's, with $ for the view's class, so they can style what's around
+  ## it too (a toolbar on a splitView).
+  for (kind, css) in eachFile("router_platform_web/primitives",
+                              (kind, when compiles(file.css): file.css() else: default(ClassCss))):
+    for (selector, declarations) in css: result.add rule(selector.replace("$", "." & kind), declarations)
+
+proc documentTitle*(router: Router, page: Page, db: Db, site: string): string =
+  ## The page's <title>: its navigationTitle, else its name, and the site's after it; the site's alone where they're
+  ## the same, or for the index.
+  var name = navigationTitle(router.show(page, db))
+  if name == "": name = page.path.strip(chars = {'/'})
+  if name == "" or name == site: site elif site == "": name else: name & " · " & site
 
 proc html*(router: Router, page: Page, db: Db): string =
   ## The page as the data has it, in the router's layout.
-  render(@[link(page.path)] & rules, router.show(page, db))
+  render(routerRules(page.path, db) & rules, router.show(page, db))
 
 when not defined(js):
   import std/os
-
-  proc title(page: Page, site: string): string =
-    ## The page's title: the site's for the index, else the page's name and the site's.
-    let name = page.path.strip(chars = {'/'})
-    if name == "": site elif site == "": name else: name & " · " & site
 
   proc document(router: Router, page: Page, site, css, script: string): string =
     ## The page as a whole HTML document, indented to read.
@@ -25,7 +41,8 @@ when not defined(js):
     "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n" &
       "  <meta charset=\"utf-8\">\n" &
       "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" &
-      "  <title>" & escapeHtml(title(page, site)) & "</title>\n" &
+      "  <meta name=\"application-name\" content=\"" & escapeAttribute(site) & "\">\n" &
+      "  <title>" & escapeHtml(documentTitle(router, page, Db(), site)) & "</title>\n" &
       "  <style>" & style & "  </style>\n" &
       "</head>\n<body>\n" & pretty("<main>" & html(router, page, Db()) & "</main>", 1) & "\n" &
       (if script == "": "" else: "  <script src=\"" & up(page.path) & script & "\"></script>\n") &
@@ -42,7 +59,7 @@ when not defined(js):
       let used = if script == "": classesIn(html(router, page, Db())) else: siteClasses
       let path = dir / file(page.path)
       createDir(parentDir(path))
-      writeFile(path, document(router, page, site, pageStylesheet() & stylesheet(used) & themeCss, script))
+      writeFile(path, document(router, page, site, pageStylesheet() & routerStylesheet() & stylesheet(used) & themeCss, script))
 
   proc write*(router: Router, dir: string, theme: Themes = standard, title = "") =
     ## Static pages, with plain links between them, styled by the theme or themes; title is the site's.

@@ -1,11 +1,9 @@
-## .padding(edges, length): SwiftUI's own; edges and a length from the model by name and number (Edge.Set(named:)
-## and points, in padding.swift).
+## .padding(edges, length): SwiftUI's own, its edges an Edge.Set and its length a CGFloat, as given or from the
+## model.
 import std/[sequtils, strutils]
 import ../swift
 
 proc swift*(props: Props): string =
-  let (e, l) = (props.prop("edges", ""), props.prop("length", ""))
-  let length = if l == "" or l.allIt(it in Digits): l else: "points(" & l & ")"
-  let edges = if e.startsWith("."): e elif e != "": "Edge.Set(named: " & e & ")"
-              elif length.startsWith("points"): ".all" else: ""  # an optional length comes second
-  ".padding(" & [edges, length].filterIt(it != "").join(", ") & ")"
+  ".padding(" & [props.prop("edges", ""), props.prop("length", "")].filterIt(it != "").join(", ") & ")"
+
+const swiftEnum* = (name: "Edges", swift: "Edge.Set", renamed: newSeq[(string, string)]())

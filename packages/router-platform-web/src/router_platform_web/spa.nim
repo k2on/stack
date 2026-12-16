@@ -13,6 +13,8 @@ proc origin(): cstring {.importjs: "(location.origin@)".}
 proc pushState(url: cstring) {.importjs: "history.pushState(null, '', #)".}
 proc scrollTop() {.importjs: "window.scrollTo(0, 0@)".}
 proc setMain(html: cstring) {.importjs: "document.querySelector('main').innerHTML = #".}
+proc setTitle(title: cstring) {.importjs: "document.title = #".}
+proc siteName(): cstring {.importjs: "(document.querySelector('meta[name=application-name]')?.content ?? ''@)".}
 proc randomId(): float {.importjs: "Math.floor(Math.random() * 9007199254740992@)".}
 proc defaultPrevented(e: Event): bool {.importjs: "#.defaultPrevented".}
 proc plainLeftClick(e: Event): bool {.importjs: "(e => e.button === 0 && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey))(#)".}
@@ -25,17 +27,18 @@ proc pathname(a: Element): cstring {.importjs: "#.pathname".}
 proc detail(e: Event): cstring {.importjs: "String(#.detail)".}
 proc emit(kind, detail: cstring) {.importjs: "window.dispatchEvent(new CustomEvent(#, { detail: # }))".}
 
-proc selection(e: Event): cstring {.importjs: "(e => e.target instanceof HTMLSelectElement ? " &
-  "e.target.dataset.selection ?? null : null)(#)".}
-proc chosen(e: Event): cstring {.importjs: "#.target.value".}
+proc selection(e: Event): cstring {.importjs: "(e => e.target instanceof HTMLSelectElement || " &
+  "e.target instanceof HTMLInputElement ? e.target.dataset.selection ?? null : null)(#)".}
+proc chosen(e: Event): cstring {.importjs: "(e => e.target.type === 'checkbox' ? " &
+  "(e.target.checked ? e.target.dataset.on : e.target.dataset.off) : e.target.value)(#)".}
 proc tapped(e: Event): Element {.importjs: "(e => e.target instanceof Element ? " &
   "e.target.closest('button[data-selection]') : null)(#)".}
 proc selection(b: Element): cstring {.importjs: "#.dataset.selection".}
 proc value(b: Element): cstring {.importjs: "#.dataset.value".}
 
 type Screen = object
-  ## The web app's view model: the page's path, and its HTML as the data has it.
-  path, html: string
+  ## The web app's view model: the page's path, and its HTML and title as the data has it.
+  path, html, title: string
 
 var core: Core[Screen]
 
@@ -63,7 +66,8 @@ proc screen(router: Router): proc (db: Db): Screen =
   result = proc (db: Db): Screen =
     let now = current(db)
     for page in router.pages:
-      if page.path == now: return Screen(path: now, html: html(router, page, db))
+      if page.path == now:
+        return Screen(path: now, html: html(router, page, db), title: documentTitle(router, page, db, $siteName()))
     Screen(path: now)
 
 proc shower(router: Router, base, shown: string): proc (screen: Screen) =
@@ -72,6 +76,7 @@ proc shower(router: Router, base, shown: string): proc (screen: Screen) =
   var shown = shown
   result = proc (screen: Screen) =
     setMain(cstring(screen.html))
+    if screen.title != "": setTitle(cstring(screen.title))
     if screen.path != shown:
       if routePath(router, $pathname()) != some(screen.path): pushState(cstring(base & file(screen.path)))
       scrollTop()
@@ -108,7 +113,7 @@ proc start*(router: Router) =
       dispatch(navigate(path.get)))
 
   documentObject().addEventListener("change", proc (e: Event) =
-    # a picker sets what it chooses to the option chosen
+    # a picker sets what it chooses to the option chosen, a toggle to its on or off
     let name = e.selection
     if not name.isNil: dispatch(attributeNamed[string]($name).msg($e.chosen)))
 

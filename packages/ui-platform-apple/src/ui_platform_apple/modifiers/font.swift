@@ -17,13 +17,4 @@ extension Font {
         }
         self = font
     }
-
-    /// A text style from its name in a model.
-    init(styleNamed name: String) {
-        let styles: [String: Font.TextStyle] = [
-            "largeTitle": .largeTitle, "title": .title, "title2": .title2, "title3": .title3, "headline": .headline,
-            "subheadline": .subheadline, "callout": .callout, "footnote": .footnote, "caption": .caption,
-            "caption2": .caption2]
-        self.init(style: styles[name] ?? .body)
-    }
 }

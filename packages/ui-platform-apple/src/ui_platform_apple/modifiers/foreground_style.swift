@@ -10,15 +10,6 @@ private typealias PlatformColor = NSColor
 /// Colors by role, which the theme fills in.
 enum ColorRole: Int {
     case primary, secondary, accent, surface
-
-    init(named name: String) {
-        switch name {
-        case "secondary": self = .secondary
-        case "accent": self = .accent
-        case "surface": self = .surface
-        default: self = .primary
-        }
-    }
 }
 
 private extension PlatformColor {
@@ -64,7 +55,4 @@ extension Color {
         })
         #endif
     }
-
-    /// A theme color from its role's name in a model.
-    init(roleNamed name: String) { self.init(role: ColorRole(named: name)) }
 }

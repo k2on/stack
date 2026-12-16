@@ -14,9 +14,33 @@ struct Themed: ViewModifier {
             .tint(Color(role: .accent))
             .fontDesign(tokens.design)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(role: .surface))
+            .modifier(Surface(painted: tokens.light[ColorRole.surface.rawValue] != nil
+                                       || tokens.dark[ColorRole.surface.rawValue] != nil))
             .preferredColorScheme(tokens.colorScheme)
             .id(name)
+    }
+}
+
+/// The theme's surface color behind the window, for a theme that has one. One that leaves it to the system paints
+/// nothing, so the system draws its own materials: a sidebar's glass, the toolbar's. On a Mac it is the window's
+/// background, which a sidebar's glass floats over, rather than a fill behind everything.
+struct Surface: ViewModifier {
+    let painted: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if !painted {
+            content
+        } else {
+            #if os(macOS)
+            if #available(macOS 15, *) {
+                content.containerBackground(Color(role: .surface), for: .window)
+            } else {
+                content.background(Color(role: .surface))
+            }
+            #else
+            content.background(Color(role: .surface))
+            #endif
+        }
     }
 }
 

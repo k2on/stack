@@ -26,6 +26,7 @@ proc class*(m: Modifier): string =
   ## A modifier's class: its name and values, font-title or theme-mono; its name alone for one given no props,
   ## padding(); "" for one whose values are "", the default theme. A frame's says which value is which, as either
   ## size may be left out: frame-w700-leading, frame-winfinity-hinfinity-topLeading.
+  if m.name == "navigationTitle": return ""  # any text; it's shown by the toolbar around it
   if m.name == "frame":
     result = "frame"
     for (k, v) in m.props:
@@ -34,17 +35,40 @@ proc class*(m: Modifier): string =
   let values = m.props.mapIt(it[1]).filterIt(it != "")
   if values.len > 0: m.name & "-" & values.join("-") elif m.props.len == 0: m.name else: ""
 
+proc navigationTitle*(view: View): string =
+  ## The title the view gives what the window shows: the innermost navigationTitle in it, as in SwiftUI, or "".
+  for c in view.children:
+    let t = navigationTitle(c)
+    if t != "": return t
+  for m in view.modifiers:
+    for c in m.children:
+      let t = navigationTitle(c)
+      if t != "": return t
+  for i in countdown(view.modifiers.high, 0):
+    if view.modifiers[i].name == "navigationTitle": return view.modifiers[i].prop("title")
+  ""
+
 proc render*(rules: openArray[Rule], view: View): string =
   ## The HTML for a view, by the rule for its kind. A frame, as in SwiftUI, is a box of its own around the view:
-  ## the view goes in it with the modifiers before the frame, and the box has the frame and those after.
+  ## the view goes in it with the modifiers before the frame, and the box has the frame and those after. A
+  ## toolbar is too, with its items in a bar above the view.
   var last = -1
   for i, m in view.modifiers:
-    if m.name == "frame": last = i
+    if m.name in ["frame", "toolbar"]: last = i
   if last >= 0:
     var inside = view
     inside.modifiers = view.modifiers[0 ..< last]
-    let classes = @["frame"] & view.modifiers[last .. ^1].mapIt(class(it)).filterIt(it != "")
-    return "<div class=\"" & classes.join(" ") & "\">" & render(rules, inside) & "</div>"
+    let box = view.modifiers[last]
+    let classes = (if box.name == "frame": @["frame"] else: @[]) &
+                  view.modifiers[last .. ^1].mapIt(class(it)).filterIt(it != "")
+    # a toolbar's bar has the title of what it's around, leading, as a Mac's title bar does, then its items
+    let title = if box.name == "toolbar": navigationTitle(inside) else: ""
+    let bar = if box.name == "toolbar":
+                "<div class=\"toolbarItems\">" &
+                  (if title == "": "" else: "<span class=\"navigationTitle\">" & escapeHtml(title) & "</span>") &
+                  box.children.mapIt(render(rules, it)).join("") & "</div>"
+              else: ""
+    return "<div class=\"" & classes.join(" ") & "\">" & bar & render(rules, inside) & "</div>"
   let all = @rules
   proc inner(child: View): string = render(all, child)
   for r in rules:
