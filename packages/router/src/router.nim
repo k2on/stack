@@ -13,7 +13,11 @@
 ## the layout natively (router_platform_apple: a SwiftUI struct each), while the path is the router's on all of them.
 import std/[algorithm, hashes, macros, options, os, sequtils, strutils]
 import data, ui
-export data  # its API is in data's terms: navigate is a Msg, current reads a Db
+import router/schema
+export data, schema  # its API is in data's terms: navigate is a Msg, current reads a Db
+
+# The router's views, a file each, which each router platform draws: link, splitView and sidebar.
+importFolder("router/primitives", exported = true)
 
 type
   Page* = object
@@ -43,30 +47,11 @@ proc show*(router: Router, page: Page, db: Db): View =
   result = page.view(db)
   if router.layout != nil: result = router.layout(db, result)
 
-schema "router":
-  location: string  ## the path shown
-
 proc navigate*(to: string): Msg = location.msg(to)
   ## The message to show the page at a path.
 
 proc current*(db: Db): string = db.latest(location, "/")
   ## The path shown.
-
-proc link*(to: string, child: View): View {.component.} =
-  ## A link to a path, or to a route: link(Route.text, text("Text")). A borderless button, in the accent color,
-  ## that sets the path shown; the web draws it as an <a> (see router_platform_web). A component, with its child
-  ## a slot, so pages and the layout can show it (routeEnum gives the Route overloads).
-  button(child, selection = "router/location", value = to).buttonStyle(borderless).foregroundStyle(accent)
-
-static: doAssert toProp(location) == "router/location"
-
-# A sidebar beside the page: SwiftUI's NavigationSplitView on Apple platforms, a column beside the page on the
-# web. The detail is placed as a window places its view, centered: frame it to put it elsewhere.
-primitive splitView(sidebar: View, detail: View)
-
-# A splitView's sidebar: a list of rows, usually links, with the row whose page is shown selected. SwiftUI's List
-# in the sidebar style, its selection the path shown (router/location).
-primitive sidebar(rows: varargs[View])
 
 # ---- the macros ----
 

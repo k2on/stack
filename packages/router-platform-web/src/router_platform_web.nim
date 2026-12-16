@@ -3,12 +3,23 @@
 ## navigation goes through the shared fact log, which devtools can read.
 import std/strutils
 import data, ui, ui_platform_web, router
-import router_platform_web/paths, router_platform_web/primitives/navigation
+import router_platform_web/paths
 export paths.file
+
+# how the router's views are drawn, a file each as in router
+importFolder("router_platform_web/primitives")
+
+proc routerRules(source: string): seq[Rule] = eachFile("router_platform_web/primitives", file.html(source))
+  ## How the router's views are drawn on the page at source.
+
+proc routerStylesheet(): string =
+  ## The rules for the router's views.
+  for (kind, css) in eachFile("router_platform_web/primitives", (kind, when compiles(file.css): file.css() else: default(Css))):
+    for (suffix, declarations) in css: result.add rule("." & kind & suffix, declarations)
 
 proc html*(router: Router, page: Page, db: Db): string =
   ## The page as the data has it, in the router's layout.
-  render(navigation(page.path) & rules, router.show(page, db))
+  render(routerRules(page.path) & rules, router.show(page, db))
 
 when not defined(js):
   import std/os
@@ -42,7 +53,7 @@ when not defined(js):
       let used = if script == "": classesIn(html(router, page, Db())) else: siteClasses
       let path = dir / file(page.path)
       createDir(parentDir(path))
-      writeFile(path, document(router, page, site, pageStylesheet() & navigationStylesheet & stylesheet(used) & themeCss, script))
+      writeFile(path, document(router, page, site, pageStylesheet() & routerStylesheet() & stylesheet(used) & themeCss, script))
 
   proc write*(router: Router, dir: string, theme: Themes = standard, title = "") =
     ## Static pages, with plain links between them, styled by the theme or themes; title is the site's.
