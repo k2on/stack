@@ -51,17 +51,84 @@ jobs:
           open Stack.app
           sleep 15
           # the app's window, by its id
-          cat > window.swift <<'EOF'
+          cat > "$RUNNER_TEMP/window.swift" <<'EOF'
           import CoreGraphics
+          let owner = CommandLine.arguments[1]
           let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
-          for w in windows where w[kCGWindowOwnerName as String] as? String == "Stack" && w[kCGWindowLayer as String] as? Int == 0 {
+          for w in windows where w[kCGWindowOwnerName as String] as? String == owner && w[kCGWindowLayer as String] as? Int == 0 {
               print(w[kCGWindowNumber as String] as! Int)
               break
           }
           EOF
-          screencapture -x -o -l "$(swift window.swift)" "$GITHUB_WORKSPACE/macos-window.png"
+          screencapture -x -o -l "$(swift "$RUNNER_TEMP/window.swift" Stack)" "$GITHUB_WORKSPACE/macos-window.png"
           screencapture -x "$GITHUB_WORKSPACE/macos.png"
+      # The same views written by hand in plain SwiftUI, with none of the generated code or the theme around them,
+      # to compare: what looks different in the app but not here comes from us.
+      - name: Run a plain SwiftUI app and take a screenshot
+        working-directory: ${{ runner.temp }}
+        run: |
+          cat > plain.swift <<'EOF'
+          import SwiftUI
+
+          @main
+          struct PlainApp: App {
+              var body: some Scene {
+                  WindowGroup("Plain") { ContentView() }
+              }
+          }
+
+          struct ContentView: View {
+              @State private var path: String? = "/"
+              @State private var theme = "standard"
+              let pages = ["button", "hstack", "picker", "spacer", "text", "toggle", "vstack"]
+
+              var body: some View {
+                  NavigationSplitView {
+                      List(selection: $path) {
+                          ForEach(pages, id: \.self) { page in
+                              Button(page) { path = "/" + page }
+                                  .buttonStyle(.borderless)
+                                  .tag("/" + page)
+                          }
+                      }
+                      .listStyle(.sidebar)
+                  } detail: {
+                      VStack(alignment: .leading, spacing: 0) {
+                          Text("Stack")
+                          Text("Views as data, drawn natively on each platform.")
+                      }
+                      .navigationTitle("Stack")
+                      .frame(maxWidth: 700, alignment: .leading)
+                      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                  }
+                  .toolbar {
+                      ToolbarItem {
+                          Picker("Theme", selection: $theme) {
+                              Text("Standard").tag("standard")
+                              Text("Mono").tag("mono")
+                          }
+                          .pickerStyle(.menu)
+                      }
+                  }
+              }
+          }
+          EOF
+          mkdir -p Plain.app/Contents/MacOS
+          swiftc -parse-as-library plain.swift -o Plain.app/Contents/MacOS/Plain
+          cat > Plain.app/Contents/Info.plist <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>Plain</string>
+            <key>CFBundleIdentifier</key><string>dev.stack.plain</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+          </dict></plist>
+          EOF
+          open Plain.app
+          sleep 15
+          screencapture -x -o -l "$(swift window.swift Plain)" "$GITHUB_WORKSPACE/plain-window.png"
       - uses: actions/upload-artifact@v4
         with:
           name: macos-screenshot
-          path: macos*.png
+          path: |
+            macos*.png
+            plain*.png
