@@ -32,14 +32,14 @@ struct ContentView: View {
             .navigationTitle("Stack")
             .frame(maxWidth: 700, alignment: .leading)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
-        .toolbar {
-            ToolbarItem {
-                Picker("Theme", selection: $theme) {
-                    Text("Standard").tag("standard")
-                    Text("Mono").tag("mono")
+            .toolbar {
+                ToolbarItem {
+                    Picker("Theme", selection: $theme) {
+                        Text("Standard").tag("standard")
+                        Text("Mono").tag("mono")
+                    }
+                    .pickerStyle(.menu)
                 }
-                .pickerStyle(.menu)
             }
         }
     }

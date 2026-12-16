@@ -2,8 +2,8 @@
 ## sidebar is its rows' width and the page has the rest, centered in it like a window's view. Its columns shown are
 ## the data's (router/sidebarVisibility), and a toggle at the sidebar's trailing end, where a Mac has its button,
 ## collapses it or shows it: ui's toggle in the button style, which CSS follows, so it works without JavaScript too.
-## The sidebar slides out whole as it collapses, and the button and the page follow it in. With a toolbar on it, the
-## toolbar's bar is over the page only, beside the button, as in a Mac's title bar.
+## The sidebar slides out whole as it collapses, and the button and the page follow it in. With a toolbar on the page
+## (the detail column's, as in SwiftUI), the toolbar's bar is beside the button, as in a Mac's title bar.
 import data, ui, ui_platform_web, router
 
 proc html*(source: string, db: Db): Rule =
@@ -39,10 +39,9 @@ proc css*(): ClassCss = @[
                     "flex-direction: column", "align-items: center", "justify-content: center"]),
   ("$ > .detail > [class*='frame-winfinity']", @["width: 100%"]),
   ("$ > .detail > [class*='hinfinity']", @["flex-grow: 1", "align-self: stretch"]),
-  # a toolbar on it: its bar over the page, after the button once the sidebar is collapsed
-  (".toolbar:has(> $)", @["display: grid", "grid-template-columns: auto var(--toggle-area, 3.5rem) 1fr",
-                          "grid-template-rows: auto 1fr"]),
-  (".toolbar > $", @["display: contents"]),
-  (".toolbar:has(> $) > .toolbarItems", @["grid-column: 2 / -1", "grid-row: 1", "padding-left: 0",
-                                          "transition: padding-left 0.25s ease"]),
-  (".toolbar:has(> $ > :first-child :checked) > .toolbarItems", @["padding-left: var(--toggle-area, 3.5rem)"])]
+  # a toolbar on the page, as SwiftUI puts one on a column: the page goes up to the button's row, so the toolbar's
+  # bar is beside the button, as in a Mac's title bar, and after it once the sidebar is collapsed
+  ("$ > .detail:has(> .toolbar)", @["grid-row: 1 / span 2", "justify-content: flex-start"]),
+  ("$ > .detail > .toolbar", @["width: 100%"]),
+  ("$ > .detail > .toolbar > .toolbarItems", @["padding-left: 0", "transition: padding-left 0.25s ease"]),
+  ("$:has(> :first-child :checked) > .detail > .toolbar > .toolbarItems", @["padding-left: var(--toggle-area, 3.5rem)"])]
