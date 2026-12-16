@@ -33,7 +33,7 @@ proc swiftApp*(shapes: openArray[Shape], pageTypes: openArray[string], hasLayout
   result.add "/// The app's root: the core's screen, drawn as it changes. Put it in a window: WindowGroup { CoreView() }.\n" &
     "public struct CoreView: View {\n    @State private var core = Core()\n\n    public init() {}\n\n" &
     "    public var body: some View {\n        ThemeRoot { " & screen & " }\n" &
-    "            .environment(core)\n    }\n}\n"
+    "            .environment(core)\n            .onAppear { core.serveFacts() }\n    }\n}\n"
   # every component, once
   var seen: seq[string]
   for shape in shapes:

@@ -5,8 +5,9 @@ import data
 const coreHeader* = staticRead("core.h")
   ## The C header, for the app's bridging header.
 
-const coreSupport* = staticRead("core.swift")
-  ## Reader, Msg and Core: the only Swift that touches the C functions or bytes.
+const coreSupport* = staticRead("core.swift") & "\n" & staticRead("fact_server.swift")
+  ## Reader, Msg and Core: the only Swift that touches the C functions or bytes; and, in a debug build, the server
+  ## that sends the core facts from outside the app (fact_server.swift), which the app starts with serveFacts.
 
 template exportCore*(viewModel: untyped) =
   ## Exports core_update and core_view (see core.h) for a core whose view model is `viewModel`, a proc from the app's
