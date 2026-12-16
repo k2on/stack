@@ -56,9 +56,10 @@ proc classesIn*(html: string): seq[string] =
       if name notin result: result.add name
     i = html.find(" class=\"", stop)
 
-const flexible = ".picker:not(.fixedSize), .hstack:has(> .spacer), " &
-                 ":not(.fixedSize):has(.hstack > .spacer, .picker:not(.fixedSize))"
-  ## Views that take the width they're given: a picker, a row with a spacer, and anything with one of those in it.
+const flexible = ".picker:not(.fixedSize), .hstack:has(> .spacer), [class*='frame-winfinity'], " &
+                 ":not(.fixedSize):has(.hstack > .spacer, .picker:not(.fixedSize), [class*='frame-winfinity'])"
+  ## Views that take the width they're given: a picker, a row with a spacer, a frame as wide as there's room for,
+  ## and anything with one of those in it.
 
 proc pageStylesheet*(): string =
   ## A whole page's look: the theme's colors and design for its body and links, or the browser's where it sets none.
@@ -71,4 +72,6 @@ proc pageStylesheet*(): string =
     # a view with something flexible in it (a spacer, a picker) takes the width a column gives it, or a row's
     # spare room, as in SwiftUI
     rule(":is(.vstack, .frame, main) > :is(" & flexible & ")", ["align-self: stretch"]) &
-    rule(".hstack > :is(" & flexible & ")", ["flex-grow: 1"])
+    rule(".hstack > :is(" & flexible & ")", ["flex-grow: 1"]) &
+    # a picker takes a row's spare room before a spacer does, as on macOS
+    rule(".hstack:has(> .picker:not(.fixedSize)) > .spacer", ["flex-grow: 0"])
