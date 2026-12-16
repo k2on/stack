@@ -15,7 +15,8 @@ proc layout*(db: Db, page: View): View =
   vstack(
     hstack(link(Route.index, text("Stack")),
            spacer(),
-           picker("Theme", chosenTheme, db.latest(chosenTheme, "standard"), option("standard", "Standard"), option("mono", "Mono"))),
+           picker("Theme", chosenTheme, db.latest(chosenTheme, "standard"), option("standard", "Standard"), option("mono", "Mono"))
+    ).padding(horizontal),
     hstack(
       vstack(for p in primitives: link(p.path, text(p.name))).padding(horizontal),
       page)
