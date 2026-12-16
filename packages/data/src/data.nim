@@ -365,6 +365,11 @@ proc putBinary*[T](b: var string, x: T) =
     for f in fields(x): b.putBinary(f)
   else: {.error: "no binary format for " & $T.}
 
+type Encoded* = distinct string
+  ## Bytes already in the binary format, written as they are: a view model encoded by hand (router's screen).
+proc `==`*(a, b: Encoded): bool {.borrow.}
+proc putBinary*(b: var string, x: Encoded) = b.add string(x)
+
 proc binary*[T](x: T): string =
   ## x in the binary format.
   result.putBinary(x)

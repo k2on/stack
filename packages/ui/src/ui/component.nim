@@ -23,11 +23,20 @@
 ##   listShape          the view's structure, which platforms turn into native code (ui_platform_apple: SwiftUI)
 ## and list(db) is listView(listModel(db)). A screen is then one call: the root model, which holds the models of
 ## everything nested in it.
-import std/[macros, sequtils, strutils]
+##
+## A param that is a View is a slot: a view the caller gives, like a layout's page or a link's label. It isn't data,
+## so it stays out of the model: layoutModel(db) and layoutView(model, page). In SwiftUI it is the view's content,
+## as a VStack's is: LayoutView(model: m) { page }.
+import std/[macros, macrocache, sequtils, strutils]
 import view
 
+const componentParams = CacheTable"ui.componentParams"
+  ## Each component's params, (name, whether it's a slot), so a call to one knows which arguments are views.
+const componentShapes = CacheTable"ui.componentShapes"
+  ## Each component's shape, by type name, for allShapes.
+
 type
-  ShapeKind* = enum skView, skIf, skFor, skChild
+  ShapeKind* = enum skView, skIf, skFor, skChild, skSlot
   ShapeProp* = object
     name*: string
     typ*: string         ## "string", "int" or a propEnum
@@ -53,6 +62,10 @@ type
     of skChild:
       slot*: string      ## the field holding the child's model
       component*: string
+      slotNames*: seq[string]     ## the child's slots this one fills (link's child), in order
+      slotViews*: seq[ShapeNode]  ## and the view it fills each with
+    of skSlot:
+      slotName*: string  ## a view the component is given (a layout's page), shown here
   FieldKind* = enum fkText, fkInt, fkBool, fkList, fkModel
   ModelField* = object
     name*: string
@@ -63,12 +76,16 @@ type
     fields*: seq[ModelField]
   Shape* = object
     name*: string
+    typeName*: string        ## what its types are named after: TypeNameModel, TypeNameView
     models*: seq[ModelType]  ## the component's model first, then its loop item models
+    slots*: seq[string]      ## the views it is given, by param name
     body*: ShapeNode
 
 type
   ComponentBuilder = object
     component: string
+    typeName: string     ## what its types are named after: Model, Item1, ... follow it
+    slots: seq[string]   ## its params that are views, shown where the body names them
     models: seq[ModelType]
     views: seq[string]   ## the procs a call may name as a child component
     anyChild: bool       ## or any call at all
@@ -165,7 +182,8 @@ proc props(b: var ComponentBuilder, call: NimNode, params: seq[Param], model: in
   let first = if params.len > 0: params[0].name else: ""
   for (p, arg) in bindArgs(call, params):
     if p.kind != pkProp: continue
-    let fixed = if p.typ == "int": (if arg.kind in {nnkIntLit .. nnkInt64Lit}: $arg.intVal else: "")
+    let fixed = if p.typ == "int": (if arg.kind in {nnkIntLit .. nnkInt64Lit}: $arg.intVal
+                                    elif arg.kind == nnkIdent and arg.eqIdent("infinity"): "infinity" else: "")
                 elif p.typ == "string": (if arg.kind in {nnkStrLit, nnkRStrLit, nnkTripleStrLit}: arg.strVal else: "")
                 else: enumLiteral(p.typ, arg)
     let isFixed = fixed != "" or (p.typ == "string" and arg.kind in {nnkStrLit, nnkRStrLit, nnkTripleStrLit})
@@ -193,6 +211,9 @@ proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
     for c in n: result.add b.walk(c, model, target, shapes)
   of nnkLetSection, nnkVarSection, nnkConstSection: result.add n
   of nnkCommentStmt: discard
+  of nnkIdent, nnkSym:
+    if n.strVal notin b.slots: error(expected(child), n)
+    shapes.add ShapeNode(kind: skSlot, slotName: n.strVal)
   of nnkPar:
     if n.len != 1: error(expected(child), n)
     result.add b.walk(n[0], model, target, shapes)
@@ -223,7 +244,7 @@ proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
       else: otherwise = br[^1]
     result.add b.branches(conds, 0, otherwise, model, target, shapes)
   of nnkForStmt:
-    let item = b.component.capital & "Item" & $b.models.len
+    let item = b.typeName.capital & "Item" & $b.models.len
     b.models.add ModelType(name: item)
     let index = b.models.high
     let field = b.addField(model, "items", fkList, item)
@@ -255,7 +276,7 @@ proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
       var inner: seq[ShapeNode]
       result.add b.walk(modified, model, target, inner)
       let goesOn = viewType(modName)
-      if inner.len != 1 or inner[0].kind notin {skView, skChild} or (goesOn != "View" and inner[0].kind != skView):
+      if inner.len != 1 or inner[0].kind notin {skView, skChild, skSlot} or (goesOn != "View" and inner[0].kind != skView):
         error(modName & " goes on " & (if goesOn == "View": "a view" else: goesOn) & ", like text(...)", modified)
       if goesOn != "View" and viewType(inner[0].view) != goesOn:
         error(modName & " goes on " & goesOn & ", and " & inner[0].view & " is " & viewType(inner[0].view), modified)
@@ -285,11 +306,33 @@ proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
         check[0][1].copyLineInfo(n)
         check[0][1][0].copyLineInfo(n)
         b.checks.add check
-      let field = b.addField(model, head, fkModel, head.capital & "Model")
+      # the child's params, if it's a component declared already: its slots take views, the rest go to its model
+      var params: seq[(string, bool)]
+      if componentParams.hasKey(head):
+        for p in componentParams[head]: params.add (p[0].strVal, p[1].boolVal)
+      var node = ShapeNode(kind: skChild, component: head)
       var call = newCall(ident(head & "Model"))
-      for arg in n[1 .. ^1]: call.add arg
+      var position = 0
+      for arg in n[1 .. ^1]:
+        let (name, value) = if arg.kind == nnkExprEqExpr: (arg[0].strVal, arg[1]) else: ("", arg)
+        var isSlot = false
+        if name != "":
+          for (p, s) in params:
+            if p == name: isSlot = s
+        elif position < params.len:
+          isSlot = params[position][1]
+          inc position
+        if isSlot:
+          var views: seq[ShapeNode]
+          result.add b.walk(value, model, target, views)
+          if views.len != 1: error("expected one view", value)
+          node.slotNames.add(if name != "": name else: params[position - 1][0])
+          node.slotViews.add views[0]
+        else: call.add arg
+      let field = b.addField(model, head, fkModel, head.capital & "Model")
       result.add set(target, field, call)
-      shapes.add ShapeNode(kind: skChild, slot: field, component: head)
+      node.slot = field
+      shapes.add node
   else:
     error(expected(child), n)
 
@@ -311,7 +354,8 @@ proc shapeCode(n: ShapeNode): string =
   of skFor: "ShapeNode(kind: skFor, list: " & newLit(n.list).repr & ", body: " & list(n.body) & ")"
   of skChild:
     "ShapeNode(kind: skChild, slot: " & newLit(n.slot).repr & ", component: " & newLit(n.component).repr & ", " &
-      mods & ")"
+      "slotNames: " & newLit(n.slotNames).repr & ", slotViews: " & list(n.slotViews) & ", " & mods & ")"
+  of skSlot: "ShapeNode(kind: skSlot, slotName: " & newLit(n.slotName).repr & ", " & mods & ")"
 
 proc viewCode(n: ShapeNode, model: string, into: string, depth: int): string =
   ## Nim statements that add n's views, read from `model`, to the seq `into`.
@@ -325,7 +369,7 @@ proc viewCode(n: ShapeNode, model: string, into: string, depth: int): string =
   proc props(ps: seq[ShapeProp]): string =
     "@[" & ps.mapIt("(" & newLit(it.name).repr & ", " &
       (if it.field == "": newLit(it.literal).repr
-       elif it.typ == "int": "$" & model & "." & it.field
+       elif it.typ == "int": "intProp(" & model & "." & it.field & ")"
        else: model & "." & it.field) & ")").join(", ") & "]"
   let mods = n.modifiers.mapIt("Modifier(name: " & newLit(it.name).repr & ", props: " & props(it.props) &
     ", inherited: " & $it.inherited & ")")
@@ -344,11 +388,18 @@ proc viewCode(n: ShapeNode, model: string, into: string, depth: int): string =
     var s = pad & "for " & item & " in " & model & "." & n.list & ":\n" & pad & "  discard\n"
     for c in n.body: s.add viewCode(c, item, into, depth + 1)
     s
-  of skChild:
-    if mods.len == 0: pad & into & ".add " & n.component & "View(" & model & "." & n.slot & ")\n"
-    else:
-      pad & "block:\n" & pad & "  var child = " & n.component & "View(" & model & "." & n.slot & ")\n" &
-        pad & "  child.modifiers.add @[" & mods.join(", ") & "]\n" & pad & "  " & into & ".add child\n"
+  of skChild, skSlot:
+    # block: var slots0: seq[View]; <each slot's view>; var child = linkView(model.link, slots0[0]); <modifiers>
+    let slots = "slots" & $depth
+    var s = pad & "block:\n" & pad & "  var " & slots & ": seq[View]\n"
+    if n.kind == skChild:
+      for v in n.slotViews: s.add viewCode(v, model, slots, depth + 1)
+    let made = if n.kind == skSlot: n.slotName
+               else: n.component & "View(" & (@[model & "." & n.slot] &
+                       toSeq(0 ..< n.slotViews.len).mapIt(slots & "[" & $it & "]")).join(", ") & ")"
+    s.add pad & "  var child = " & made & "\n"
+    if mods.len > 0: s.add pad & "  child.modifiers.add @[" & mods.join(", ") & "]\n"
+    s & pad & "  " & into & ".add child\n"
 
 proc fieldType(f: ModelField): string =
   case f.kind
@@ -366,10 +417,11 @@ proc procName*(def: NimNode): string {.compileTime.} =
   let n = if def[0].kind == nnkPostfix: def[0][1] else: def[0]
   if n.kind == nnkAccQuoted: n[0].strVal else: n.strVal
 
-proc viewComponent*(def: NimNode, views: seq[string] = @[], anyChild = false): NimNode {.compileTime.} =
+proc viewComponent*(def: NimNode, views: seq[string] = @[], anyChild = false, typeName = ""): NimNode {.compileTime.} =
   ## The component for `proc name(params): View = body`: the model type, nameModel, nameView, nameShape and the proc
   ## itself, exported if it is. A call in the body is a child component if it names one of `views`, or any call
-  ## with anyChild.
+  ## with anyChild. Its types are named after typeName (TypeNameModel), or after its name. A param that is a View
+  ## is a slot: not part of the model, nameView takes it after the model and shows it where the body names it.
   if not isViewProc(def): error("expected a proc returning View", def)
   if def[2].kind != nnkEmpty: error("a component can't be generic", def)
   let name = procName(def)
@@ -378,13 +430,24 @@ proc viewComponent*(def: NimNode, views: seq[string] = @[], anyChild = false): N
   proc pub(s: string): NimNode =
     result = if exported: postfix(ident(s), "*") else: ident(s)
     result.copyLineInfo(def)
-  let modelName = name.capital & "Model"
-  var b = ComponentBuilder(component: name, models: @[ModelType(name: modelName)], views: views, anyChild: anyChild)
-  var params: seq[NimNode]
-  var args: seq[NimNode]
+  let typeName = (if typeName == "": name else: typeName).capital
+  let modelName = typeName & "Model"
+  var b = ComponentBuilder(component: name, typeName: typeName, models: @[ModelType(name: modelName)], views: views,
+                           anyChild: anyChild)
+  var params, slotParams: seq[NimNode]  # the model's params, and the slots
+  var args, slotArgs: seq[NimNode]
+  var known = newNimNode(nnkBracket)
   for p in def.params[1 .. ^1]:
-    params.add p
-    for a in p[0 ..< p.len - 2]: args.add(if a.kind == nnkPragmaExpr: a[0] else: a)
+    let isSlot = p[^2].kind == nnkIdent and p[^2].eqIdent("View")
+    if isSlot: slotParams.add p else: params.add p
+    for a in p[0 ..< p.len - 2]:
+      let a = if a.kind == nnkPragmaExpr: a[0] else: a
+      if isSlot:
+        slotArgs.add a
+        b.slots.add a.strVal
+      else: args.add a
+      known.add nnkTupleConstr.newTree(newLit(a.strVal), newLit(isSlot))
+  if not componentParams.hasKey(name): componentParams[name] = known  # (every router page is a `page`)
   var shapes: seq[ShapeNode]
   let fill = b.walk(def.body, 0, ident"result", shapes)
   if shapes.len == 0: error("a view proc must give a view", def)
@@ -400,10 +463,11 @@ proc viewComponent*(def: NimNode, views: seq[string] = @[], anyChild = false): N
   result = newStmtList(b.checks)  # before the model types, which name the child models
   result.add parseStmt(types)
   result.add newProc(pub(name & "Model"), @[ident(modelName)] & params, fill)
-  result.add parseStmt("proc " & name & "View" & star & "(model: " & modelName & "): View =\n" &
+  let slotList = b.slots.mapIt(", " & it & ": View").join
+  result.add parseStmt("proc " & name & "View" & star & "(model: " & modelName & slotList & "): View =\n" &
     "  var top: seq[View]\n" & viewCode(root, "model", "top", 1) & "  top[0]\n")
-  result.add newProc(pub(name), @[ident"View"] & params,
-                     newCall(ident(name & "View"), newCall(ident(name & "Model"), args)))
+  result.add newProc(pub(name), @[ident"View"] & def.params[1 .. ^1].toSeq,
+                     newCall(ident(name & "View"), @[newCall(ident(name & "Model"), args)] & slotArgs))
   var models = "@["
   for i, m in b.models:
     if i > 0: models.add ", "
@@ -413,8 +477,17 @@ proc viewComponent*(def: NimNode, views: seq[string] = @[], anyChild = false): N
       models.add "ModelField(name: " & newLit(f.name).repr & ", kind: " & $f.kind & ", model: " & newLit(f.model).repr & ")"
     models.add "])"
   models.add "]"
-  result.add parseStmt("const " & name & "Shape" & star & " = Shape(name: " & newLit(name).repr & ", models: " &
-                       models & ", body: " & shapeCode(root) & ")")
+  let shape = "Shape(name: " & newLit(name).repr & ", typeName: " & newLit(typeName).repr & ", models: " & models &
+              ", slots: " & newLit(b.slots).repr & ", body: " & shapeCode(root) & ")"
+  if not componentShapes.hasKey(typeName): componentShapes[typeName] = newLit(shape)
+  result.add parseStmt("const " & name & "Shape" & star & " = " & shape)
+
+macro allShapes*(): untyped =
+  ## The shapes of every component compiled so far, by type name: what a platform needs to draw any screen made of
+  ## them (ui_platform_apple: a SwiftUI view for each).
+  result = newNimNode(nnkBracket)
+  for _, shape in componentShapes: result.add parseExpr(shape.strVal)
+  result = prefix(result, "@")
 
 template plain*() {.pragma.}
   ## {.plain.} on a proc returning View: it builds its View directly, as plain Nim, rather than as a component, so

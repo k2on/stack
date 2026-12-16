@@ -106,24 +106,6 @@ proc paramsOf*(name: string): seq[Param] {.compileTime.} =
   for p in (if primitives.hasKey(name): primitives[name] else: modifiers[name]):
     result.add Param(name: p[0].strVal, kind: ParamKind(p[1].intVal), typ: p[2].strVal, optional: p[3].boolVal)
 
-proc propTable(registry: CacheTable): NimNode {.compileTime.} =
-  result = nnkBracket.newTree()
-  for name, params in registry:
-    var props = nnkBracket.newTree()
-    for p in params:
-      if ParamKind(p[1].intVal) == pkProp: props.add newLit(p[0].strVal)
-    result.add nnkTupleConstr.newTree(newLit(name), prefix(props, "@"))
-  result = prefix(result, "@")
-
-macro primitiveProps*(): untyped =
-  ## The props of every primitive declared so far, by name: @[("text", @["value"]), ...]. For platforms that draw
-  ## views as they come, rather than from a component's shape.
-  propTable(primitives)
-
-macro modifierProps*(): untyped =
-  ## The props of every modifier declared so far, by name, as for primitiveProps.
-  propTable(modifiers)
-
 proc bindArgs*(call: NimNode, params: seq[Param]): seq[(Param, NimNode)] {.compileTime.} =
   ## Each argument of a call to a primitive with its param. Named arguments go to their param, the rest in order to
   ## the params that aren't optional, a varargs[View] takes what is left, and anything left after that goes to the
