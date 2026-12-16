@@ -27,9 +27,10 @@ proc pathname(a: Element): cstring {.importjs: "#.pathname".}
 proc detail(e: Event): cstring {.importjs: "String(#.detail)".}
 proc emit(kind, detail: cstring) {.importjs: "window.dispatchEvent(new CustomEvent(#, { detail: # }))".}
 
-proc selection(e: Event): cstring {.importjs: "(e => e.target instanceof HTMLSelectElement ? " &
-  "e.target.dataset.selection ?? null : null)(#)".}
-proc chosen(e: Event): cstring {.importjs: "#.target.value".}
+proc selection(e: Event): cstring {.importjs: "(e => e.target instanceof HTMLSelectElement || " &
+  "e.target instanceof HTMLInputElement ? e.target.dataset.selection ?? null : null)(#)".}
+proc chosen(e: Event): cstring {.importjs: "(e => e.target.type === 'checkbox' ? " &
+  "(e.target.checked ? e.target.dataset.on : e.target.dataset.off) : e.target.value)(#)".}
 proc tapped(e: Event): Element {.importjs: "(e => e.target instanceof Element ? " &
   "e.target.closest('button[data-selection]') : null)(#)".}
 proc selection(b: Element): cstring {.importjs: "#.dataset.selection".}
@@ -112,7 +113,7 @@ proc start*(router: Router) =
       dispatch(navigate(path.get)))
 
   documentObject().addEventListener("change", proc (e: Event) =
-    # a picker sets what it chooses to the option chosen
+    # a picker sets what it chooses to the option chosen, a toggle to its on or off
     let name = e.selection
     if not name.isNil: dispatch(attributeNamed[string]($name).msg($e.chosen)))
 
