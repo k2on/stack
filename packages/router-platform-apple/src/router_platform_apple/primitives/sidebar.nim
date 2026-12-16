@@ -1,6 +1,22 @@
-## sidebar(rows...): a List in the sidebar style, its selection the path shown (Core.route, in sidebar.swift).
+## sidebar(rows...): a List in the sidebar style, its selection the path shown (Core.route, in sidebar.swift). A
+## link in it is the row SwiftUI's sidebars have, a NavigationLink to its path with the link's label, not the
+## link's button: the list selects it on a click, a tap or the arrow keys, which shows its page, and highlights it,
+## its label in the row's color.
 import std/[sequtils, strutils]
 import ui_platform_apple
 
+proc rows(code: string): string =
+  ## Each link's view, LinkView(model: m) { label }, as a row: NavigationLink(value: m.toValue) { label }.
+  const link = "LinkView(model: "
+  var i = 0
+  while true:
+    let at = code.find(link, i)
+    if at < 0: break
+    let model = at + link.len
+    let close = code.find(')', model)
+    result.add code[i ..< at] & "NavigationLink(value: " & code[model ..< close] & ".toValue)"
+    i = close + 1
+  result.add code[i .. ^1]
+
 proc swift*(props: Props, children: seq[string]): string =
-  "List(selection: core.route) {\n" & children.mapIt(it.indent(4)).join("\n") & "\n}\n.listStyle(.sidebar)"
+  "List(selection: core.route) {\n" & children.mapIt(rows(it).indent(4)).join("\n") & "\n}\n.listStyle(.sidebar)"

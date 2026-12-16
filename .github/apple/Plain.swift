@@ -18,9 +18,7 @@ struct ContentView: View {
         NavigationSplitView {
             List(selection: $path) {
                 ForEach(pages, id: \.self) { page in
-                    Button(page) { path = "/" + page }
-                        .buttonStyle(.borderless)
-                        .tag("/" + page)
+                    NavigationLink(page, value: "/" + page)
                 }
             }
             .listStyle(.sidebar)
