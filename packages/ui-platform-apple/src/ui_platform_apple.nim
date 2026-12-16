@@ -16,7 +16,7 @@ proc sameName(props: Props): string = ""
 let rules*: seq[SwiftRule] = eachFile("ui_platform_apple/primitives", (kind, swiftView(file.swift)))
   ## How ui's primitives are drawn.
 let modifiers*: seq[SwiftModifier] = eachFile("ui_platform_apple/modifiers",
-  (kind, SwiftModifierCall(when compiles(file.swift): file.swift else: sameName)))
+  (kind, swiftModifierCall(when compiles(file.swift): file.swift else: sameName)))
   ## How ui's modifiers apply. Fonts and colors come from the theme (see `swiftTheme`).
 
 let swiftEnums*: seq[SwiftEnum] = (eachFile("ui_platform_apple/primitives",
@@ -36,10 +36,10 @@ proc swiftFor(rules: openArray[SwiftRule], view: string, props: Props, children:
     if r.kind == view: return r.swift(props, children)
   raise newException(ValueError, "no Swift for " & view)
 
-proc swiftModifier(mods: openArray[SwiftModifier], name: string, props: Props): string =
+proc swiftModifier(mods: openArray[SwiftModifier], name: string, props: Props, children: seq[string] = @[]): string =
   for m in mods:
     if m.name == name:
-      let code = m.swift(props)
+      let code = m.swift(props, children)
       return if code != "": code else: "." & name & "(" & props.mapIt(it[1]).join(", ") & ")"
   raise newException(ValueError, "no Swift for the modifier " & name)
 
@@ -106,9 +106,13 @@ proc swiftProps(props: seq[ShapeProp], model: string): Props =
                         elif it.typ == "string": swiftString(it.literal)
                         else: literalCase(it.typ, it.literal)))
 
+proc swiftBody(sw: Swift, n: ShapeNode, model: string, depth: int): string
+
 proc withModifiers(sw: Swift, code: string, n: ShapeNode, model: string): string =
   result = code
-  for m in n.modifiers: result.add "\n    " & swiftModifier(sw.mods, m.name, swiftProps(m.props, model))
+  for m in n.modifiers:
+    result.add "\n    " & swiftModifier(sw.mods, m.name, swiftProps(m.props, model),
+                                       m.children.mapIt(swiftBody(sw, it, model, 1))).replace("\n", "\n    ")
 
 proc swiftBody(sw: Swift, n: ShapeNode, model: string, depth: int): string =
   case n.kind

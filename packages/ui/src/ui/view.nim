@@ -27,6 +27,7 @@ type
   Modifier* = object
     name*: string
     props*: seq[(string, string)]
+    children*: seq[View]  ## the views it is given, as a toolbar's items
     inherited*: bool   ## whether it applies to everything inside the view too, unless something sets its own
   View* = object
     kind*: string
@@ -269,8 +270,13 @@ proc buildModified*(name: string, call: NimNode): NimNode {.compileTime.} =
   rest.copyLineInfo(call)
   for a in call[2 .. ^1]: rest.add a
   var props = nnkBracket.newTree()
+  let kids = genSym(nskVar, "kids")
+  var build = newStmtList(nnkVarSection.newTree(newIdentDefs(kids, nnkBracketExpr.newTree(ident"seq", bindSym"View"))))
   for (p, arg) in bindArgs(rest, paramsOf(name)):
-    props.add nnkTupleConstr.newTree(newLit(p.name), propCode(p.typ, arg))
+    case p.kind
+    of pkProp: props.add nnkTupleConstr.newTree(newLit(p.name), propCode(p.typ, arg))
+    of pkView: build.add newCall(bindSym"addView", kids, arg)
+    of pkViews: build.add collect(arg, kids)
   let target = viewType(name)
   # let given = <the view>; when it isn't a Text (or, for View, anything that converts to one): an error.
   # The view keeps its type, so text(...).fontDesign(serif).font(title) works.
@@ -287,16 +293,17 @@ proc buildModified*(name: string, call: NimNode): NimNode {.compileTime.} =
   nnkBlockExpr.newTree(newEmptyNode(), newStmtList(
     newLetStmt(given, call[1]),
     check,
+    build,
     newVarStmt(v, newCall(bindSym"View", given)),
     newCall(bindSym"add", newDotExpr(v, ident"modifiers"), nnkObjConstr.newTree(bindSym"Modifier",
       newColonExpr(ident"name", newLit(name)), newColonExpr(ident"props", prefix(props, "@")),
-      newColonExpr(ident"inherited", newLit(isInherited(name))))),
+      newColonExpr(ident"children", kids), newColonExpr(ident"inherited", newLit(isInherited(name))))),
     newCall(newCall(ident"typeof", given), v)))
 
 macro modifier*(head: untyped): untyped =
   ## modifier Type.name(prop: Type, ...): declares a modifier on views of a primitive's type (or on any view, with
-  ## View. or no type), with props only, and defines the macro name(view, ...), so view.name(...) gives the view
-  ## with it, of the same type.
+  ## View. or no type), and defines the macro name(view, ...), so view.name(...) gives the view with it, of the same
+  ## type. Its params are props and, as a primitive's, views: a toolbar's items.
   var head = head
   var target = "View"
   if head.kind in {nnkCall, nnkObjConstr} and head[0].kind == nnkDotExpr:
@@ -305,8 +312,6 @@ macro modifier*(head: untyped): untyped =
   let params = parseParams(head, "modifier")
   let name = head[0].strVal
   if target != "View": types[name] = newLit(target)
-  for p in params:
-    if ParamKind(p[1].intVal) != pkProp: error("a modifier's params are props", head)
   modifiers[name] = params
   forwarder(name, @[newIdentDefs(ident"args", nnkBracketExpr.newTree(ident"varargs", ident"untyped"))],
             bindSym"buildModified")

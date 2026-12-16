@@ -11,16 +11,12 @@ schema "docs":
 proc selectedTheme*(db: Db): string = db.latest(chosenTheme, "")
 
 proc layout*(db: Db, page: View): View =
-  ## Every page: the header, then a sidebar of the primitives beside the page, in the theme the data names, filling
-  ## the window from its top leading corner.
-  vstack(alignment = leading,
-    hstack(link(Route.index, text("Stack")),
-           spacer(),
-           picker("Theme", chosenTheme, db.latest(chosenTheme, "standard"), option("standard", "Standard"),
-                  option("mono", "Mono")).fixedSize()
-    ).padding(horizontal),
-    splitView(
-      sidebar(for p in primitives: link(p.path, text(p.name))),
-      page.frame(maxWidth = 700, alignment = leading)
-          .frame(maxWidth = infinity, maxHeight = infinity, alignment = topLeading))
-  ).frame(maxWidth = infinity, maxHeight = infinity, alignment = topLeading).theme(selectedTheme(db))
+  ## Every page: a sidebar of the primitives beside the page, with the theme picker in the toolbar, in the theme the
+  ## data names.
+  splitView(
+    sidebar(for p in primitives: link(p.path, text(p.name))),
+    page.frame(maxWidth = 700, alignment = leading)
+        .frame(maxWidth = infinity, maxHeight = infinity, alignment = topLeading))
+  .toolbar(picker("Theme", chosenTheme, db.latest(chosenTheme, "standard"), option("standard", "Standard"),
+                  option("mono", "Mono")))
+  .theme(selectedTheme(db))

@@ -36,15 +36,21 @@ proc class*(m: Modifier): string =
 
 proc render*(rules: openArray[Rule], view: View): string =
   ## The HTML for a view, by the rule for its kind. A frame, as in SwiftUI, is a box of its own around the view:
-  ## the view goes in it with the modifiers before the frame, and the box has the frame and those after.
+  ## the view goes in it with the modifiers before the frame, and the box has the frame and those after. A
+  ## toolbar is too, with its items in a bar above the view.
   var last = -1
   for i, m in view.modifiers:
-    if m.name == "frame": last = i
+    if m.name in ["frame", "toolbar"]: last = i
   if last >= 0:
     var inside = view
     inside.modifiers = view.modifiers[0 ..< last]
-    let classes = @["frame"] & view.modifiers[last .. ^1].mapIt(class(it)).filterIt(it != "")
-    return "<div class=\"" & classes.join(" ") & "\">" & render(rules, inside) & "</div>"
+    let box = view.modifiers[last]
+    let classes = (if box.name == "frame": @["frame"] else: @[]) &
+                  view.modifiers[last .. ^1].mapIt(class(it)).filterIt(it != "")
+    let bar = if box.name == "toolbar":
+                "<div class=\"toolbarItems\">" & box.children.mapIt(render(rules, it)).join("") & "</div>"
+              else: ""
+    return "<div class=\"" & classes.join(" ") & "\">" & bar & render(rules, inside) & "</div>"
   let all = @rules
   proc inner(child: View): string = render(all, child)
   for r in rules:

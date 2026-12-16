@@ -23,8 +23,9 @@ type
     ## The SwiftUI for a primitive, from its props and each child's code (NavigationSplitView puts each somewhere).
   SwiftRule* = tuple[kind: string, swift: SwiftView]
     ## How to draw one kind of view. A package that declares primitives gives a rule for each.
-  SwiftModifierCall* = proc (props: Props): string
-    ## The SwiftUI modifier call for a modifier, .font(Font(style: .title)).
+  SwiftModifierCall* = proc (props: Props, children: seq[string]): string
+    ## The SwiftUI modifier call for a modifier, .font(Font(style: .title)), from its props and each of the views
+    ## it is given (a toolbar's items).
   SwiftModifier* = tuple[name: string, swift: SwiftModifierCall]
   SwiftEnum* = tuple[name, swift: string, renamed: seq[(string, string)]]
     ## A prop enum's SwiftUI type: its values are the type's of the same name (.leading), but for those renamed
@@ -37,6 +38,13 @@ proc swiftView*(swift: proc (props: Props, children: string): string {.nimcall.}
     swift(props, children.mapIt(it.indent(4)).join("\n"))
 
 proc swiftView*(swift: proc (props: Props, children: seq[string]): string {.nimcall.}): SwiftView = swift
+
+proc swiftModifierCall*(swift: proc (props: Props): string {.nimcall.}): SwiftModifierCall =
+  ## The call for a modifier with props only.
+  result = proc (props: Props, children: seq[string]): string = swift(props)
+
+proc swiftModifierCall*(swift: proc (props: Props, children: seq[string]): string {.nimcall.}): SwiftModifierCall =
+  swift
 
 proc prop*(props: Props, name: string, default = "\"\""): string =
   ## The Swift expression for a prop, or default if it wasn't given.

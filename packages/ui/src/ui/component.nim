@@ -45,6 +45,7 @@ type
   ShapeModifier* = object
     name*: string
     props*: seq[ShapeProp]
+    children*: seq[ShapeNode]  ## the views it is given
     inherited*: bool     ## whether it applies to everything inside the view too
   ShapeNode* = object
     modifiers*: seq[ShapeModifier]  ## on a primitive or a child component
@@ -283,6 +284,8 @@ proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
         error(modName & " goes on " & goesOn & ", and " & inner[0].view & " is " & viewType(inner[0].view), modified)
       var m = ShapeModifier(name: modName, inherited: isInherited(modName))
       result.add b.props(modArgs, paramsOf(modName), model, target, m.props, modName)
+      for (p, arg) in bindArgs(modArgs, paramsOf(modName)):
+        if p.kind in {pkView, pkViews}: result.add b.walk(arg, model, target, m.children)
       inner[0].modifiers.add m
       shapes.add inner[0]
       return
@@ -344,7 +347,7 @@ proc shapeCode(n: ShapeNode): string =
     "@[" & ps.mapIt("ShapeProp(name: " & newLit(it.name).repr & ", typ: " & newLit(it.typ).repr & ", literal: " &
       newLit(it.literal).repr & ", field: " & newLit(it.field).repr & ")").join(", ") & "]"
   let mods = "modifiers: @[" & n.modifiers.mapIt("ShapeModifier(name: " & newLit(it.name).repr & ", props: " &
-    props(it.props) & ", inherited: " & $it.inherited & ")").join(", ") & "]"
+    props(it.props) & ", children: " & list(it.children) & ", inherited: " & $it.inherited & ")").join(", ") & "]"
   case n.kind
   of skView:
     "ShapeNode(kind: skView, view: " & newLit(n.view).repr & ", props: " & props(n.props) & ", children: " &
@@ -361,19 +364,27 @@ proc shapeCode(n: ShapeNode): string =
 proc viewCode(n: ShapeNode, model: string, into: string, depth: int): string =
   ## Nim statements that add n's views, read from `model`, to the seq `into`.
   let pad = repeat("  ", depth)
-  proc wrap(nodes: seq[ShapeNode], make: string): string =
-    # block: var kids; <nodes>; into.add <make using kids>
-    let kids = "kids" & $depth
-    result = pad & "block:\n" & pad & "  var " & kids & ": seq[View]\n"
-    for c in nodes: result.add viewCode(c, model, kids, depth + 1)
-    result.add pad & "  " & into & ".add " & make.replace("$kids", kids) & "\n"
   proc props(ps: seq[ShapeProp]): string =
     "@[" & ps.mapIt("(" & newLit(it.name).repr & ", " &
       (if it.field == "": newLit(it.literal).repr
        elif it.typ == "int": "intProp(" & model & "." & it.field & ")"
        else: model & "." & it.field) & ")").join(", ") & "]"
-  let mods = n.modifiers.mapIt("Modifier(name: " & newLit(it.name).repr & ", props: " & props(it.props) &
-    ", inherited: " & $it.inherited & ")")
+  # a modifier's views (a toolbar's items) are built first, each modifier's into a seq of its own
+  var modKids = ""
+  var mods: seq[string]
+  for i, m in n.modifiers:
+    let kids = "modKids" & $depth & "x" & $i
+    if m.children.len > 0:
+      modKids.add pad & "  var " & kids & ": seq[View]\n"
+      for c in m.children: modKids.add viewCode(c, model, kids, depth + 1)
+    mods.add "Modifier(name: " & newLit(m.name).repr & ", props: " & props(m.props) &
+      (if m.children.len > 0: ", children: " & kids else: "") & ", inherited: " & $m.inherited & ")"
+  proc wrap(nodes: seq[ShapeNode], make: string): string =
+    # block: var kids; <nodes>; into.add <make using kids>
+    let kids = "kids" & $depth
+    result = pad & "block:\n" & pad & "  var " & kids & ": seq[View]\n" & modKids
+    for c in nodes: result.add viewCode(c, model, kids, depth + 1)
+    result.add pad & "  " & into & ".add " & make.replace("$kids", kids) & "\n"
   case n.kind
   of skView:
     wrap(n.children, "View(kind: " & newLit(n.view).repr & ", props: " & props(n.props) &
@@ -392,7 +403,7 @@ proc viewCode(n: ShapeNode, model: string, into: string, depth: int): string =
   of skChild, skSlot:
     # block: var slots0: seq[View]; <each slot's view>; var child = linkView(model.link, slots0[0]); <modifiers>
     let slots = "slots" & $depth
-    var s = pad & "block:\n" & pad & "  var " & slots & ": seq[View]\n"
+    var s = pad & "block:\n" & pad & "  var " & slots & ": seq[View]\n" & modKids
     if n.kind == skChild:
       for v in n.slotViews: s.add viewCode(v, model, slots, depth + 1)
     let made = if n.kind == skSlot: n.slotName
