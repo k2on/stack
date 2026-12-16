@@ -24,8 +24,6 @@ type
     pages*: seq[Page]
     layout*: Layout  ## nil for none
 
-# A link to a path, or to a route: link(Route.text, text("Text")).
-primitive link(to: string, child: View)
 
 proc page*(path: string, view: proc (db: Db): View): Page = Page(path: path, view: view)
 proc page*(path: string, view: View): Page = Page(path: path, view: proc (db: Db): View = view)
@@ -45,6 +43,11 @@ proc navigate*(to: string): Msg = location.msg(to)
 
 proc current*(db: Db): string = db.latest(location, "/")
   ## The path shown.
+
+proc link*[T](to: T, child: View): View =
+  ## A link to a path, or to a route: link(Route.text, text("Text")). A button that sets the path shown, in the
+  ## accent color; the web draws it as an <a> (see router_platform_web).
+  button(toProp(location), toProp(to), child).foregroundStyle(accent)
 
 # ---- the macros ----
 
