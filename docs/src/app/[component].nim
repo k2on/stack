@@ -22,3 +22,4 @@ proc page*(db: Db, component: string): View =
       vstack(alignment = leading,
         vstack(alignment = leading, for line in e.lines(shown): text(codeLine(line))).fontDesign(monospaced),
         example(e.id)))
+  .navigationTitle(p.name)

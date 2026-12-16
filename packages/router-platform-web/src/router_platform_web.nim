@@ -17,17 +17,19 @@ proc routerStylesheet(): string =
   for (kind, css) in eachFile("router_platform_web/primitives", (kind, when compiles(file.css): file.css() else: default(Css))):
     for (suffix, declarations) in css: result.add rule("." & kind & suffix, declarations)
 
+proc documentTitle*(router: Router, page: Page, db: Db, site: string): string =
+  ## The page's <title>: its navigationTitle, else its name, and the site's after it; the site's alone where they're
+  ## the same, or for the index.
+  var name = navigationTitle(router.show(page, db))
+  if name == "": name = page.path.strip(chars = {'/'})
+  if name == "" or name == site: site elif site == "": name else: name & " · " & site
+
 proc html*(router: Router, page: Page, db: Db): string =
   ## The page as the data has it, in the router's layout.
   render(routerRules(page.path) & rules, router.show(page, db))
 
 when not defined(js):
   import std/os
-
-  proc title(page: Page, site: string): string =
-    ## The page's title: the site's for the index, else the page's name and the site's.
-    let name = page.path.strip(chars = {'/'})
-    if name == "": site elif site == "": name else: name & " · " & site
 
   proc document(router: Router, page: Page, site, css, script: string): string =
     ## The page as a whole HTML document, indented to read.
@@ -36,7 +38,8 @@ when not defined(js):
     "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n" &
       "  <meta charset=\"utf-8\">\n" &
       "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" &
-      "  <title>" & escapeHtml(title(page, site)) & "</title>\n" &
+      "  <meta name=\"application-name\" content=\"" & escapeAttribute(site) & "\">\n" &
+      "  <title>" & escapeHtml(documentTitle(router, page, Db(), site)) & "</title>\n" &
       "  <style>" & style & "  </style>\n" &
       "</head>\n<body>\n" & pretty("<main>" & html(router, page, Db()) & "</main>", 1) & "\n" &
       (if script == "": "" else: "  <script src=\"" & up(page.path) & script & "\"></script>\n") &
