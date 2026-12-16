@@ -34,6 +34,12 @@ struct Reader {
 
     mutating func bool() -> Bool { byte() != 0 }
 
+    /// A length in points, from an int; Int.max (ui's infinity) is .infinity.
+    mutating func length() -> CGFloat {
+        let i = int()
+        return i == Int.max ? .infinity : CGFloat(i)
+    }
+
     mutating func string() -> String {
         let n = Int(clamping: min(varint(), UInt64(bytes.count - at)))
         defer { at += n }

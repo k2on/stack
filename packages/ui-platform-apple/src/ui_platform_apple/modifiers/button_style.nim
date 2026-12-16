@@ -1,7 +1,10 @@
-## .buttonStyle(style): SwiftUI's own; a style from the model by name (buttonStyle(named:), in button_style.swift).
+## .buttonStyle(style): SwiftUI's own. Each style is a type of its own in SwiftUI, so the style is given, not from
+## the model.
 import std/strutils
 import ../swift
 
 proc swift*(props: Props): string =
   let style = props.prop("style", ".automatic")
-  if style.startsWith("."): ".buttonStyle(" & style & ")" else: ".buttonStyle(named: " & style & ")"
+  if not style.startsWith("."):
+    raise newException(ValueError, "buttonStyle's style is given in the view, not computed: SwiftUI's styles are types")
+  ".buttonStyle(" & style & ")"

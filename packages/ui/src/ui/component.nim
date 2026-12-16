@@ -70,7 +70,8 @@ type
   ModelField* = object
     name*: string
     kind*: FieldKind
-    model*: string       ## the item or child model type, for fkList and fkModel
+    model*: string       ## the item or child model type, for fkList and fkModel; the prop's type, a propEnum
+                         ## or string, for fkText
   ModelType* = object
     name*: string
     fields*: seq[ModelField]
@@ -196,7 +197,7 @@ proc props(b: var ComponentBuilder, call: NimNode, params: seq[Param], model: in
       let base = if suffix == "" or named.toLowerAscii.contains(p.name.toLowerAscii): named
                  elif named == "value": suffix
                  else: named & capital(suffix)
-      let field = b.addField(model, base, if p.typ == "int": fkInt else: fkText)
+      let field = b.addField(model, base, if p.typ == "int": fkInt else: fkText, p.typ)
       result.add set(target, field, if p.typ == "int": newCall(nnkBracketExpr.newTree(bindSym"checked", ident"int"), arg)
                                     else: propCode(p.typ, arg))
       props.add ShapeProp(name: p.name, typ: p.typ, field: field)

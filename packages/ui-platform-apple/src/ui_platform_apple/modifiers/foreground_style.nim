@@ -3,3 +3,5 @@
 import ../swift
 
 proc swift*(props: Props): string = ".foregroundStyle(" & themed(props.prop("color", ".primary"), "Color", "role") & ")"
+
+const swiftEnum* = (name: "ColorRole", swift: "ColorRole", renamed: newSeq[(string, string)]())

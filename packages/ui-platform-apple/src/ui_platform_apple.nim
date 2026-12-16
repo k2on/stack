@@ -19,6 +19,14 @@ let modifiers*: seq[SwiftModifier] = eachFile("ui_platform_apple/modifiers",
   (kind, SwiftModifierCall(when compiles(file.swift): file.swift else: sameName)))
   ## How ui's modifiers apply. Fonts and colors come from the theme (see `swiftTheme`).
 
+let swiftEnums*: seq[SwiftEnum] = (eachFile("ui_platform_apple/primitives",
+    when compiles(file.swiftEnum): @[file.swiftEnum] else: newSeq[SwiftEnum]()) &
+  eachFile("ui_platform_apple/modifiers",
+    when compiles(file.swiftEnum): @[file.swiftEnum] else: newSeq[SwiftEnum]())).concat
+  ## The SwiftUI type of each of ui's prop enums.
+
+let enumValues = propEnums()
+
 const support* = (eachFile("ui_platform_apple/primitives", sibling(".swift")) &
                   eachFile("ui_platform_apple/modifiers", sibling(".swift"))).filterIt(it != "").join("\n")
   ## Swift that ui's primitives and modifiers use; the themes' Swift comes with `swiftTheme`.
@@ -40,19 +48,48 @@ proc swiftModifier(mods: openArray[SwiftModifier], name: string, props: Props): 
 # view that shows them. The shell gets the whole screen's model in one call (see core), however deeply components
 # nest, as each model holds its children's.
 
+proc swiftEnum(name: string): SwiftEnum =
+  for e in swiftEnums:
+    if e.name == name: return e
+  raise newException(ValueError, "no SwiftUI type for " & name & ", so it can't come from the model")
+
+proc swiftCase(e: SwiftEnum, value: string): string =
+  ## A value of the enum in Swift: .leading.
+  for (nim, swift) in e.renamed:
+    if nim == value: return "." & swift
+  "." & value
+
+proc literalCase(typ, value: string): string =
+  ## A prop enum's value given in the view: its Swift type's case, or .value for an enum only ever given
+  ## (buttonStyle's).
+  for e in swiftEnums:
+    if e.name == typ: return swiftCase(e, value)
+  "." & value
+
+proc isEnum(f: ModelField): bool = f.kind == fkText and f.model notin ["", "string"]
+
 proc reads(f: ModelField): string =
-  ## The Swift that reads the field from a Reader, r.
+  ## The Swift that reads the field from a Reader, r: a prop enum's value as its SwiftUI type, a length as a
+  ## CGFloat, so views use them as they are.
   case f.kind
-  of fkText: "r.string()"
-  of fkInt: "r.int()"
-  of fkBool: "r.bool()"
-  of fkList: "r.list { " & f.model & "(&$0) }"
-  of fkModel: f.model & "(&r)"
+  of fkText:
+    if not f.isEnum: return "r.string()"
+    let e = swiftEnum(f.model)
+    var values: seq[string]
+    for (name, vs) in enumValues:
+      if name == f.model: values = vs
+    result = "switch r.string() {\n"
+    for v in values: result.add "        case " & swiftString(v) & ": " & swiftCase(e, v) & "\n"
+    result.add "        default: " & swiftCase(e, values[0]) & "\n        }"
+  of fkInt: result = "r.length()"
+  of fkBool: result = "r.bool()"
+  of fkList: result = "r.list { " & f.model & "(&$0) }"
+  of fkModel: result = f.model & "(&r)"
 
 proc swiftType(f: ModelField): string =
   case f.kind
-  of fkText: "String"
-  of fkInt: "Int"
+  of fkText: (if f.isEnum: swiftEnum(f.model).swift else: "String")
+  of fkInt: "CGFloat"
   of fkBool: "Bool"
   of fkList: "[" & f.model & "]"
   of fkModel: f.model
@@ -67,7 +104,7 @@ proc swiftProps(props: seq[ShapeProp], model: string): Props =
   props.mapIt((it.name, if it.field != "": model & "." & it.field
                         elif it.typ == "int": it.literal
                         elif it.typ == "string": swiftString(it.literal)
-                        else: "." & it.literal))
+                        else: literalCase(it.typ, it.literal)))
 
 proc withModifiers(sw: Swift, code: string, n: ShapeNode, model: string): string =
   result = code

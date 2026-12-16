@@ -106,6 +106,16 @@ proc paramsOf*(name: string): seq[Param] {.compileTime.} =
   for p in (if primitives.hasKey(name): primitives[name] else: modifiers[name]):
     result.add Param(name: p[0].strVal, kind: ParamKind(p[1].intVal), typ: p[2].strVal, optional: p[3].boolVal)
 
+macro propEnums*(): untyped =
+  ## Every propEnum declared so far, with its values: @[("TextStyle", @["largeTitle", ...]), ...]. For platforms
+  ## that turn a prop from the data into their own value (ui_platform_apple: Font.TextStyle).
+  result = nnkBracket.newTree()
+  for name, values in enums:
+    var list = nnkBracket.newTree()
+    for v in values: list.add newLit(v.strVal)
+    result.add nnkTupleConstr.newTree(newLit(name), prefix(list, "@"))
+  result = prefix(result, "@")
+
 proc bindArgs*(call: NimNode, params: seq[Param]): seq[(Param, NimNode)] {.compileTime.} =
   ## Each argument of a call to a primitive with its param. Named arguments go to their param, the rest in order to
   ## the params that aren't optional, a varargs[View] takes what is left, and anything left after that goes to the
