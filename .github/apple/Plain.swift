@@ -39,6 +39,7 @@ struct ContentView: View {
                         Text("Mono").tag("mono")
                     }
                     .pickerStyle(.menu)
+                    .fixedSize()
                 }
             }
         }
