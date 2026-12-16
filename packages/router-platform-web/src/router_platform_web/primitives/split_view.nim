@@ -1,6 +1,7 @@
 ## splitView(sidebar, detail): the sidebar beside the page, which takes the room it's given, as SwiftUI's does. The
 ## sidebar is its rows' width and the page has the rest, centered in it like a window's view. Its columns shown are
-## the data's (router/sidebarVisibility), and a button above the sidebar, as on a Mac, collapses it or shows it. With
+## the data's (router/sidebarVisibility), and a button over the sidebar's trailing end, as on a Mac, collapses it or
+## shows it; a plain <button>, as ui_platform_web draws any. With
 ## a toolbar on it, the toolbar's bar is over the page only, beside the button, as in a Mac's title bar.
 import data, ui, ui_platform_web, router
 
@@ -24,8 +25,8 @@ proc css*(): ClassCss = @[
   # the button above the sidebar, the page beside both
   ("$", @["display: grid", "grid-template-columns: auto 1fr", "grid-template-rows: auto 1fr", "align-self: stretch",
           "flex-grow: 1", "min-height: 0"]),
-  ("$ > .sidebarToggle", @["all: unset", "grid-column: 1", "grid-row: 1", "justify-self: start", "cursor: pointer",
-                           "display: flex", "padding: 0.5rem 1rem", "color: var(--secondary, GrayText)"]),
+  ("$ > .sidebarToggle", @["grid-column: 1", "grid-row: 1", "justify-self: end", "align-self: center",
+                           "margin: 0.5rem 1rem"]),
   ("$ > :nth-child(2)", @["grid-column: 1", "grid-row: 2"]),
   ("$.detailOnly > :nth-child(2)", @["display: none"]),
   ("$ > .detail", @["grid-column: 2", "grid-row: 1 / span 2", "min-width: 0", "display: flex",
