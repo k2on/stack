@@ -17,6 +17,6 @@ proc layout*(db: Db, page: View): View =
            spacer(),
            picker("Theme", chosenTheme, db.latest(chosenTheme, "standard"), option("standard", "Standard"), option("mono", "Mono"))),
     hstack(
-      vstack(for p in primitives: link(p.path, text(p.name))),
+      vstack(for p in primitives: link(p.path, text(p.name))).padding(horizontal),
       page)
   ).theme(selectedTheme(db))
