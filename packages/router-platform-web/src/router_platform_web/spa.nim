@@ -98,7 +98,7 @@ proc start*(router: Router) =
     # a button sets what it names to its value
     let b = e.tapped
     if not b.isNil:
-      dispatch(attribute[string]($b.selection).msg($b.value))
+      dispatch(attributeNamed[string]($b.selection).msg($b.value))
       return
     let a = e.anchor
     if a.isNil or a.target != "" or a.origin != origin(): return
@@ -110,7 +110,7 @@ proc start*(router: Router) =
   documentObject().addEventListener("change", proc (e: Event) =
     # a picker sets what it chooses to the option chosen
     let name = e.selection
-    if not name.isNil: dispatch(attribute[string]($name).msg($e.chosen)))
+    if not name.isNil: dispatch(attributeNamed[string]($name).msg($e.chosen)))
 
   windowObject().addEventListener("popstate", proc (e: Event) =
     let path = routePath(router, $pathname())

@@ -1,7 +1,8 @@
 import data, ui
 import ../examples
 
-const language* = attribute[string]("docs/language")
+schema "docs":
+  language: string  ## the language the code is shown in; the picker sets it
   ## Which code the examples show: nim, html or swift. The picker on the page sets it.
 
 proc staticParams*(): seq[string] =

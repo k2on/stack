@@ -4,11 +4,12 @@
 ## An app runs on it the Elm way, as in Crux: the log is the model, a Msg says what happened, update applies it, and
 ## views read the latest facts. A Core holds the log for a platform's shell (see the end). Every package's messages are the same kind of thing, the facts they record:
 ##
-##   const path* = attribute[string]("router/path")
-##   proc navigate*(to: string): Msg = path.msg(to)     # a message
-##   db = db.update(navigate("/text"))                  # the update
-##   db.latest(path, "/")                               # what a view reads
-import std/[options, strutils]
+##   schema "router":
+##     location: string                                     # an Attribute[string], stored as router/location
+##   proc navigate*(to: string): Msg = location.msg(to)     # a message
+##   db = db.update(navigate("/text"))                      # the update
+##   db.latest(location, "/")                               # what a view reads
+import std/[macros, options, strutils]
 
 type
   Entity* = uint64
@@ -100,7 +101,26 @@ type
     ## package makes it.
     facts*: seq[Datom]
 
-proc attribute*[T](name: string, entity: Entity = 0): Attribute[T] = Attribute[T](name: name, entity: entity)
+proc attributeNamed*[T](name: string, entity: Entity = 0): Attribute[T] = Attribute[T](name: name, entity: entity)
+  ## The attribute with a name from outside the code, e.g. one a view's prop carries. Code declares its attributes
+  ## with `schema`.
+
+var declared {.compileTime.}: seq[string]
+
+macro schema*(namespace: static string, body: untyped): untyped =
+  ## Declares attributes: `schema "docs": theme: string` makes the constant `theme`, an Attribute[string] stored as
+  ## docs/theme. Code names attributes by these constants, so one that isn't declared doesn't compile, and neither
+  ## does one declared twice.
+  result = newStmtList()
+  for def in body:
+    if def.kind == nnkCommentStmt: continue
+    if def.kind != nnkCall or def.len != 2 or def[0].kind != nnkIdent: error("expected name: type", def)
+    let name = namespace & "/" & def[0].strVal
+    if name in declared: error("attribute " & name & " is declared twice", def)
+    declared.add name
+    let (id, typ) = (postfix(def[0], "*"), def[1][0])
+    result.add quote do:
+      const `id` = attributeNamed[`typ`](`name`)
 
 proc toProp*[T](a: Attribute[T]): string = a.name
   ## The attribute as a view's prop: its name, so a picker can choose it.

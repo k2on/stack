@@ -35,8 +35,8 @@ proc show*(router: Router, page: Page, db: Db): View =
   result = page.view(db)
   if router.layout != nil: result = router.layout(db, result)
 
-const location* = attribute[string]("router/path")
-  ## The path shown.
+schema "router":
+  location: string  ## the path shown
 
 proc navigate*(to: string): Msg = location.msg(to)
   ## The message to show the page at a path.

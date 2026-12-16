@@ -5,8 +5,8 @@ import ../[routes, examples]
 const mono* = Theme(name: "mono", design: some(monospaced))
 const themes* = switchable(default = standard, options = [mono])
 
-const chosenTheme* = attribute[string]("docs/theme")
-  ## The theme's name, or "" for the default. The picker in the header sets it.
+schema "docs":
+  chosenTheme: string  ## the theme's name, or "" for the default; the picker in the header sets it
 
 proc selectedTheme*(db: Db): string = db.latest(chosenTheme, "")
 
