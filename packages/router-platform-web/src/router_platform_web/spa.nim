@@ -28,6 +28,10 @@ proc emit(kind, detail: cstring) {.importjs: "window.dispatchEvent(new CustomEve
 proc selection(e: Event): cstring {.importjs: "(e => e.target instanceof HTMLSelectElement ? " &
   "e.target.dataset.selection ?? null : null)(#)".}
 proc chosen(e: Event): cstring {.importjs: "#.target.value".}
+proc tapped(e: Event): Element {.importjs: "(e => e.target instanceof Element ? " &
+  "e.target.closest('button[data-selection]') : null)(#)".}
+proc selection(b: Element): cstring {.importjs: "#.dataset.selection".}
+proc value(b: Element): cstring {.importjs: "#.dataset.value".}
 
 type Screen = object
   ## The web app's view model: the page's path, and its HTML as the data has it.
@@ -91,6 +95,11 @@ proc start*(router: Router) =
 
   documentObject().addEventListener("click", proc (e: Event) =
     if e.defaultPrevented or not e.plainLeftClick: return
+    # a button sets what it names to its value
+    let b = e.tapped
+    if not b.isNil:
+      dispatch(attribute[string]($b.selection).msg($b.value))
+      return
     let a = e.anchor
     if a.isNil or a.target != "" or a.origin != origin(): return
     let path = routePath(router, $a.pathname)

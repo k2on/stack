@@ -35,6 +35,14 @@ proc swiftModifier(mods: openArray[SwiftModifier], name: string, props: Props): 
       return if code != "": code else: "." & name & "(" & props.mapIt(it[1]).join(", ") & ")"
   raise newException(ValueError, "no Swift for the modifier " & name)
 
+proc primitiveSwift*(kind: string, props: Props, children: string): string =
+  ## A primitive's SwiftUI, for a platform drawing its own primitives with ui's (router's link is a button).
+  swiftFor(rules, kind, props, @[children])
+
+proc modifierSwift*(name: string, props: Props): string =
+  ## A modifier's SwiftUI call, as for primitiveSwift.
+  swiftModifier(modifiers, name, props)
+
 # ---- components ----
 # A component's Shape becomes model structs, read from the core's view model in data's binary format, and a SwiftUI
 # view that shows them. The shell gets the whole screen's model in one call (see core), however deeply components
