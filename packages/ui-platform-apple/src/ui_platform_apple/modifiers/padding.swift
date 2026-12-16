@@ -13,6 +13,7 @@ extension Edge.Set {
     }
 }
 
-/// A padding's length from the model, or nil, SwiftUI's usual amount, when it has none.
-func paddingLength(_ length: String) -> CGFloat? { Double(length).map { CGFloat($0) } }
-func paddingLength(_ length: Int) -> CGFloat? { CGFloat(length) }
+/// A length from the model, in points, or nil when it has none: for padding, SwiftUI's usual amount; for a frame,
+/// no limit.
+func points(_ length: String) -> CGFloat? { Double(length).map { CGFloat($0) } }
+func points(_ length: Int) -> CGFloat? { CGFloat(length) }
