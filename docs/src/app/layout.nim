@@ -19,5 +19,5 @@ proc layout*(db: Db, page: View): View =
     ).padding(horizontal),
     hstack(
       vstack(for p in primitives: link(p.path, text(p.name))).padding(horizontal),
-      page)
+      page.frame(maxWidth = 700))
   ).theme(selectedTheme(db))
