@@ -7,4 +7,4 @@ primitive button(selection: string, value: string, label: View)
 
 runnableExamples:
   import ui
-  let view = button("example/tapped", "yes", text("Tap me").foregroundStyle(accent))
+  let view = button("example/tapped", "yes", text("Tap me"))
