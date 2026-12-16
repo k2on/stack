@@ -1,5 +1,5 @@
 ## What the Apple platform's primitives and modifiers share: Swift literals, props, and the rule types.
-import std/strutils
+import std/[sequtils, strutils]
 
 proc swiftString*(s: string): string =
   ## A Swift string literal.
@@ -19,14 +19,21 @@ proc swiftString*(s: string): string =
 type
   Props* = seq[(string, string)]
     ## Props as Swift expressions: a String or an Int from the model, a literal, or a prop enum's case (.title).
-  SwiftView* = proc (props: Props, children: string): string
-    ## The SwiftUI for a primitive, from its props and its children's code.
+  SwiftView* = proc (props: Props, children: seq[string]): string
+    ## The SwiftUI for a primitive, from its props and each child's code (NavigationSplitView puts each somewhere).
   SwiftRule* = tuple[kind: string, swift: SwiftView]
     ## How to draw one kind of view. A package that declares primitives gives a rule for each.
   SwiftModifierCall* = proc (props: Props): string
     ## The SwiftUI modifier call for a modifier, .font(Font(style: .title)).
   SwiftModifier* = tuple[name: string, swift: SwiftModifierCall]
     ## How to apply one modifier; with a call that gives "", it is SwiftUI's own of the same name: .theme(model.name).
+
+proc swiftView*(swift: proc (props: Props, children: string): string {.nimcall.}): SwiftView =
+  ## The SwiftView for a primitive that puts its children together, one after another: VStack { a\n b }.
+  result = proc (props: Props, children: seq[string]): string =
+    swift(props, children.mapIt(it.indent(4)).join("\n"))
+
+proc swiftView*(swift: proc (props: Props, children: seq[string]): string {.nimcall.}): SwiftView = swift
 
 proc prop*(props: Props, name: string, default = "\"\""): string =
   ## The Swift expression for a prop, or default if it wasn't given.

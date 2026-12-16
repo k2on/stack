@@ -19,7 +19,8 @@ proc layout*(db: Db, page: View): View =
            picker("Theme", chosenTheme, db.latest(chosenTheme, "standard"), option("standard", "Standard"),
                   option("mono", "Mono")).fixedSize()
     ).padding(horizontal),
-    hstack(alignment = top,
-      vstack(alignment = leading, for p in primitives: link(p.path, text(p.name))).padding(horizontal),
-      page.frame(maxWidth = 700, alignment = leading))
+    splitView(
+      sidebar(for p in primitives: link(p.path, text(p.name))),
+      page.frame(maxWidth = 700, alignment = leading)
+          .frame(maxWidth = infinity, maxHeight = infinity, alignment = topLeading))
   ).frame(maxWidth = infinity, maxHeight = infinity, alignment = topLeading).theme(selectedTheme(db))

@@ -26,8 +26,8 @@ type
     layout*: Layout  ## nil for none
     # for platforms that draw each page natively (router_platform_apple), from routePages:
     screen*: proc (db: Db): string
-      ## the screen as data's binary format: the layout's model, if there's a layout, then the page's index in
-      ## pageTypes and its model, or pageTypes.len and the path, for a path with no page
+      ## the screen as data's binary format: the path shown, the layout's model, if there's a layout, then the
+      ## page's index in pageTypes and its model, or pageTypes.len for a path with no page
     pageTypes*: seq[string]  ## the type name of each page's component (IndexPage: IndexPageModel, IndexPageView)
     hasLayout*: bool         ## whether the screen starts with the layout's model (LayoutModel, LayoutView)
     shapes*: seq[Shape]      ## every component's shape, the pages', the layout's and the ones they show
@@ -59,6 +59,14 @@ proc link*(to: string, child: View): View {.component.} =
   button(child, selection = "router/location", value = to).buttonStyle(borderless).foregroundStyle(accent)
 
 static: doAssert toProp(location) == "router/location"
+
+# A sidebar beside the page: SwiftUI's NavigationSplitView on Apple platforms, a column beside the page on the
+# web. The detail is placed as a window places its view, centered: frame it to put it elsewhere.
+primitive splitView(sidebar: View, detail: View)
+
+# A splitView's sidebar: a list of rows, usually links, with the row whose page is shown selected. SwiftUI's List
+# in the sidebar style, its selection the path shown (router/location).
+primitive sidebar(rows: varargs[View])
 
 # ---- the macros ----
 
@@ -234,8 +242,8 @@ macro routePages*(dir: untyped): untyped =
   var pageTypes: seq[string]
   code.add "  result = router(pages" & (if hasLayout: ", appLayout.layout" else: "") & ")\n" &
            "  result.screen = proc (db: Db): string =\n" &
-           (if hasLayout: "    result.putBinary(appLayout.layoutModel(db))\n" else: "") &
-           "    let at = current(db)\n"
+           "    let at = current(db)\n    result.putString(at)\n" &
+           (if hasLayout: "    result.putBinary(appLayout.layoutModel(db))\n" else: "")
   for name in names:
     let m = name & "Page"
     code.add "    if at == " & newLit(pathOf(name)).repr & ":\n      result.putVarint(" & $pageTypes.len & ")\n" &
@@ -249,7 +257,7 @@ macro routePages*(dir: untyped): untyped =
              "        when compiles(" & m & ".pageModel(db, value)): result.putBinary(" & m & ".pageModel(db, value))\n" &
              "        else: result.putBinary(" & m & ".pageModel(value))\n        return\n"
     pageTypes.add pageType(param)
-  code.add "    result.putVarint(" & $pageTypes.len & ")\n    result.putString(at)\n" &
+  code.add "    result.putVarint(" & $pageTypes.len & ")\n" &
            "  result.pageTypes = " & newLit(pageTypes).repr & "\n" &
            "  result.hasLayout = " & $hasLayout & "\n" &
            "  result.shapes = allShapes()\n" &

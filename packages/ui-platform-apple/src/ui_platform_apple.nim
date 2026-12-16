@@ -13,7 +13,7 @@ importFolder("ui_platform_apple/modifiers")
 proc sameName(props: Props): string = ""
   ## For a modifier with no SwiftUI of its own: SwiftUI's of the same name (see swiftModifier).
 
-let rules*: seq[SwiftRule] = eachFile("ui_platform_apple/primitives", (kind, SwiftView(file.swift)))
+let rules*: seq[SwiftRule] = eachFile("ui_platform_apple/primitives", (kind, swiftView(file.swift)))
   ## How ui's primitives are drawn.
 let modifiers*: seq[SwiftModifier] = eachFile("ui_platform_apple/modifiers",
   (kind, SwiftModifierCall(when compiles(file.swift): file.swift else: sameName)))
@@ -24,9 +24,8 @@ const support* = (eachFile("ui_platform_apple/primitives", sibling(".swift")) &
   ## Swift that ui's primitives and modifiers use; the themes' Swift comes with `swiftTheme`.
 
 proc swiftFor(rules: openArray[SwiftRule], view: string, props: Props, children: seq[string]): string =
-  let kids = children.mapIt(it.indent(4)).join("\n")
   for r in rules:
-    if r.kind == view: return r.swift(props, kids)
+    if r.kind == view: return r.swift(props, children)
   raise newException(ValueError, "no Swift for " & view)
 
 proc swiftModifier(mods: openArray[SwiftModifier], name: string, props: Props): string =

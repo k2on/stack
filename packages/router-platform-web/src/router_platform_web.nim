@@ -3,12 +3,12 @@
 ## navigation goes through the shared fact log, which devtools can read.
 import std/strutils
 import data, ui, ui_platform_web, router
-import router_platform_web/paths, router_platform_web/primitives/link
+import router_platform_web/paths, router_platform_web/primitives/navigation
 export paths.file
 
 proc html*(router: Router, page: Page, db: Db): string =
   ## The page as the data has it, in the router's layout.
-  render(@[link(page.path)] & rules, router.show(page, db))
+  render(navigation(page.path) & rules, router.show(page, db))
 
 when not defined(js):
   import std/os
@@ -42,7 +42,7 @@ when not defined(js):
       let used = if script == "": classesIn(html(router, page, Db())) else: siteClasses
       let path = dir / file(page.path)
       createDir(parentDir(path))
-      writeFile(path, document(router, page, site, pageStylesheet() & stylesheet(used) & themeCss, script))
+      writeFile(path, document(router, page, site, pageStylesheet() & navigationStylesheet & stylesheet(used) & themeCss, script))
 
   proc write*(router: Router, dir: string, theme: Themes = standard, title = "") =
     ## Static pages, with plain links between them, styled by the theme or themes; title is the site's.
