@@ -2,10 +2,10 @@
 // Read into the generated Swift with the .nim of the same name; it reads the theme in use (see themes.swift).
 
 extension Font {
-    /// A text style as the theme has it. A face scales with the reader's text size; a size in the system font is
+    /// A text style as this theme has it. A face scales with the reader's text size; a size in the system font is
     /// fixed.
-    init(style: Font.TextStyle) {
-        guard let t = Theme.current.typography[style] else {
+    init(style: Font.TextStyle, in theme: ThemeTokens) {
+        guard let t = theme.typography[style] else {
             self = .system(style)
             return
         }
@@ -17,4 +17,17 @@ extension Font {
         }
         self = font
     }
+}
+
+/// The font for a text style in the theme in use (see EnvironmentValues.theme), so a new theme redraws it.
+struct ThemeFont: ViewModifier {
+    let style: Font.TextStyle
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View { content.font(Font(style: style, in: theme)) }
+}
+
+extension View {
+    /// The view in the theme's font for the text style.
+    func themeFont(_ style: Font.TextStyle) -> some View { modifier(ThemeFont(style: style)) }
 }

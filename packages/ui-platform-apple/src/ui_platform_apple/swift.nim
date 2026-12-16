@@ -24,7 +24,7 @@ type
   SwiftRule* = tuple[kind: string, swift: SwiftView]
     ## How to draw one kind of view. A package that declares primitives gives a rule for each.
   SwiftModifierCall* = proc (props: Props, children: seq[string]): string
-    ## The SwiftUI modifier call for a modifier, .font(Font(style: .title)), from its props and each of the views
+    ## The SwiftUI modifier call for a modifier, .themeFont(.title), from its props and each of the views
     ## it is given (a toolbar's items).
   SwiftModifier* = tuple[name: string, swift: SwiftModifierCall]
   SwiftEnum* = tuple[name, swift: string, renamed: seq[(string, string)]]
@@ -67,5 +67,5 @@ proc stackCall*(name: string, props: Props, children: string): string =
   name & (if args.len > 0: "(" & args.join(", ") & ")" else: "") & " {\n" & children & "\n}"
 
 proc themed*(value, typ, label: string): string =
-  ## A prop enum's value as the theme's: .title, or a model's, as Font(style: .title).
+  ## A prop enum's value as the theme's: .accent, or a model's, as ThemeColor(role: .accent).
   typ & "(" & label & ": " & value & ")"

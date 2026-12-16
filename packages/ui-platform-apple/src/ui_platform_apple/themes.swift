@@ -1,4 +1,4 @@
-// The themes' tokens and the theme in use, which colors and fonts read.
+// The themes' tokens, and the theme in use in the environment, which colors and fonts read.
 // Read into the generated Swift by themes.nim, after the app's Theme.
 
 /// One theme: its colors (0xrrggbb, by ColorRole, nil for the system's) in light and dark mode, its font design
@@ -13,11 +13,12 @@ struct ThemeTokens: Sendable {
 }
 
 extension Theme {
-    /// The theme in use, which colors and fonts read as they resolve. A view's .theme sets it.
-    nonisolated(unsafe) private(set) static var current = all[defaultName]!
+    /// The tokens of the theme with this name, or the default's.
+    static func tokens(_ name: String) -> ThemeTokens { all[name] ?? all[defaultName]! }
+}
 
-    fileprivate static func use(_ name: String) -> ThemeTokens {
-        current = all[name] ?? all[defaultName]!
-        return current
-    }
+extension EnvironmentValues {
+    /// The theme in use, which a view's .theme sets: colors (ThemeColor) and fonts (.themeFont) read it as they
+    /// draw, so a new theme redraws what it changes and nothing is rebuilt.
+    @Entry var theme: ThemeTokens = Theme.tokens(Theme.defaultName)
 }
