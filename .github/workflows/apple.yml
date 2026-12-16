@@ -28,6 +28,9 @@ jobs:
     needs: package
     runs-on: macos-26
     steps:
+      - uses: actions/checkout@v5
+        with:
+          path: repo
       - uses: actions/download-artifact@v4
         with:
           name: apple-package
@@ -67,54 +70,8 @@ jobs:
       - name: Run a plain SwiftUI app and take a screenshot
         working-directory: ${{ runner.temp }}
         run: |
-          cat > plain.swift <<'EOF'
-          import SwiftUI
-
-          @main
-          struct PlainApp: App {
-              var body: some Scene {
-                  WindowGroup("Plain") { ContentView() }
-              }
-          }
-
-          struct ContentView: View {
-              @State private var path: String? = "/"
-              @State private var theme = "standard"
-              let pages = ["button", "hstack", "picker", "spacer", "text", "toggle", "vstack"]
-
-              var body: some View {
-                  NavigationSplitView {
-                      List(selection: $path) {
-                          ForEach(pages, id: \.self) { page in
-                              Button(page) { path = "/" + page }
-                                  .buttonStyle(.borderless)
-                                  .tag("/" + page)
-                          }
-                      }
-                      .listStyle(.sidebar)
-                  } detail: {
-                      VStack(alignment: .leading, spacing: 0) {
-                          Text("Stack")
-                          Text("Views as data, drawn natively on each platform.")
-                      }
-                      .navigationTitle("Stack")
-                      .frame(maxWidth: 700, alignment: .leading)
-                      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                  }
-                  .toolbar {
-                      ToolbarItem {
-                          Picker("Theme", selection: $theme) {
-                              Text("Standard").tag("standard")
-                              Text("Mono").tag("mono")
-                          }
-                          .pickerStyle(.menu)
-                      }
-                  }
-              }
-          }
-          EOF
           mkdir -p Plain.app/Contents/MacOS
-          swiftc -parse-as-library plain.swift -o Plain.app/Contents/MacOS/Plain
+          swiftc -parse-as-library "$GITHUB_WORKSPACE/repo/.github/apple/Plain.swift" -o Plain.app/Contents/MacOS/Plain
           cat > Plain.app/Contents/Info.plist <<'EOF'
           <?xml version="1.0" encoding="UTF-8"?>
           <plist version="1.0"><dict>
@@ -132,3 +89,81 @@ jobs:
           path: |
             macos*.png
             plain*.png
+
+  # The same app on iOS, in the simulator: an iPhone, where the split view collapses to a stack, and an iPad, with
+  # the plain SwiftUI app beside each.
+  ios:
+    needs: package
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: repo
+      - uses: actions/download-artifact@v4
+        with:
+          name: apple-package
+          path: apple
+      - name: Build the app for the iOS simulator
+        working-directory: apple
+        run: |
+          xcodebuild -scheme Stack -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
+            -quiet build
+      - name: Bundle the app and the plain one
+        working-directory: ${{ runner.temp }}
+        run: |
+          # an iOS app is its executable and an Info.plist in a folder; the simulator takes it signed ad hoc
+          bundle() {
+            mkdir -p "$1.app"
+            cat > "$1.app/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>$1</string>
+            <key>CFBundleIdentifier</key><string>$2</string>
+            <key>CFBundleName</key><string>$1</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleVersion</key><string>1</string>
+            <key>CFBundleShortVersionString</key><string>1.0</string>
+            <key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>
+            <key>MinimumOSVersion</key><string>17.0</string>
+            <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+            <key>UILaunchScreen</key><dict/>
+          </dict></plist>
+          EOF
+          }
+          bundle Stack dev.stack.docs
+          cp dd/Build/Products/Debug-iphonesimulator/Stack Stack.app/
+          bundle Plain dev.stack.plain
+          xcrun --sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios17.0-simulator \
+            "$GITHUB_WORKSPACE/repo/.github/apple/Plain.swift" -o Plain.app/Plain
+          codesign --force -s - Stack.app
+          codesign --force -s - Plain.app
+      - name: Run both on an iPhone and an iPad and take screenshots
+        working-directory: ${{ runner.temp }}
+        run: |
+          xcrun simctl list devices available
+          # the first simulator of each kind the runner has
+          device() {
+            xcrun simctl list devices available -j |
+              jq -r --arg kind "$1" '[.devices | to_entries[] | select(.key | test("iOS")) | .value[]
+                                      | select(.name | startswith($kind))][0].udid'
+          }
+          for kind in iPhone iPad; do
+            id=$(device "$kind")
+            echo "$kind: $id"
+            xcrun simctl boot "$id"
+            xcrun simctl bootstatus "$id" -b
+            for app in Stack Plain; do
+              xcrun simctl install "$id" "$app.app"
+              bundle=$([ "$app" = Stack ] && echo dev.stack.docs || echo dev.stack.plain)
+              xcrun simctl launch "$id" "$bundle"
+              sleep 10
+              xcrun simctl io "$id" screenshot "$GITHUB_WORKSPACE/ios-$(echo "$kind" | tr A-Z a-z)-$(echo "$app" | tr A-Z a-z).png"
+              xcrun simctl terminate "$id" "$bundle"
+            done
+            xcrun simctl shutdown "$id"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screenshots
+          path: ios-*.png
