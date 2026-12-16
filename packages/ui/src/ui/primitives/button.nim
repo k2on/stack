@@ -1,6 +1,6 @@
 ## A view that, tapped, sets `selection` to `value`: the platform sends the app that message, as a picker does when
-## an option is chosen, and the app's new state comes back down. It has no look of its own; its label is the view
-## inside, styled like any other.
+## an option is chosen, and the app's new state comes back down. Each platform draws its own
+## button around the label.
 import ../view
 
 primitive button(selection: string, value: string, label: View)
