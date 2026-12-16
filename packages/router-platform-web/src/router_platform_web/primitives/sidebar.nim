@@ -6,5 +6,6 @@ proc html*(source: string): Rule =
   ("sidebar", Html(proc (view: View, render: Render): string =
     element("nav", view, view.children.mapIt(render(it)).join(""), "sidebar")))
 
-proc css*(): Css = @[("", @["display: flex", "flex-direction: column", "align-items: flex-start", "padding: 0 1rem"]),
-                     (" [aria-current]", @["font-weight: 600"])]
+proc css*(): ClassCss = @[
+  ("$", @["display: flex", "flex-direction: column", "align-items: flex-start", "padding: 0 1rem"]),
+  ("$ [aria-current]", @["font-weight: 600"])]

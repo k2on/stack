@@ -13,9 +13,11 @@ proc routerRules(source: string): seq[Rule] = eachFile("router_platform_web/prim
   ## How the router's views are drawn on the page at source.
 
 proc routerStylesheet(): string =
-  ## The rules for the router's views.
-  for (kind, css) in eachFile("router_platform_web/primitives", (kind, when compiles(file.css): file.css() else: default(Css))):
-    for (suffix, declarations) in css: result.add rule("." & kind & suffix, declarations)
+  ## The rules for the router's views: each file's, with $ for the view's class, so they can style what's around
+  ## it too (a toolbar on a splitView).
+  for (kind, css) in eachFile("router_platform_web/primitives",
+                              (kind, when compiles(file.css): file.css() else: default(ClassCss))):
+    for (selector, declarations) in css: result.add rule(selector.replace("$", "." & kind), declarations)
 
 proc documentTitle*(router: Router, page: Page, db: Db, site: string): string =
   ## The page's <title>: its navigationTitle, else its name, and the site's after it; the site's alone where they're
