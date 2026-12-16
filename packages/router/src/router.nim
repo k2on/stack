@@ -30,8 +30,8 @@ type
     layout*: Layout  ## nil for none
     # for platforms that draw each page natively (router_platform_apple), from routePages:
     screen*: proc (db: Db): string
-      ## the screen as data's binary format: the path shown, the layout's model, if there's a layout, then the
-      ## page's index in pageTypes and its model, or pageTypes.len for a path with no page
+      ## the screen as data's binary format: the path shown, a splitView's columns shown, the layout's model, if
+      ## there's a layout, then the page's index in pageTypes and its model, or pageTypes.len for a path with no page
     pageTypes*: seq[string]  ## the type name of each page's component (IndexPage: IndexPageModel, IndexPageView)
     hasLayout*: bool         ## whether the screen starts with the layout's model (LayoutModel, LayoutView)
     shapes*: seq[Shape]      ## every component's shape, the pages', the layout's and the ones they show
@@ -52,6 +52,9 @@ proc navigate*(to: string): Msg = location.msg(to)
 
 proc current*(db: Db): string = db.latest(location, "/")
   ## The path shown.
+
+proc columns*(db: Db): string = db.latest(sidebarVisibility, "all")
+  ## A splitView's columns shown: all, or detailOnly with the sidebar collapsed.
 
 # ---- the macros ----
 
@@ -227,7 +230,7 @@ macro routePages*(dir: untyped): untyped =
   var pageTypes: seq[string]
   code.add "  result = router(pages" & (if hasLayout: ", appLayout.layout" else: "") & ")\n" &
            "  result.screen = proc (db: Db): string =\n" &
-           "    let at = current(db)\n    result.putString(at)\n" &
+           "    let at = current(db)\n    result.putString(at)\n    result.putString(columns(db))\n" &
            (if hasLayout: "    result.putBinary(appLayout.layoutModel(db))\n" else: "")
   for name in names:
     let m = name & "Page"

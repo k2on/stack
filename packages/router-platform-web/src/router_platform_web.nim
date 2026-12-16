@@ -9,8 +9,9 @@ export paths.file
 # how the router's views are drawn, a file each as in router
 importFolder("router_platform_web/primitives")
 
-proc routerRules(source: string): seq[Rule] = eachFile("router_platform_web/primitives", file.html(source))
-  ## How the router's views are drawn on the page at source.
+proc routerRules(source: string, db: Db): seq[Rule] =
+  ## How the router's views are drawn on the page at source, with the router's state in the data.
+  eachFile("router_platform_web/primitives", file.html(source, db))
 
 proc routerStylesheet(): string =
   ## The rules for the router's views: each file's, with $ for the view's class, so they can style what's around
@@ -28,7 +29,7 @@ proc documentTitle*(router: Router, page: Page, db: Db, site: string): string =
 
 proc html*(router: Router, page: Page, db: Db): string =
   ## The page as the data has it, in the router's layout.
-  render(routerRules(page.path) & rules, router.show(page, db))
+  render(routerRules(page.path, db) & rules, router.show(page, db))
 
 when not defined(js):
   import std/os
