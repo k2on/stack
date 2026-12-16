@@ -1,7 +1,8 @@
 ## splitView(sidebar, detail): the sidebar beside the page, which takes the room it's given, as SwiftUI's does. The
 ## sidebar is its rows' width and the page has the rest, centered in it like a window's view. Its columns shown are
 ## the data's (router/sidebarVisibility), and a toggle over the sidebar's trailing end, where a Mac has its button,
-## collapses it or shows it: ui's toggle, which CSS follows, so it works without JavaScript too. With
+## collapses it or shows it: ui's toggle, its label alone, which CSS follows, so it works without JavaScript too;
+## the sidebar shrinks as it collapses. With
 ## a toolbar on it, the toolbar's bar is over the page only, beside the button, as in a Mac's title bar.
 import data, ui, ui_platform_web, router
 
@@ -20,8 +21,15 @@ proc css*(): ClassCss = @[
           "flex-grow: 1", "min-height: 0"]),
   ("$ > :first-child", @["grid-column: 1", "grid-row: 1", "justify-self: end", "align-self: center",
                            "margin: 0.5rem 1rem"]),
-  ("$ > :nth-child(2)", @["grid-column: 1", "grid-row: 2"]),
-  ("$:has(> :first-child :checked) > :nth-child(2)", @["display: none"]),
+  # the toggle is its label, 📑, with the checkbox hidden but still there for the keyboard
+  ("$ > :first-child", @["cursor: pointer"]),
+  ("$ > :first-child input", @["position: absolute", "opacity: 0", "width: 1px", "height: 1px", "margin: 0"]),
+  ("$ > :first-child:has(:focus-visible)", @["outline: 2px solid var(--accent, Highlight)", "outline-offset: 2px"]),
+  # the sidebar shrinks to nothing when it's collapsed (smoothly, where the browser can size from its content)
+  ("$ > :nth-child(2)", @["grid-column: 1", "grid-row: 2", "interpolate-size: allow-keywords", "width: auto",
+                          "overflow: hidden", "white-space: nowrap", "box-sizing: border-box",
+                          "transition: width 0.25s ease, padding 0.25s ease, opacity 0.2s ease"]),
+  ("$:has(> :first-child :checked) > :nth-child(2)", @["width: 0", "padding-inline: 0", "opacity: 0"]),
   ("$ > .detail", @["grid-column: 2", "grid-row: 1 / span 2", "min-width: 0", "display: flex",
                     "flex-direction: column", "align-items: center", "justify-content: center"]),
   ("$ > .detail > [class*='frame-winfinity']", @["width: 100%"]),

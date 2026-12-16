@@ -12,7 +12,33 @@ proc pathname(): cstring {.importjs: "(location.pathname@)".}
 proc origin(): cstring {.importjs: "(location.origin@)".}
 proc pushState(url: cstring) {.importjs: "history.pushState(null, '', #)".}
 proc scrollTop() {.importjs: "window.scrollTo(0, 0@)".}
-proc setMain(html: cstring) {.importjs: "document.querySelector('main').innerHTML = #".}
+{.emit: """
+/* Updates a live node to match a new one, changing only what differs, so what's on the page stays (focus, a
+   transition under way, a checkbox the reader just switched). */
+function morphNode(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b.cloneNode(true)); return; }
+  if (a.nodeType === Node.TEXT_NODE) { if (a.data !== b.data) a.data = b.data; return; }
+  if (a.nodeType !== Node.ELEMENT_NODE) return;
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+  for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  const ak = [...a.childNodes], bk = [...b.childNodes];
+  for (let i = 0; i < bk.length; i++) i < ak.length ? morphNode(ak[i], bk[i]) : a.appendChild(bk[i].cloneNode(true));
+  for (let i = bk.length; i < ak.length; i++) ak[i].remove();
+  if (a instanceof HTMLInputElement) a.checked = b.hasAttribute('checked');
+  if (a instanceof HTMLSelectElement) {
+    const chosen = [...b.options].find(o => o.hasAttribute('selected'));
+    if (chosen) a.value = chosen.value;
+  }
+}
+function morphMain(html) {
+  const main = document.querySelector('main');
+  const next = document.createElement('main');
+  next.innerHTML = html;
+  morphNode(main, next);
+}
+""".}
+proc setMain(html: cstring) {.importjs: "morphMain(#)".}
+  ## Shows the page's HTML, changing only what differs from what's shown.
 proc setTitle(title: cstring) {.importjs: "document.title = #".}
 proc siteName(): cstring {.importjs: "(document.querySelector('meta[name=application-name]')?.content ?? ''@)".}
 proc randomId(): float {.importjs: "Math.floor(Math.random() * 9007199254740992@)".}
