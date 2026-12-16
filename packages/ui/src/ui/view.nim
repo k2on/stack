@@ -4,11 +4,11 @@
 ##
 ##   primitive text(value: string): Text          # its own type, which converts to View
 ##   primitive vstack(children: varargs[View])
-##   primitive link(to: string, child: View)      # in router
+##   primitive button(label: View, selection: Option[string], value: Option[string])
 ##
-## Props are string, int or an enum declared with propEnum; Option[...] makes one optional, given by name. Views
-## follow the props, and a varargs[View] last takes the rest. A primitive is a macro that builds the View, so a
-## varargs child list can hold if, case and for:
+## Props are string, int or an enum declared with propEnum; Option[...] makes one optional, given by name or after
+## the rest. Views follow the props, and a varargs[View] last takes the rest. A primitive is a macro that builds the
+## View, so a varargs child list can hold if, case and for:
 ##   vstack(text("A"), if done: text("✓") else: text("…"), for i in 0 ..< 3: text($i))
 ## A string prop can be given anything with a `toProp` proc turning it into one (router's routes have one).
 ##
@@ -123,8 +123,9 @@ macro modifierProps*(): untyped =
   propTable(modifiers)
 
 proc bindArgs*(call: NimNode, params: seq[Param]): seq[(Param, NimNode)] {.compileTime.} =
-  ## Each argument of a call to a primitive with its param, in the params' order. Named arguments go to their
-  ## param, the rest in order to the params that aren't optional, and a varargs[View] takes what is left.
+  ## Each argument of a call to a primitive with its param. Named arguments go to their param, the rest in order to
+  ## the params that aren't optional, a varargs[View] takes what is left, and anything left after that goes to the
+  ## optional params, in order (a number to the next int one): .padding(horizontal, 12), .padding(12).
   let usage = "expected " & call[0].repr & "(" & params.mapIt(
     if it.optional: it.name & " = " & it.typ elif it.kind == pkViews: "children..." else: it.name).join(", ") & ")"
   var named: seq[(string, NimNode)]
@@ -142,6 +143,12 @@ proc bindArgs*(call: NimNode, params: seq[Param]): seq[(Param, NimNode)] {.compi
       while next < positional.len: result.add (p, positional[next]); inc next
     elif next < positional.len: result.add (p, positional[next]); inc next
     else: error(usage, call)
+  # what is left goes to the optional params not named, in order; a number to the next int one
+  for p in params:
+    if next >= positional.len: break
+    if not p.optional or named.anyIt(it[0] == p.name) or result.anyIt(it[0].name == p.name): continue
+    if positional[next].kind in {nnkIntLit .. nnkUInt64Lit} and p.typ != "int": continue
+    result.add (p, positional[next]); inc next
   if next < positional.len: error(usage, positional[next])
   for (name, value) in named:
     if not params.anyIt(it.name == name): error(usage & "; no param " & name, value)

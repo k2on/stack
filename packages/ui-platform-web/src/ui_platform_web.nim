@@ -24,6 +24,8 @@ proc classRules(): seq[ClassRule] =
   for (kind, css) in eachFile("ui_platform_web/modifiers", (kind, file.css())):
     for (value, declarations) in css: result.add (kind & "-" & value, "." & kind & "-" & value, declarations)
 
+type CssFor = proc (value: string): seq[string] {.nimcall.}
+
 proc stylesheet*(used: openArray[string]): string =
   ## The rules for the classes views render with (see `attributes`) that are in `used`. Values come from the
   ## theme's variables, with the platform's defaults when a page has no theme. Inherited modifiers are CSS
@@ -31,6 +33,13 @@ proc stylesheet*(used: openArray[string]): string =
   ## text size.
   for (name, selector, declarations) in classRules():
     if name in used: result.add rule(selector, declarations)
+  # modifiers whose values can be anything (padding's lengths) make the rules for the classes used
+  for (kind, cssFor) in eachFile("ui_platform_web/modifiers",
+                                 (kind, CssFor(when compiles(file.cssFor("")): file.cssFor else: nil))):
+    if cssFor == nil: continue
+    for name in used:
+      if name == kind or name.startsWith(kind & "-"):
+        result.add rule("." & name, cssFor(name[kind.len .. ^1].strip(trailing = false, chars = {'-'})))
 
 proc stylesheet*(): string =
   ## The rules for every class, for HTML that isn't known ahead, e.g. views rendered as the app runs.

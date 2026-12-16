@@ -28,9 +28,10 @@ proc render*(rules: openArray[Rule], view: View): string =
   raise newException(ValueError, "no HTML for " & view.kind)
 
 proc class*(m: Modifier): string =
-  ## A modifier's class: its name and values, font-title or theme-mono; "" for one with no value.
+  ## A modifier's class: its name and values, font-title or theme-mono; its name alone for one given no props,
+  ## padding(); "" for one whose values are "", the default theme.
   let values = m.props.mapIt(it[1]).filterIt(it != "")
-  if values.len > 0: m.name & "-" & values.join("-") else: ""
+  if values.len > 0: m.name & "-" & values.join("-") elif m.props.len == 0: m.name else: ""
 
 proc attributes*(view: View, base = ""): string =
   ## The class attribute for an element showing this view: its base class (the primitive's, e.g. vstack) then one
