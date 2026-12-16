@@ -1,5 +1,5 @@
-## A row of views, as SwiftUI's HStack: centered vertically unless `alignment` says otherwise, with the platform's
-## usual space between them unless `spacing` gives one.
+## A row of views, as SwiftUI's HStack: centered vertically unless `alignment` says otherwise, with no space
+## between them unless `spacing` gives some.
 import ../view
 
 propEnum:

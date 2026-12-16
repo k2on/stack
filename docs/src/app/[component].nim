@@ -20,5 +20,5 @@ proc page*(db: Db, component: string): View =
     picker("Code", language, shown, option("nim", "Nim"), option("html", "HTML"), option("swift", "SwiftUI")).fixedSize(),
     for e in p.examples:
       vstack(alignment = leading,
-        vstack(alignment = leading, spacing = 0, for line in e.lines(shown): text(codeLine(line))).fontDesign(monospaced),
+        vstack(alignment = leading, for line in e.lines(shown): text(codeLine(line))).fontDesign(monospaced),
         example(e.id)))

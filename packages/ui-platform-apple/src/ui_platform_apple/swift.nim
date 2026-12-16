@@ -41,13 +41,14 @@ proc call*(name: string, children = ""): string =
 proc stackCall*(name, alignment: string, props: Props, children: string): string =
   ## A stack, VStack(alignment: .leading, spacing: 0) { children }: its alignment a case (.leading) or, from the
   ## model, by name (HorizontalAlignment(named:), in vstack.swift); its spacing a number or, from the model,
-  ## points(...), in padding.swift. Centered and the usual spacing are left out.
+  ## points(...), in padding.swift; none between the children unless it says (SwiftUI's usual spacing isn't used,
+  ## so it matches the web). Centered is left out.
   let (a, s) = (props.prop("alignment", ""), props.prop("spacing", ""))
   var args: seq[string]
   if a.startsWith("."):
     if a != ".center": args.add "alignment: " & a
   elif a != "": args.add "alignment: " & alignment & "(named: " & a & ")"
-  if s != "": args.add "spacing: " & (if s.allCharsInSet(Digits): s else: "points(" & s & ")")
+  args.add "spacing: " & (if s == "": "0" elif s.allCharsInSet(Digits): s else: "points(" & s & ") ?? 0")
   name & (if args.len > 0: "(" & args.join(", ") & ")" else: "") & " {\n" & children & "\n}"
 
 proc themed*(value, typ, label: string): string =
