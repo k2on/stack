@@ -18,5 +18,5 @@ proc layout*(db: Db, page: View): View =
     page.frame(maxWidth = 700, alignment = leading)
         .frame(maxWidth = infinity, maxHeight = infinity, alignment = topLeading)
         .toolbar(picker("Theme", chosenTheme, db.latest(chosenTheme, "standard"), option("standard", "Standard"),
-                        option("mono", "Mono")).fixedSize()))
+                        option("mono", "Mono"))))
   .theme(selectedTheme(db))

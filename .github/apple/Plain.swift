@@ -34,12 +34,15 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .toolbar {
                 ToolbarItem {
-                    Picker("Theme", selection: $theme) {
-                        Text("Standard").tag("standard")
-                        Text("Mono").tag("mono")
+                    Menu {
+                        Picker("Theme", selection: $theme) {
+                            Text("Standard").tag("standard")
+                            Text("Mono").tag("mono")
+                        }
+                        .pickerStyle(.inline)
+                    } label: {
+                        Text(theme == "mono" ? "Mono" : "Standard")
                     }
-                    .pickerStyle(.menu)
-                    .fixedSize()
                 }
             }
         }
