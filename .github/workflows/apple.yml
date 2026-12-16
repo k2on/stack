@@ -1,0 +1,47 @@
+name: Apple
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  NIM_VERSION: 2.4.2
+
+jobs:
+  # The docs as a Swift package (nim apple writes its C for macOS, so this runs on Linux).
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Nim
+        run: |
+          curl -fsSL "https://nim-lang.org/download/nim-$NIM_VERSION-linux_x64.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/nim-$NIM_VERSION/bin" >> "$GITHUB_PATH"
+      - run: nim apple
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apple-package
+          path: build/apple
+
+  # The macOS app, built and run, and a screenshot of it.
+  screenshot:
+    needs: package
+    runs-on: macos-15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apple-package
+          path: apple
+      - run: swift build
+        working-directory: apple
+      - name: Run the app and take a screenshot
+        working-directory: apple
+        run: |
+          .build/debug/Stack &
+          sleep 15
+          screencapture -x "$GITHUB_WORKSPACE/macos.png"
+          kill %1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-screenshot
+          path: macos.png
