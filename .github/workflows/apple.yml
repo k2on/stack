@@ -34,14 +34,34 @@ jobs:
           path: apple
       - run: swift build
         working-directory: apple
-      - name: Run the app and take a screenshot
+      - name: Run the app and take screenshots
         working-directory: apple
         run: |
-          .build/debug/Stack &
+          # an .app opened with `open` comes to the front, as one started from Finder would
+          mkdir -p Stack.app/Contents/MacOS
+          cp .build/debug/Stack Stack.app/Contents/MacOS/
+          cat > Stack.app/Contents/Info.plist <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>Stack</string>
+            <key>CFBundleIdentifier</key><string>dev.stack.docs</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+          </dict></plist>
+          EOF
+          open Stack.app
           sleep 15
+          # the app's window, by its id
+          cat > window.swift <<'EOF'
+          import CoreGraphics
+          let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+          for w in windows where w[kCGWindowOwnerName as String] as? String == "Stack" && w[kCGWindowLayer as String] as? Int == 0 {
+              print(w[kCGWindowNumber as String] as! Int)
+              break
+          }
+          EOF
+          screencapture -x -o -l "$(swift window.swift)" "$GITHUB_WORKSPACE/macos-window.png"
           screencapture -x "$GITHUB_WORKSPACE/macos.png"
-          kill %1
       - uses: actions/upload-artifact@v4
         with:
           name: macos-screenshot
-          path: macos.png
+          path: macos*.png

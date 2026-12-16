@@ -14,11 +14,11 @@ proc page*(db: Db, component: string): View =
   ## the view it makes (see examples).
   let p = primitive(component)
   let shown = db.latest(language, "nim")
-  vstack(
+  vstack(alignment = leading,
     text(p.name).font(title),
     text(p.doc),
-    picker("Code", language, shown, option("nim", "Nim"), option("html", "HTML"), option("swift", "SwiftUI")),
+    picker("Code", language, shown, option("nim", "Nim"), option("html", "HTML"), option("swift", "SwiftUI")).fixedSize(),
     for e in p.examples:
-      vstack(
-        vstack(for line in e.lines(shown): text(codeLine(line))).fontDesign(monospaced),
+      vstack(alignment = leading,
+        vstack(alignment = leading, spacing = 0, for line in e.lines(shown): text(codeLine(line))).fontDesign(monospaced),
         example(e.id)))

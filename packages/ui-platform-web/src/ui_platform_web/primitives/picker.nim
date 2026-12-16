@@ -1,5 +1,6 @@
 ## picker(label, selection, value, options): a labelled <select> with the option for value selected. Its
-## data-selection names what choosing sets, for the app to send the message (see router_platform_web's spa).
+## data-selection names what choosing sets, for the app to send the message (see router_platform_web's spa). As
+## on macOS, it takes the room it's given unless it has .fixedSize() (see pageStylesheet).
 import ui
 import ../common
 
@@ -12,4 +13,5 @@ proc html*(view: View, render: Render): string =
           escapeAttribute(view.prop("selection")) & "\">" & options & "</select>", "picker")
 
 proc css*(): Css = @[("", @["display: inline-flex", "gap: 0.5em", "align-items: baseline"]),
-                     (" select", @["font: inherit", "color: inherit"])]
+                     (" select", @["font: inherit", "color: inherit"]),
+                     (":not(.fixedSize) select", @["flex-grow: 1"])]

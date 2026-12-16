@@ -1,6 +1,11 @@
-## vstack(children): a flex column. As in SwiftUI, a child is as wide as its content, so a button or picker doesn't
-## fill the page, except a row with a spacer in it, which takes the width so the spacer has room to grow.
+## vstack(alignment, spacing, children): a flex column, as SwiftUI's VStack: its children as large as their content
+## and centered, or aligned to its leading or trailing edge, with 0.5rem between them or its spacing.
+import ui
 import ../common
 
-proc css*(): Css = @[("", @["display: flex", "flex-direction: column", "align-items: flex-start"]),
-                     (" > .hstack:has(> .spacer)", @["align-self: stretch"])]
+proc html*(view: View, render: Render): string =
+  stack("div", view, render, "vstack")
+
+proc css*(): Css = @[("", @["display: flex", "flex-direction: column", "align-items: center", "gap: 0.5rem"]),
+                     (".align-leading", @["align-items: flex-start"]),
+                     (".align-trailing", @["align-items: flex-end"])]

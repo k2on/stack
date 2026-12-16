@@ -24,7 +24,7 @@ proc classRules(): seq[ClassRule] =
   for (kind, css) in eachFile("ui_platform_web/modifiers", (kind, file.css())):
     for (value, declarations) in css: result.add (kind & "-" & value, "." & kind & "-" & value, declarations)
 
-type CssFor = proc (value: string): seq[string] {.nimcall.}
+type CssFor = proc (value: string): ClassCss {.nimcall.}
 
 proc stylesheet*(used: openArray[string]): string =
   ## The rules for the classes views render with (see `attributes`) that are in `used`. Values come from the
@@ -39,7 +39,8 @@ proc stylesheet*(used: openArray[string]): string =
     if cssFor == nil: continue
     for name in used:
       if name == kind or name.startsWith(kind & "-"):
-        result.add rule("." & name, cssFor(name[kind.len .. ^1].strip(trailing = false, chars = {'-'})))
+        for (selector, declarations) in cssFor(name[kind.len .. ^1].strip(trailing = false, chars = {'-'})):
+          result.add rule(selector.replace("$", "." & name), declarations)
 
 proc stylesheet*(): string =
   ## The rules for every class, for HTML that isn't known ahead, e.g. views rendered as the app runs.
@@ -55,8 +56,19 @@ proc classesIn*(html: string): seq[string] =
       if name notin result: result.add name
     i = html.find(" class=\"", stop)
 
+const flexible = ".picker:not(.fixedSize), .hstack:has(> .spacer), " &
+                 ":not(.fixedSize):has(.hstack > .spacer, .picker:not(.fixedSize))"
+  ## Views that take the width they're given: a picker, a row with a spacer, and anything with one of those in it.
+
 proc pageStylesheet*(): string =
   ## A whole page's look: the theme's colors and design for its body and links, or the browser's where it sets none.
   rule("body", ["margin: 0", "color: var(--primary, CanvasText)", "background: var(--surface, Canvas)",
                 "font-family: var(--design)"]) &
-    rule("a", ["color: var(--accent, LinkText)"])
+    rule("a", ["color: var(--accent, LinkText)"]) &
+    # the page is a window: it centers what it shows, as SwiftUI centers a window's view
+    rule("main", ["display: flex", "flex-direction: column", "align-items: center", "justify-content: center",
+                  "min-height: 100vh"]) &
+    # a view with something flexible in it (a spacer, a picker) takes the width a column gives it, or a row's
+    # spare room, as in SwiftUI
+    rule(":is(.vstack, .frame, main) > :is(" & flexible & ")", ["align-self: stretch"]) &
+    rule(".hstack > :is(" & flexible & ")", ["flex-grow: 1"])

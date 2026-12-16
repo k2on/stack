@@ -17,21 +17,39 @@ type
     ## A part's CSS: for a primitive, (what follows its class in the selector, declarations), "" for the class
     ## itself; for a modifier, (a value, the declarations for its class).
   ClassRule* = tuple[class, selector: string, declarations: seq[string]]
+  ClassCss* = seq[(string, seq[string])]
+    ## The CSS for one class of a modifier whose values can be anything (padding's lengths): (a selector, with $
+    ## for the class's, declarations).
     ## A CSS rule for a class views render with; a page's stylesheet has those of the classes it uses.
 
+proc class*(m: Modifier): string =
+  ## A modifier's class: its name and values, font-title or theme-mono; its name alone for one given no props,
+  ## padding(); "" for one whose values are "", the default theme. A frame's says which value is which, as either
+  ## size may be left out: frame-w700-leading, frame-winfinity-hinfinity-topLeading.
+  if m.name == "frame":
+    result = "frame"
+    for (k, v) in m.props:
+      result.add "-" & (if k == "maxWidth": "w" elif k == "maxHeight": "h" else: "") & v
+    return
+  let values = m.props.mapIt(it[1]).filterIt(it != "")
+  if values.len > 0: m.name & "-" & values.join("-") elif m.props.len == 0: m.name else: ""
+
 proc render*(rules: openArray[Rule], view: View): string =
-  ## The HTML for a view, by the rule for its kind.
+  ## The HTML for a view, by the rule for its kind. A frame, as in SwiftUI, is a box of its own around the view:
+  ## the view goes in it with the modifiers before the frame, and the box has the frame and those after.
+  var last = -1
+  for i, m in view.modifiers:
+    if m.name == "frame": last = i
+  if last >= 0:
+    var inside = view
+    inside.modifiers = view.modifiers[0 ..< last]
+    let classes = @["frame"] & view.modifiers[last .. ^1].mapIt(class(it)).filterIt(it != "")
+    return "<div class=\"" & classes.join(" ") & "\">" & render(rules, inside) & "</div>"
   let all = @rules
   proc inner(child: View): string = render(all, child)
   for r in rules:
     if r.kind == view.kind: return r.html(view, inner)
   raise newException(ValueError, "no HTML for " & view.kind)
-
-proc class*(m: Modifier): string =
-  ## A modifier's class: its name and values, font-title or theme-mono; its name alone for one given no props,
-  ## padding(); "" for one whose values are "", the default theme.
-  let values = m.props.mapIt(it[1]).filterIt(it != "")
-  if values.len > 0: m.name & "-" & values.join("-") elif m.props.len == 0: m.name else: ""
 
 proc attributes*(view: View, base = ""): string =
   ## The class attribute for an element showing this view: its base class (the primitive's, e.g. vstack) then one
@@ -51,6 +69,14 @@ proc rule*(selector: string, declarations: openArray[string]): string =
 
 proc rem*(px: int): string =
   formatFloat(px / 16, ffDecimal, 4).strip(leading = false, chars = {'0'}).strip(leading = false, chars = {'.'}) & "rem"
+
+proc stack*(tag: string, view: View, render: Render, kind: string): string =
+  ## A stack's element: its kind's class and its alignment's, and its spacing, when it has one, as its gap.
+  var classes = kind
+  if view.prop("alignment") notin ["", "center"]: classes.add " align-" & view.prop("alignment")
+  let spacing = view.prop("spacing")
+  let gap = if spacing == "": "" else: " style=\"gap: " & rem(parseInt(spacing)) & "\""
+  "<" & tag & attributes(view, classes) & gap & ">" & view.children.mapIt(render(it)).join("") & "</" & tag & ">"
 
 type FontStyle* = tuple[tag: string, size: int, weight: int]
 

@@ -53,6 +53,8 @@ proc getModifier*(v: View, name: string): Option[Modifier] =
     if m.name == name: result = some(m)
 
 proc toProp*(s: string): string = s
+proc intProp*(value: int): string = (if value == int.high: "infinity" else: $value)
+  ## An int prop: the number, or infinity for int.high (frame's infinity).
 proc checked*[T](value: T): T = value
   ## value, which must already be a T: what props use to check their type.
 
@@ -150,6 +152,11 @@ proc bindArgs*(call: NimNode, params: seq[Param]): seq[(Param, NimNode)] {.compi
     if positional[next].kind in {nnkIntLit .. nnkUInt64Lit} and p.typ != "int": continue
     result.add (p, positional[next]); inc next
   if next < positional.len: error(usage, positional[next])
+  var ordered: seq[(Param, NimNode)]  # in the params' order
+  for p in params:
+    for b in result:
+      if b[0].name == p.name: ordered.add b
+  result = ordered
   for (name, value) in named:
     if not params.anyIt(it.name == name): error(usage & "; no param " & name, value)
 
@@ -180,7 +187,7 @@ proc propCode*(typ: string, arg: NimNode): NimNode {.compileTime.} =
   ## The string a prop of type typ holds for arg, checking arg's type: an int, the enum, or for a string anything
   ## with a `toProp` (a route, say).
   result = if typ == "string": newCall(ident"toProp", arg)
-           elif typ == "int": prefix(newCall(nnkBracketExpr.newTree(bindSym"checked", ident"int"), arg), "$")
+           elif typ == "int": newCall(bindSym"intProp", newCall(nnkBracketExpr.newTree(bindSym"checked", ident"int"), arg))
            else: newCall(ident"toProp", newCall(nnkBracketExpr.newTree(bindSym"checked", ident(typ)), arg))
   result.copyLineInfo(arg)
 

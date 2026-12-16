@@ -45,9 +45,9 @@ proc current*(db: Db): string = db.latest(location, "/")
   ## The path shown.
 
 proc link*[T](to: T, child: View): View =
-  ## A link to a path, or to a route: link(Route.text, text("Text")). A button that sets the path shown, in the
-  ## accent color; the web draws it as an <a> (see router_platform_web).
-  button(child, selection = toProp(location), value = toProp(to)).foregroundStyle(accent)
+  ## A link to a path, or to a route: link(Route.text, text("Text")). A borderless button, in the accent color,
+  ## that sets the path shown; the web draws it as an <a> (see router_platform_web).
+  button(child, selection = toProp(location), value = toProp(to)).buttonStyle(borderless).foregroundStyle(accent)
 
 # ---- the macros ----
 
