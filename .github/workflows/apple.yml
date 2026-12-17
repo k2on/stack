@@ -67,7 +67,7 @@ jobs:
           screencapture -x "$GITHUB_WORKSPACE/macos.png"
       # The same views written by hand in plain SwiftUI, with none of the generated code or the theme around them,
       # to compare: what looks different in the app but not here comes from us.
-      - name: Run a plain SwiftUI app and take a screenshot
+      - name: Run a plain SwiftUI app, and screenshots of both in light and dark
         working-directory: ${{ runner.temp }}
         run: |
           mkdir -p Plain.app/Contents/MacOS
@@ -80,28 +80,20 @@ jobs:
             <key>CFBundlePackageType</key><string>APPL</string>
           </dict></plist>
           EOF
-          open Plain.app
-          sleep 15
-          screencapture -x -o -l "$(swift window.swift Plain)" "$GITHUB_WORKSPACE/plain-window.png"
-          pkill -x Plain; sleep 2
-          # Experiments for the white band at the top of the sidebar behind the traffic lights: each variant of the
-          # plain app (PLAIN_VARIANT, in Plain.swift), in the light appearance and the dark one, with the app beside it.
-          shoot() {
-            for variant in base nobackground; do
-              open -n --env PLAIN_VARIANT=$variant Plain.app --args $2
-              sleep 8
-              screencapture -x -o -l "$(swift window.swift Plain)" "$GITHUB_WORKSPACE/plain-$1-$variant.png"
-              pkill -x Plain; sleep 2
-            done
-            open -n "$GITHUB_WORKSPACE/apple/Stack.app" --args $2
-            sleep 10
-            screencapture -x -o -l "$(swift window.swift Stack)" "$GITHUB_WORKSPACE/macos-$1-window.png"
-            pkill -x Stack; sleep 2
-          }
           pkill -x Stack; sleep 2
-          # the appearance as an argument: a default given on the command line is the app's alone
-          shoot light
-          shoot dark "-AppleInterfaceStyle Dark"
+          # each app in the light appearance and the dark one, given as a launch argument: a default on the command
+          # line is the app's alone
+          for appearance in light dark; do
+            args=$([ "$appearance" = dark ] && echo "-AppleInterfaceStyle Dark" || echo)
+            for app in Stack Plain; do
+              open -n "$([ "$app" = Stack ] && echo "$GITHUB_WORKSPACE/apple/Stack.app" || echo Plain.app)" --args $args
+              sleep 10
+              name=$([ "$app" = Stack ] && echo macos || echo plain)
+              suffix=$([ "$appearance" = dark ] && echo -dark || echo)
+              screencapture -x -o -l "$(swift window.swift $app)" "$GITHUB_WORKSPACE/$name-window$suffix.png"
+              pkill -x $app; sleep 2
+            done
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: macos-screenshot
