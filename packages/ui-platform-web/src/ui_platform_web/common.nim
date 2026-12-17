@@ -37,7 +37,9 @@ proc class*(m: Modifier): string =
 
 proc navigationTitle*(view: View): string =
   ## The title the view gives what the window shows: the innermost navigationTitle in it, as in SwiftUI, or "".
-  for c in view.children:
+  ## The last child's first, as a split view's window has its detail's title, not its sidebar's.
+  for i in countdown(view.children.high, 0):
+    let c = view.children[i]
     let t = navigationTitle(c)
     if t != "": return t
   for m in view.modifiers:

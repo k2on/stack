@@ -10,7 +10,7 @@ struct PlainApp: App {
 }
 
 struct ContentView: View {
-    @State private var path: String? = "/"
+    @State private var path: String? = nil
     @State private var theme = "standard"
     let pages = ["button", "hstack", "picker", "spacer", "text", "toggle", "vstack"]
 
@@ -22,6 +22,7 @@ struct ContentView: View {
                 }
             }
             .listStyle(.sidebar)
+            .navigationTitle("Stack")
             #if os(macOS)
             .scrollContentBackground(.hidden)
             #endif
