@@ -1,7 +1,7 @@
 name: Apple
 
 # After the Docs workflow, on the commit it built: the app's checks, and a picture of each example on a Mac, an
-# iPhone and an iPad, which the site's pages already link to, added to the site Docs built and deployed again.
+# iPhone and an iPad, which the site's pages already link to, pushed to the pictures branch.
 on:
   workflow_run:
     workflows: [Docs]
@@ -9,10 +9,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   actions: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: apple-${{ github.event.workflow_run.head_branch || github.ref }}
@@ -222,19 +220,17 @@ jobs:
           name: example-pictures-ios
           path: pictures
 
-  # The site Docs built and deployed, with the pictures, deployed again: on the default branch, unless Docs has
-  # since built a newer commit, whose own run will.
-  deploy:
+  # The pictures, as the pictures branch: one commit, with no history, replacing the last, so the repository
+  # doesn't grow. It starts from the branch's pictures, so a device whose job failed keeps its last ones. Only for
+  # the default branch, and only if Docs hasn't since built a newer commit, whose own run will push its pictures.
+  publish:
     needs: [screenshot, ios]
     if: >-
       !cancelled() && github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_branch == github.event.repository.default_branch
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Check this is the newest site
+      - name: Check this is the newest commit Docs built
         id: newest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -242,23 +238,26 @@ jobs:
           newest=$(gh api "repos/${{ github.repository }}/actions/workflows/docs.yml/runs?branch=${{ github.event.workflow_run.head_branch }}&per_page=1" -q '.workflow_runs[0].id')
           echo "newest=$([ "$newest" = "${{ github.event.workflow_run.id }}" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - if: steps.newest.outputs.newest == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/checkout@v5
+        continue-on-error: true  # the first run, before there is a branch
         with:
-          name: site
-          path: site
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ github.token }}
+          ref: pictures
+          path: pictures
       - if: steps.newest.outputs.newest == 'true'
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
           pattern: example-pictures-*
           merge-multiple: true
-          path: site/shots
+          path: pictures
       - if: steps.newest.outputs.newest == 'true'
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: site
-      - if: steps.newest.outputs.newest == 'true'
-        id: deployment
-        uses: actions/deploy-pages@v4
+        name: Push the pictures branch
+        working-directory: pictures
+        run: |
+          rm -rf .git
+          if [ -z "$(find . -name '*.png' -print -quit)" ]; then echo "no pictures"; exit 0; fi
+          git init -q -b pictures
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Pictures of the docs' examples at ${{ github.event.workflow_run.head_sha }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pictures

@@ -102,16 +102,19 @@ proc primitive*(name: string): PrimitiveDoc =
 type Picture* = tuple[device, name, source: string]
   ## A picture of an example as a platform draws it: the device's id and name, and the image's source.
 
+const pictureBranch = "https://raw.githubusercontent.com/k2on/stack/pictures/"
+  ## Where the Apple devices' pictures are: a branch of their own, one commit, replaced by each Apple run.
+
 const devices = [("mac", "Mac"), ("iphone", "iPhone"), ("ipad", "iPad")]
 
 proc pictures*(id: string): seq[Picture] =
-  ## The example's box as the other platform draws it, on the docs' site: in the Apple app, the web's picture, which
-  ## the docs build takes; on the web, each Apple device's, which the Apple workflow takes after the site is up, and
-  ## adds to it (see .github/workflows/apple.yml), so until then they aren't there.
+  ## The example's box as the other platform draws it: in the Apple app, the web's picture, which the docs build
+  ## puts on the site; on the web, each Apple device's, which the Apple workflow takes after the site is up and
+  ## pushes to the repository's pictures branch (see .github/workflows/apple.yml), so until then they aren't there.
   when defined(appleCore):
     @[("web", "the web", "shots/web/" & id & "@2x.png")]
   else:
-    for (device, name) in devices: result.add (device, name, "shots/" & device & "/" & id & "@2x.png")
+    for (device, name) in devices: result.add (device, name, pictureBranch & device & "/" & id & "@2x.png")
 
 proc picture*(id, device: string): Picture =
   ## The device's picture of the example, or the first there is.

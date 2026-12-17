@@ -34,8 +34,7 @@ jobs:
           path: devtools/extension
 
   # The site, with the web's picture of each example, which the Apple app shows for the HTML. Its pages link to the
-  # Apple devices' pictures, which the Apple workflow takes after this one and adds to the site from the artifact
-  # `site`.
+  # Apple devices' pictures, which the Apple workflow takes after this one and pushes to the pictures branch.
   build:
     runs-on: ubuntu-latest
     steps:
@@ -53,11 +52,6 @@ jobs:
         run: |
           python3 -m http.server 8000 --directory build/docs >/dev/null 2>&1 &
           node .github/docs/shots.mjs google-chrome http://127.0.0.1:8000/ build/examples.txt build/docs/shots/web
-      - if: github.ref_name == github.event.repository.default_branch
-        uses: actions/upload-artifact@v4
-        with:
-          name: site
-          path: build/docs
       - if: github.ref_name == github.event.repository.default_branch
         uses: actions/upload-pages-artifact@v4
         with:
