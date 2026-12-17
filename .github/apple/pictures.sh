@@ -13,8 +13,8 @@
 #                             points' rounding.
 #   full/<id><suffix>.png     the whole window, as drawn
 # An example whose line ends with "window" is a window's whole view, its page the example alone: its picture is
-# the whole window (a Mac's, 2:1; an iPhone's, the top half of its screen, where its list is, as the whole of a
-# tall screen would be a sliver in the box), at 2 pixels to a point, with its split view's sidebar shown.
+# the whole window, 2:1 as every picture is (a Mac's is; an iPhone's tall screen is cropped to a band centered on
+# what it draws, found by ImageMagick's trim), at 2 pixels to a point, with its split view's sidebar shown.
 #
 # examples.txt has a line for each example, its page and its id, as the docs build writes it (docs/src/main.nim).
 set -u
@@ -33,8 +33,13 @@ while read -r page id kind; do
       w=$((w * 2 / ${scale:-2})) h=$((h * 2 / ${scale:-2}))
       sips -z "$h" "$w" "$folder/.picture.png" >/dev/null
       cp "$folder/.picture.png" "$folder/full/$id$suffix.png"
-      # the top half: sips takes an offset of 0 as none, and crops the middle, so from a pixel down
-      if [ "$h" -gt "$w" ]; then sips --cropOffset 1 0 -c $((h / 2)) "$w" "$folder/.picture.png" >/dev/null; fi
+      if [ "$h" -gt $((w / 2)) ]; then
+        # what's drawn, from the trimmed picture's box (WxH+X+Y), and a band w/2 high centered on it, in the screen
+        read -r top tall < <(magick "$folder/.picture.png" -fuzz 2% -trim -format '%Y %h' info: | tr -d '+')
+        y=$((top + tall / 2 - w / 4))
+        y=$((y < 0 ? 0 : y > h - w / 2 ? h - w / 2 : y))
+        magick "$folder/.picture.png" -crop "${w}x$((w / 2))+0+$y" +repage "$folder/.picture.png"
+      fi
       mv "$folder/.picture.png" "$folder/$id$suffix@2x.png"
       echo "$id$suffix (window drawn $w $h at ${scale:-2}x)"
     else

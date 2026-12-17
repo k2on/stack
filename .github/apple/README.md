@@ -1,6 +1,6 @@
 # The Mac that runs the Apple workflow
 
-The Apple workflow's `apple` job runs on a self-hosted runner labelled `stack-mac`: a Mac with Xcode, `jq`, and an
+The Apple workflow's `apple` job runs on a self-hosted runner labelled `stack-mac`: a Mac with Xcode, `jq`, ImageMagick (`magick`), and an
 iPhone simulator, which the job keeps booted between runs, so it doesn't wait for a hosted runner or a fresh
 simulator's first boot, and builds incrementally. Its screen is Retina, so the Mac's pictures are drawn at 2x.
 
