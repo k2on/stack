@@ -87,21 +87,21 @@ jobs:
           # Experiments for the white band at the top of the sidebar behind the traffic lights: each variant of the
           # plain app (PLAIN_VARIANT, in Plain.swift), in the light appearance and the dark one, with the app beside it.
           shoot() {
-            for variant in base edge edgeall soft nobackground ignoretop toolbarbg notoolbar long; do
-              open -n --env PLAIN_VARIANT=$variant Plain.app
+            for variant in base nobackground; do
+              open -n --env PLAIN_VARIANT=$variant Plain.app --args $2
               sleep 8
               screencapture -x -o -l "$(swift window.swift Plain)" "$GITHUB_WORKSPACE/plain-$1-$variant.png"
               pkill -x Plain; sleep 2
             done
-            open -n "$GITHUB_WORKSPACE/apple/Stack.app"
+            open -n "$GITHUB_WORKSPACE/apple/Stack.app" --args $2
             sleep 10
             screencapture -x -o -l "$(swift window.swift Stack)" "$GITHUB_WORKSPACE/macos-$1-window.png"
             pkill -x Stack; sleep 2
           }
           pkill -x Stack; sleep 2
+          # the appearance as an argument: a default given on the command line is the app's alone
           shoot light
-          defaults write -g AppleInterfaceStyle Dark
-          shoot dark
+          shoot dark "-AppleInterfaceStyle Dark"
       - uses: actions/upload-artifact@v4
         with:
           name: macos-screenshot

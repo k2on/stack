@@ -1,7 +1,9 @@
 ## sidebar(rows...): a List in the sidebar style, its selection the path shown (Core.route, in sidebar.swift). A
 ## link in it is the row SwiftUI's sidebars have, a NavigationLink to its path with the link's label, not the
 ## link's button: the list selects it on a click, a tap or the arrow keys, which shows its page, and highlights it,
-## its label in the row's color.
+## its label in the row's color. On macOS the list draws no background of its own, so the sidebar is the split
+## view's glass to the top: the list's background stops under the title bar, a band of the glass above it behind the
+## traffic lights on macOS 26.
 import std/[sequtils, strutils]
 import ui_platform_apple
 
@@ -19,4 +21,4 @@ proc rows(code: string): string =
   result.add code[i .. ^1]
 
 proc swift*(props: Props, children: seq[string]): string =
-  "List(selection: core.route) {\n" & children.mapIt(rows(it).indent(4)).join("\n") & "\n}\n.listStyle(.sidebar)"
+  "List(selection: core.route) {\n" & children.mapIt(rows(it).indent(4)).join("\n") & "\n}\n.listStyle(.sidebar)\n#if os(macOS)\n.scrollContentBackground(.hidden)\n#endif"
