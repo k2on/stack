@@ -22,6 +22,7 @@ struct ContentView: View {
                 }
             }
             .listStyle(.sidebar)
+            .noTopEdgeEffect()
         } detail: {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Stack")
@@ -44,5 +45,13 @@ struct ContentView: View {
                 }
             }
         }
+    }
+}
+
+extension View {
+    /// An experiment: the sidebar's top scroll edge effect (macOS 26's scroll pocket) hidden, to see if it is the
+    /// white band behind the traffic lights.
+    @ViewBuilder func noTopEdgeEffect() -> some View {
+        if #available(macOS 26, iOS 26, *) { scrollEdgeEffectHidden(true, for: .top) } else { self }
     }
 }
