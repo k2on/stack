@@ -6,10 +6,10 @@
 #   pictures.sh <examples.txt> <folder> [suffix]
 #
 # For each example, with the suffix (-dark) after its id:
-#   <id><suffix>@2x.png       its box, the name the docs' pages link to. Made 1400x700 pixels, the web's box at 2
-#                             pixels to a point, so each device's shows the same size: the box is as wide as a
-#                             device's page, an iPhone's narrower, and a Mac draws at its screen's pixels to a point,
-#                             on a CI runner 1.
+#   <id><suffix>@2x.png       its box, the name the docs' pages link to, at the size the device drew it, so its
+#                             controls show their own size: at 2 pixels to a point (a Mac draws at its screen's, on a
+#                             CI runner 1, and its picture is doubled), and exactly 2:1, as the box is but for its
+#                             points' rounding.
 #   full/<id><suffix>.png     the whole window, as drawn
 #
 # examples.txt has a line for each example, its page and its id, as the docs build writes it (docs/src/main.nim).
@@ -21,14 +21,19 @@ while read -r page id; do
   # the page, its detail alone: the sidebar beside it on an iPad throws a shadow over the box's edge
   facts="[{\"a\": \"router/location\", \"v\": \"$page\"}, {\"a\": \"router/compactColumn\", \"v\": \"detail\"},
           {\"a\": \"router/sidebarVisibility\", \"v\": \"detailOnly\"}]"
-  if curl -sf -o "$folder/.picture.png" -d "$facts" "localhost:8765/snapshot/example-$id?scale=2"; then
-    size=$(sips -g pixelWidth -g pixelHeight "$folder/.picture.png" | awk '/pixel/ { printf "%s ", $2 }')
-    sips -z 700 1400 "$folder/.picture.png" >/dev/null
+  if curl -sf -D "$folder/.headers" -o "$folder/.picture.png" -d "$facts" "localhost:8765/snapshot/example-$id?scale=2"; then
+    scale=$(tr -d '\r' < "$folder/.headers" | awk -F': ' 'tolower($1) == "x-scale" { print $2 }')
+    w=$(sips -g pixelWidth "$folder/.picture.png" | awk '/pixelWidth/ { print $2 }')
+    h=$(sips -g pixelHeight "$folder/.picture.png" | awk '/pixelHeight/ { print $2 }')
+    size="$w $h at ${scale:-2}x"
+    w=$((w * 2 / ${scale:-2})) h=$((h * 2 / ${scale:-2}))
+    sips -z "$h" "$w" "$folder/.picture.png" >/dev/null
+    sips -c $((w / 2)) "$w" "$folder/.picture.png" >/dev/null  # the middle, 2:1
     mv "$folder/.picture.png" "$folder/$id$suffix@2x.png"
     curl -sf -o "$folder/full/$id$suffix.png" "localhost:8765/snapshot?scale=2" || echo "no picture of the window at $id"
-    echo "$id$suffix (box drawn ${size% })"
+    echo "$id$suffix (box drawn $size)"
   else
     echo "no picture of $id$suffix"
   fi
 done < "$examples"
-rm -f "$folder/.picture.png"
+rm -f "$folder/.picture.png" "$folder/.headers"
