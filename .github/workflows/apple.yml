@@ -38,99 +38,27 @@ jobs:
           name: apple-package
           path: build/apple
 
-  # The macOS app, built and run, and a screenshot of it.
-  screenshot:
+  # The app on one Mac: on macOS, and in the simulator on an iPhone, where the split view collapses to a stack, and
+  # an iPad. Each beside a plain SwiftUI app, in light and dark, and a picture of each example on each. A fresh
+  # simulator's first boot takes minutes, so both boot at the start, together, and the Mac's work is done meanwhile.
+  apple:
     needs: package
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-          path: repo
-      - uses: actions/download-artifact@v4
-        with:
-          name: apple-package
-          path: apple
-      - run: swift build
-        working-directory: apple
-      - name: Run the app and take screenshots
-        working-directory: apple
+      - name: Boot an iPhone and an iPad
         run: |
-          # an .app opened with `open` comes to the front, as one started from Finder would
-          mkdir -p Stack.app/Contents/MacOS
-          cp .build/debug/Stack Stack.app/Contents/MacOS/
-          cat > Stack.app/Contents/Info.plist <<'EOF'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <plist version="1.0"><dict>
-            <key>CFBundleExecutable</key><string>Stack</string>
-            <key>CFBundleIdentifier</key><string>dev.stack.docs</string>
-            <key>CFBundlePackageType</key><string>APPL</string>
-          </dict></plist>
-          EOF
-          open Stack.app
-          sleep 15
-          # the app's window, by its id
-          cat > "$RUNNER_TEMP/window.swift" <<'EOF'
-          import CoreGraphics
-          let owner = CommandLine.arguments[1]
-          let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
-          for w in windows where w[kCGWindowOwnerName as String] as? String == owner && w[kCGWindowLayer as String] as? Int == 0 {
-              print(w[kCGWindowNumber as String] as! Int)
-              break
+          # the first simulator of each kind the runner has
+          device() {
+            xcrun simctl list devices available -j |
+              jq -r --arg kind "$1" '[.devices | to_entries[] | select(.key | test("iOS")) | .value[]
+                                      | select(.name | startswith($kind))][0].udid'
           }
-          EOF
-          screencapture -x -o -l "$(swift "$RUNNER_TEMP/window.swift" Stack)" "$GITHUB_WORKSPACE/macos-window.png"
-          screencapture -x "$GITHUB_WORKSPACE/macos.png"
-          # and a picture of each example, for the docs' site
-          "$GITHUB_WORKSPACE/repo/.github/apple/pictures.sh" examples.txt "$GITHUB_WORKSPACE/pictures/mac"
-      # The same views written by hand in plain SwiftUI, with none of the generated code or the theme around them,
-      # to compare: what looks different in the app but not here comes from us.
-      - name: Run a plain SwiftUI app, and screenshots of both in light and dark
-        working-directory: ${{ runner.temp }}
-        run: |
-          mkdir -p Plain.app/Contents/MacOS
-          swiftc -parse-as-library "$GITHUB_WORKSPACE/repo/.github/apple/Plain.swift" -o Plain.app/Contents/MacOS/Plain
-          cat > Plain.app/Contents/Info.plist <<'EOF'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <plist version="1.0"><dict>
-            <key>CFBundleExecutable</key><string>Plain</string>
-            <key>CFBundleIdentifier</key><string>dev.stack.plain</string>
-            <key>CFBundlePackageType</key><string>APPL</string>
-          </dict></plist>
-          EOF
-          pkill -x Stack; sleep 2
-          # each app in the light appearance and the dark one, given as a launch argument: a default on the command
-          # line is the app's alone
-          for appearance in light dark; do
-            args=$([ "$appearance" = dark ] && echo "-AppleInterfaceStyle Dark" || echo)
-            # and the system's, as System Settings sets it: the argument alone left the apps light
-            osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $([ "$appearance" = dark ] && echo true || echo false)" || true
-            for app in Stack Plain; do
-              open -n "$([ "$app" = Stack ] && echo "$GITHUB_WORKSPACE/apple/Stack.app" || echo Plain.app)" --args $args
-              sleep 10
-              name=$([ "$app" = Stack ] && echo macos || echo plain)
-              suffix=$([ "$appearance" = dark ] && echo -dark || echo)
-              screencapture -x -o -l "$(swift window.swift $app)" "$GITHUB_WORKSPACE/$name-window$suffix.png"
-              pkill -x $app; sleep 2
-            done
+          for kind in iPhone iPad; do
+            id=$(device "$kind")
+            echo "$kind: $id"
+            echo "$(echo "$kind" | tr a-z A-Z)=$id" >> "$GITHUB_ENV"
+            xcrun simctl boot "$id"  # returns at once; the boot goes on
           done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos-screenshot
-          path: |
-            macos*.png
-            plain*.png
-      - uses: actions/upload-artifact@v4
-        with:
-          name: example-pictures-mac
-          path: pictures
-
-  # The same app on iOS, in the simulator: an iPhone, where the split view collapses to a stack, and an iPad, with
-  # the plain SwiftUI app beside each.
-  ios:
-    needs: package
-    runs-on: macos-26
-    steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
@@ -139,19 +67,30 @@ jobs:
         with:
           name: apple-package
           path: apple
-      - name: Build the app for the iOS simulator
+      - name: Build the app for macOS and the iOS simulator, and the plain one for both
         working-directory: apple
         run: |
+          swift build
           # for the runner's own architecture: the simulator on Apple silicon runs arm64
           xcodebuild -scheme Stack -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO -quiet build
-      - name: Bundle the app and the plain one
-        working-directory: ${{ runner.temp }}
-        run: |
-          # an iOS app is its executable and an Info.plist in a folder; the simulator takes it signed ad hoc
-          bundle() {
-            mkdir -p "$1.app"
-            cat > "$1.app/Info.plist" <<EOF
+          cd "$RUNNER_TEMP"
+          # a Mac app opened with `open` comes to the front, as one started from Finder would; an iOS app is its
+          # executable and an Info.plist in a folder, which the simulator takes signed ad hoc
+          macApp() {
+            mkdir -p "mac/$1.app/Contents/MacOS"
+            cat > "mac/$1.app/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>$1</string>
+            <key>CFBundleIdentifier</key><string>$2</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+          </dict></plist>
+          EOF
+          }
+          iosApp() {
+            mkdir -p "ios/$1.app"
+            cat > "ios/$1.app/Info.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <plist version="1.0"><dict>
             <key>CFBundleExecutable</key><string>$1</string>
@@ -167,64 +106,103 @@ jobs:
           </dict></plist>
           EOF
           }
-          bundle Stack dev.stack.docs
-          cp dd/Build/Products/Debug-iphonesimulator/Stack Stack.app/
-          bundle Plain dev.stack.plain
-          xcrun --sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios17.0-simulator \
-            "$GITHUB_WORKSPACE/repo/.github/apple/Plain.swift" -o Plain.app/Plain
-          codesign --force -s - Stack.app
-          codesign --force -s - Plain.app
-      - name: Run both on an iPhone and an iPad and take screenshots
+          plain="$GITHUB_WORKSPACE/repo/.github/apple/Plain.swift"
+          macApp Stack dev.stack.docs
+          cp "$GITHUB_WORKSPACE/apple/.build/debug/Stack" mac/Stack.app/Contents/MacOS/
+          macApp Plain dev.stack.plain
+          swiftc -parse-as-library "$plain" -o mac/Plain.app/Contents/MacOS/Plain
+          iosApp Stack dev.stack.docs
+          cp dd/Build/Products/Debug-iphonesimulator/Stack ios/Stack.app/
+          iosApp Plain dev.stack.plain
+          xcrun --sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios17.0-simulator "$plain" \
+            -o ios/Plain.app/Plain
+          codesign --force -s - ios/Stack.app
+          codesign --force -s - ios/Plain.app
+          # the id of an app's window, to screenshot it
+          cat > window.swift <<'EOF'
+          import CoreGraphics
+          let owner = CommandLine.arguments[1]
+          let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+          for w in windows where w[kCGWindowOwnerName as String] as? String == owner && w[kCGWindowLayer as String] as? Int == 0 {
+              print(w[kCGWindowNumber as String] as! Int)
+              break
+          }
+          EOF
+          swiftc window.swift -o window
+      # The app, and the same views written by hand in plain SwiftUI, with none of the generated code or the theme
+      # around them, to compare: what looks different in the app but not here comes from us.
+      - name: On macOS, screenshots of both in light and dark, and a picture of each example
         working-directory: ${{ runner.temp }}
         run: |
-          xcrun simctl list devices available
-          # the first simulator of each kind the runner has
-          device() {
-            xcrun simctl list devices available -j |
-              jq -r --arg kind "$1" '[.devices | to_entries[] | select(.key | test("iOS")) | .value[]
-                                      | select(.name | startswith($kind))][0].udid'
-          }
+          # the system's appearance, as System Settings sets it, which open apps follow as they run
+          dark() { osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $1" || true; }
+          dark false
+          for app in Stack Plain; do
+            open -n "mac/$app.app"
+            # ours is up when its fact server answers; the plain one has none, so it gets a few seconds
+            if [ "$app" = Stack ]; then until curl -sf localhost:8765 >/dev/null; do sleep 0.2; done; sleep 1; else sleep 4; fi
+            name=$([ "$app" = Stack ] && echo macos || echo plain)
+            screencapture -x -o -l "$(./window $app)" "$GITHUB_WORKSPACE/$name-window.png"
+            if [ "$app" = Stack ]; then
+              screencapture -x "$GITHUB_WORKSPACE/macos.png"
+              "$GITHUB_WORKSPACE/repo/.github/apple/pictures.sh" "$GITHUB_WORKSPACE/apple/examples.txt" \
+                "$GITHUB_WORKSPACE/pictures/mac"
+              # back to the page the screenshots show
+              curl -sf localhost:8765 -d '[{"a": "router/location", "v": "/"}, {"a": "router/sidebarVisibility", "v": "all"}]' >/dev/null
+            fi
+            dark true; sleep 1
+            screencapture -x -o -l "$(./window $app)" "$GITHUB_WORKSPACE/$name-window-dark.png"
+            dark false
+            pkill -x $app; while pgrep -x $app >/dev/null; do sleep 0.2; done
+          done
+      - name: On an iPhone and an iPad, screenshots of both in light and dark, and a picture of each example
+        working-directory: ${{ runner.temp }}
+        run: |
+          # each app launched once on each, its appearance switched as it runs
           for kind in iPhone iPad; do
-            id=$(device "$kind")
-            echo "$kind: $id"
-            xcrun simctl boot "$id"
-            xcrun simctl bootstatus "$id" -b
-            for appearance in light dark; do
-              xcrun simctl ui "$id" appearance "$appearance"
-              suffix=$([ "$appearance" = dark ] && echo -dark || echo)
-              for app in Stack Plain; do
-                xcrun simctl install "$id" "$app.app"
-                bundle=$([ "$app" = Stack ] && echo dev.stack.docs || echo dev.stack.plain)
-                xcrun simctl launch "$id" "$bundle"
-                sleep 10
-                xcrun simctl io "$id" screenshot \
-                  "$GITHUB_WORKSPACE/ios-$(echo "$kind" | tr A-Z a-z)-$(echo "$app" | tr A-Z a-z)$suffix.png"
-                # and in the light, a picture of each example, for the docs' site
-                if [ "$app" = Stack ] && [ "$appearance" = light ]; then
-                  "$GITHUB_WORKSPACE/repo/.github/apple/pictures.sh" "$GITHUB_WORKSPACE/apple/examples.txt" \
-                    "$GITHUB_WORKSPACE/pictures/$(echo "$kind" | tr A-Z a-z)"
-                fi
-                xcrun simctl terminate "$id" "$bundle"
-              done
+            id=$([ "$kind" = iPhone ] && echo "$IPHONE" || echo "$IPAD")
+            device=$(echo "$kind" | tr A-Z a-z)
+            xcrun simctl bootstatus "$id"
+            for app in Stack Plain; do
+              bundle=$([ "$app" = Stack ] && echo dev.stack.docs || echo dev.stack.plain)
+              shot="$GITHUB_WORKSPACE/ios-$device-$(echo "$app" | tr A-Z a-z)"
+              xcrun simctl ui "$id" appearance light
+              xcrun simctl install "$id" "ios/$app.app"
+              xcrun simctl launch "$id" "$bundle"
+              if [ "$app" = Stack ]; then until curl -sf localhost:8765 >/dev/null; do sleep 0.2; done; sleep 1; else sleep 4; fi
+              xcrun simctl io "$id" screenshot "$shot.png"
+              if [ "$app" = Stack ]; then
+                "$GITHUB_WORKSPACE/repo/.github/apple/pictures.sh" "$GITHUB_WORKSPACE/apple/examples.txt" \
+                  "$GITHUB_WORKSPACE/pictures/$device"
+                curl -sf localhost:8765 -d '[{"a": "router/location", "v": "/"}, {"a": "router/sidebarVisibility", "v": "all"}]' >/dev/null
+              fi
+              xcrun simctl ui "$id" appearance dark; sleep 1
+              xcrun simctl io "$id" screenshot "$shot-dark.png"
+              xcrun simctl terminate "$id" "$bundle"
+              # until its fact server is gone, so the next app's answers are its own
+              while curl -sf localhost:8765 >/dev/null; do sleep 0.2; done
             done
             xcrun simctl shutdown "$id"
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ios-screenshots
-          path: ios-*.png
+          name: screenshots
+          path: |
+            macos*.png
+            plain*.png
+            ios-*.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: example-pictures-ios
+          name: example-pictures
           path: pictures
 
   # The pictures, as the pictures branch: one commit, with no history, replacing the last, so the repository
   # doesn't grow. It starts from the branch's pictures, so a device whose job failed keeps its last ones. Only for
   # the default branch, and only if Docs hasn't since built a newer commit, whose own run will push its pictures.
   publish:
-    needs: [screenshot, ios]
+    needs: apple
     if: >-
       !cancelled() && github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_branch == github.event.repository.default_branch
@@ -247,8 +225,7 @@ jobs:
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
-          pattern: example-pictures-*
-          merge-multiple: true
+          name: example-pictures
           path: pictures
       - if: steps.newest.outputs.newest == 'true'
         name: Push the pictures branch
