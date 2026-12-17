@@ -12,6 +12,9 @@
 #                             CI runner 1, and its picture is doubled), and exactly 2:1, as the box is but for its
 #                             points' rounding.
 #   full/<id><suffix>.png     the whole window, as drawn
+# An example whose line ends with "window" is a window's whole view, its page the example alone: its picture is
+# the whole window (a Mac's, 2:1; an iPhone's, the top half of its screen, where its list is, as the whole of a
+# tall screen would be a sliver in the box), at 2 pixels to a point, with its split view's sidebar shown.
 #
 # examples.txt has a line for each example, its page and its id, as the docs build writes it (docs/src/main.nim).
 set -u
@@ -19,7 +22,26 @@ examples=$1 folder=$2 suffix=${3:-}
 server=localhost:${STACK_FACTS_PORT:-8765}
 mkdir -p "$folder/full"
 until curl -sf "$server" >/dev/null; do sleep 0.2; done
-while read -r page id; do
+while read -r page id kind; do
+  if [ "$kind" = window ]; then
+    facts="[{\"a\": \"router/location\", \"v\": \"$page\"}, {\"a\": \"router/compactColumn\", \"v\": \"sidebar\"},
+            {\"a\": \"router/sidebarVisibility\", \"v\": \"all\"}]"
+    if curl -sf -D "$folder/.headers" -o "$folder/.picture.png" -d "$facts" "$server/snapshot?scale=2"; then
+      scale=$(tr -d '\r' < "$folder/.headers" | awk -F': ' 'tolower($1) == "x-scale" { print $2 }')
+      w=$(sips -g pixelWidth "$folder/.picture.png" | awk '/pixelWidth/ { print $2 }')
+      h=$(sips -g pixelHeight "$folder/.picture.png" | awk '/pixelHeight/ { print $2 }')
+      w=$((w * 2 / ${scale:-2})) h=$((h * 2 / ${scale:-2}))
+      sips -z "$h" "$w" "$folder/.picture.png" >/dev/null
+      cp "$folder/.picture.png" "$folder/full/$id$suffix.png"
+      # the top half: sips takes an offset of 0 as none, and crops the middle, so from a pixel down
+      if [ "$h" -gt "$w" ]; then sips --cropOffset 1 0 -c $((h / 2)) "$w" "$folder/.picture.png" >/dev/null; fi
+      mv "$folder/.picture.png" "$folder/$id$suffix@2x.png"
+      echo "$id$suffix (window drawn $w $h at ${scale:-2}x)"
+    else
+      echo "no picture of $id$suffix"
+    fi
+    continue
+  fi
   # the page, its detail alone: a sidebar beside it, on a wide screen, can throw a shadow over the box's edge
   facts="[{\"a\": \"router/location\", \"v\": \"$page\"}, {\"a\": \"router/compactColumn\", \"v\": \"detail\"},
           {\"a\": \"router/sidebarVisibility\", \"v\": \"detailOnly\"}]"

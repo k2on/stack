@@ -3,3 +3,9 @@
 import ui
 
 primitive splitView(sidebar: View, detail: View)
+
+runnableExamples:
+  import ui, router
+  let view = splitView(
+    sidebar(link("/", text("Overview"))),
+    text("The page"))

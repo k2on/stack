@@ -1,10 +1,10 @@
-## ui's primitives as the docs show them, read from their files: each one's doc comment and its runnableExamples,
+## ui's and the router's primitives as the docs show them, read from their files: each one's doc comment and its runnableExamples,
 ## as code (the Nim, and the HTML and SwiftUI it becomes) and as `example(id)`, a component with each example as a
 ## branch, compiled in like any view, so
 ## it is drawn natively on every platform. An example ends with `let view = ...`, the view it shows. nim doc runs
 ## the same examples, so they stay working. app/[component].nim shows each on its page.
 import std/[algorithm, macros, os, strutils]
-import ui, ui_platform_web, ui_platform_apple
+import ui, ui_platform_web, ui_platform_apple, router, router_platform_web, router_platform_apple
 
 type
   Example* = object
@@ -14,6 +14,7 @@ type
     swift*: seq[string]      ## the SwiftUI view it generates
   PrimitiveDoc* = object
     name*: string
+    group*: string           ## the sidebar's group it is in: Primitives, ui's, or Router, the router's
     doc*: string             ## the file's doc comment, as one paragraph
     examples*: seq[Example]
 
@@ -39,18 +40,23 @@ proc parse(source: string): tuple[doc: string, examples: seq[seq[string]]] =
       result.examples.add code
     else: inc i
 
-macro examplesIn(dir: static string): untyped =
-  ## For every primitive in the folder (relative to this file): a component for each of its examples, nameNExample;
-  ## `let primitives*`, their docs, with each example's code as Nim, HTML and SwiftUI; and the example component.
-  let base = parentDir(currentSourcePath()) / dir
-  var files: seq[string]
-  for kind, p in walkDir(base):  # walkDir, unlike fileExists, works when compiling to JavaScript
-    if p.endsWith(".nim"): files.add p
-  files.sort()
+macro examplesIn(groups: static openArray[(string, string)]): untyped =
+  ## For every primitive in each group's folder (relative to this file): a component for each of its examples,
+  ## nameNExample; `let primitives*`, their docs, with each example's code as Nim, HTML and SwiftUI, in the group's
+  ## order; and the example component. The Router group's code is drawn with the router's rules, which draw its
+  ## sidebar and split view as well as ui's views.
+  var files: seq[(string, string)]
+  for (group, dir) in groups:
+    var inGroup: seq[string]
+    for kind, p in walkDir(parentDir(currentSourcePath()) / dir):  # walkDir, unlike fileExists, works in JavaScript
+      if p.endsWith(".nim"): inGroup.add p
+    inGroup.sort()
+    for f in inGroup: files.add (group, f)
   result = newStmtList()
   var docs = nnkBracket.newTree()
   var branches = nnkCaseStmt.newTree(ident"id")
-  for f in files:
+  for (group, f) in files:
+    let routed = group == "Router"
     let name = f.extractFilename.changeFileExt("")
     let (doc, examples) = parse(staticRead(f))
     var exampleList = nnkBracket.newTree()
@@ -62,12 +68,17 @@ macro examplesIn(dir: static string): untyped =
                          pragmas = nnkPragma.newTree(ident"component"))
       exampleList.add nnkObjConstr.newTree(ident"Example", newColonExpr(ident"id", newLit(id)),
         newColonExpr(ident"code", newLit(code)),
-        newColonExpr(ident"html", newCall(ident"codeLines", newCall(ident"pretty", newCall(ident"html",
-          newCall(ident(component)))))),
-        newColonExpr(ident"swift", newCall(ident"codeLines", newCall(ident"swiftView", ident(component & "Shape")))))
+        newColonExpr(ident"html", newCall(ident"codeLines", newCall(ident"pretty",
+          if routed: newCall(ident"html", newCall(ident(component)), newLit("/"))
+          else: newCall(ident"html", newCall(ident(component)))))),
+        newColonExpr(ident"swift", newCall(ident"codeLines",
+          if routed: newCall(ident"swiftView", ident(component & "Shape"),
+                             newDotExpr(ident"router_platform_apple", ident"rules"))
+          else: newCall(ident"swiftView", ident(component & "Shape")))))
       branches.add nnkOfBranch.newTree(newLit(id), newCall(ident(component)))
     docs.add nnkObjConstr.newTree(ident"PrimitiveDoc",
-      newColonExpr(ident"name", newLit(name)), newColonExpr(ident"doc", newLit(doc)),
+      newColonExpr(ident"name", newLit(name)), newColonExpr(ident"group", newLit(group)),
+      newColonExpr(ident"doc", newLit(doc)),
       newColonExpr(ident"examples", prefix(exampleList, "@")))
   branches.add nnkElse.newTree(newCall(ident"text", newLit("")))
   result.add newLetStmt(postfix(ident"primitives", "*"), prefix(docs, "@"))
@@ -78,7 +89,13 @@ macro examplesIn(dir: static string): untyped =
 
 proc codeLines(code: string): seq[string] = code.strip.splitLines
 
-examplesIn("../../packages/ui/src/ui/primitives")
+examplesIn([("Primitives", "../../packages/ui/src/ui/primitives"),
+            ("Router", "../../packages/router/src/router/primitives")])
+
+proc inGroup*(group: string): seq[PrimitiveDoc] =
+  ## The group's primitives, as the sidebar lists them.
+  for p in primitives:
+    if p.group == group: result.add p
 
 proc codeLine*(line: string): string =
   ## A line of code with its indentation as non-breaking spaces, which HTML keeps, as it does an empty line as one.
@@ -94,6 +111,16 @@ proc lines*(e: Example, language: string): seq[string] =
 
 proc path*(p: PrimitiveDoc): string = "/" & p.name
 
+const windows = ["sidebar", "split_view"]
+  ## The primitives whose examples are a window's whole view. Drawn in a docs page, one would be a split view in the
+  ## docs' own, whose sidebar shares its facts: each is drawn in a window of its own instead, its page
+  ## /window-<id> (app/[window].nim), and its box shows that window's picture, on every platform, as shadcn's docs
+  ## show a sidebar.
+
+proc windowed*(name: string): bool = name in windows
+  ## Whether the primitive's examples are each a window's whole view.
+
+
 proc primitive*(name: string): PrimitiveDoc =
   for p in primitives:
     if p.name == name: return p
@@ -102,23 +129,25 @@ proc primitive*(name: string): PrimitiveDoc =
 type Picture* = tuple[device, name, source: string]
   ## A picture of an example as a platform draws it: the device's id and name, and the image's source.
 
-const pictureBranch = "https://raw.githubusercontent.com/k2on/stack/pictures/"
+const pictureBranch {.strdefine.} = "https://raw.githubusercontent.com/k2on/stack/pictures/"
   ## Where the Apple devices' pictures are: a branch of their own, one commit, replaced by each Apple run.
+  ## -d:pictureBranch=<URL> takes them from elsewhere, as a preview of pictures not yet pushed.
 
 const devices = [("mac", "Mac"), ("iphone", "iPhone")]
 
-proc pictures*(id: string): seq[Picture] =
-  ## The example's box as the other platform draws it: in the Apple app, the web's picture, which the docs build
-  ## puts on the site; on the web, each Apple device's, which the Apple workflow takes after the site is up and
-  ## pushes to the repository's pictures branch (see .github/workflows/apple.yml), so until then they aren't there.
-  when defined(appleCore):
-    @[("web", "the web", "shots/web/" & id & "@2x.png")]
-  else:
-    for (device, name) in devices: result.add (device, name, pictureBranch & device & "/" & id & "@2x.png")
+proc pictures*(id, language: string): seq[Picture] =
+  ## The pictures of the example drawn by the platform whose code is shown: the web's for HTML, which the docs
+  ## build puts on the site, and each Apple device's for SwiftUI, which the Apple workflow takes after the site is up
+  ## and pushes to the repository's pictures branch (see .github/workflows/apple.yml), so until then they aren't
+  ## there. For Nim, this platform's own, for an example it doesn't draw in the page (see windowed).
+  let web: Picture = ("web", "the web", "shots/web/" & id & "@2x.png")
+  let platform = if language == "nim": (when defined(appleCore): "swift" else: "html") else: language
+  if platform == "html": return @[web]
+  for (device, name) in devices: result.add (device, name, pictureBranch & device & "/" & id & "@2x.png")
 
-proc picture*(id, device: string): Picture =
-  ## The device's picture of the example, or the first there is.
-  let all = pictures(id)
+proc picture*(id, language, device: string): Picture =
+  ## The device's picture of the example, for the language's platform, or the first there is.
+  let all = pictures(id, language)
   for p in all:
     if p.device == device: return p
   if all.len > 0: all[0] else: ("", "", "")

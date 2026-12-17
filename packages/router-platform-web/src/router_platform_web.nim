@@ -37,6 +37,10 @@ proc switched(router: Router, page: Page, db: Db): Switched =
   ## The page as the data has it, drawn so CSS follows its controls (see switches).
   switched(proc (d: Db): View = router.show(page, d), db)
 
+proc html*(view: View, source: string): string =
+  ## The view's HTML as on the page at source, with the router's views drawn too.
+  render(routerRules(source, Db()) & rules, view)
+
 proc html*(router: Router, page: Page, db: Db): string =
   ## The page as the data has it, in the router's layout, drawn so CSS follows its controls (see switches): the
   ## same with JavaScript, which draws it as the data changes, and without, whose page is this one.

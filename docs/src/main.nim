@@ -16,12 +16,16 @@ elif defined(appleCore):
 else:
   import router_platform_web
   writeSpa(router(), "build/docs", appLayout.themes, title = "Stack")
-  # the examples, a line each, its page and its id, for CI to take their pictures (see .github/workflows)
+  # the examples, a line each, its page and its id, for CI to take their pictures (see .github/workflows): a
+  # windowed one's page is its window's, and the line ends with "window", for a picture of the whole window
   var list = ""
   for p in primitives:
-    for e in p.examples: list.add "/" & p.name & " " & e.id & "\n"
+    for e in p.examples:
+      list.add(if windowed(p.name): "/window-" & e.id & " " & e.id & " window\n" else: "/" & p.name & " " & e.id & "\n")
   writeFile("build/examples.txt", list)
   when defined(apple):
     import router_platform_apple
-    writeApp(router(), "build/apple", appLayout.themes, title = "Stack", site = "https://k2on.github.io/stack/")
+    const docsSite {.strdefine.} = "https://k2on.github.io/stack/"
+      ## The site, whose pictures of the web the app shows: -d:docsSite=<URL> for another, as a preview
+    writeApp(router(), "build/apple", appLayout.themes, title = "Stack", site = docsSite)
     writeFile("build/apple/examples.txt", list)

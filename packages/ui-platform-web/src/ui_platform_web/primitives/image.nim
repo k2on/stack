@@ -20,4 +20,5 @@ proc html*(view: View, render: Render): string =
   let at = if n == "": " src=\"" & escapeAttribute(source) & "\"" else: " srcset=\"" & escapeAttribute(source) & " " & n & "x\""
   "<img" & at & " alt=\"" & escapeAttribute(view.prop("label")) & "\"" & attributes(view, "image") & ">"
 
-proc css*(): Css = @[("", @["display: block", "max-width: 100%", "height: auto"])]
+proc css*(): Css = @[("", @["display: block", "max-width: 100%", "max-height: 100%", "min-height: 0", "height: auto",
+                         "object-fit: contain"])]

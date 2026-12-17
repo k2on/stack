@@ -9,3 +9,7 @@ proc link*(to: string, child: View): View {.component.} =
   button(child, selection = "router/location", value = to).buttonStyle(borderless).foregroundStyle(accent)
 
 static: doAssert toProp(location) == "router/location"
+
+runnableExamples:
+  import ui, router
+  let view = link("/picker", text("picker"))

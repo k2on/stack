@@ -4,7 +4,8 @@
 //
 //   node shots.mjs <chrome> <site URL> <examples.txt> <folder>
 //
-// examples.txt has a line for each example, its page and its id, as the docs build writes it (docs/src/main.nim).
+// examples.txt has a line for each example, its page and its id, as the docs build writes it (docs/src/main.nim),
+// and "window" after them for an example that is a window's whole view, whose picture is the whole viewport, 2:1.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -47,13 +48,16 @@ await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-sch
 mkdirSync(folder, { recursive: true });
 let failed = 0;
 for (const line of readFileSync(list, 'utf8').split('\n').filter(Boolean)) {
-  const [page, id] = line.split(' ');
+  const [page, id, kind] = line.split(' ');
+  const window = kind === 'window';
+  await send('Emulation.setDeviceMetricsOverride', { width: 1000, height: window ? 500 : 800, deviceScaleFactor: 2, mobile: false });
   await send('Page.navigate', { url: new URL(page.slice(1) + '.html', site).href });
   // loaded, its images and fonts too, and the example's box, from the top of the page
   const box = await evaluate(`(async () => {
     for (let i = 0; i < 100 && document.readyState !== 'complete'; i++) await new Promise(r => setTimeout(r, 50));
     await document.fonts.ready;
     await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
+    if (${window}) return { x: 0, y: 0, width: innerWidth, height: innerHeight };
     const e = document.querySelector('.' + CSS.escape('accessibilityIdentifier-example-${id}'));
     if (!e) return null;
     const r = e.getBoundingClientRect();

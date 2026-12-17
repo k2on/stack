@@ -10,6 +10,7 @@ schema "docs":
 const native = when defined(appleCore): "swift" else: "html"
   ## The code of the platform the docs are drawn on, whose examples they draw themselves.
 
+
 proc staticParams*(): seq[string] =
   ## A page for each of ui's primitives, at /name.
   for p in primitives: result.add p.name
@@ -18,8 +19,9 @@ proc page*(db: Db, component: string): View =
   ## The primitive's name and doc, then, as shadcn's docs show a component, each example in a box of its own, all
   ## boxes the same shape, and its code in the language the picker above them chooses, under it. In the box the
   ## example is drawn here, centered, for Nim and this platform's code, and for another platform's is that
-  ## platform's picture of its box, with a picker under the box of the devices there are pictures from. The box
-  ## has an identifier, for CI to take its picture by (see FactServer), so every picture is the same shape.
+  ## platform's picture of its box; a windowed example's is always a picture, of its window (see windowed). Under
+  ## a picture of SwiftUI is a picker of the Apple devices. The box has an identifier, for CI to take its picture by
+  ## (see FactServer), so every picture is the same shape.
   let p = primitive(component)
   let shown = db.latest(language, "nim")
   let chosen = db.latest(device, "mac")
@@ -30,16 +32,17 @@ proc page*(db: Db, component: string): View =
     for e in p.examples:
       vstack(alignment = leading,
         vstack(
-          if shown in ["nim", native]:
+          if shown in ["nim", native] and not windowed(p.name):
             example(e.id).padding()
           else:
-            image(picture(e.id, chosen).source, "The example as " & picture(e.id, chosen).name & " draws it"))
+            image(picture(e.id, shown, chosen).source, "The example as " & picture(e.id, shown, chosen).name &
+                  " draws it"))
         .frame(maxWidth = infinity, maxHeight = infinity)
         .aspectRatio(2, 1)
         .accessibilityIdentifier("example-" & e.id),
-        if shown notin ["nim", native] and pictures(e.id).len > 1:
-          picker("Device", device, picture(e.id, chosen).device,
-            for d in pictures(e.id): option(d.device, d.name)).pickerStyle(segmented).fixedSize(),
+        if shown == "swift" and (shown != native or windowed(p.name)):
+          picker("Device", device, picture(e.id, shown, chosen).device,
+            for d in pictures(e.id, shown): option(d.device, d.name)).pickerStyle(segmented).fixedSize(),
         text(e.lines(shown).map(codeLine).join("\n")).fontDesign(monospaced)
           .padding()
           .frame(maxWidth = infinity, alignment = leading)))

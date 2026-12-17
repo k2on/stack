@@ -3,3 +3,13 @@
 import ui
 
 primitive sidebar(rows: varargs[View])
+
+runnableExamples:
+  import ui, router
+  let view = splitView(
+    sidebar(
+      link("/", text("Overview")),
+      section("Primitives",
+        link("/picker", text("picker")),
+        link("/toggle", text("toggle")))),
+    text("The page"))

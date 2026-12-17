@@ -28,6 +28,9 @@ proc html*(source: string, db: Db): Rule =
       render(view.children[1]) & "</div>", "splitView")))
 
 proc css*(): ClassCss = @[
+  # a stack with a split view in it takes all the room it has, as SwiftUI's does, a split view being as big as it
+  # can be: so a split view in a page's stack, as an example's window is, fills the page
+  (".vstack:has($), .hstack:has($)", @["flex-grow: 1", "align-self: stretch"]),
   # three columns: the sidebar, the button's (--toggle-area), the page. The page starts after the sidebar, below the
   # button's row, so with the sidebar collapsed it has the whole width.
   ("$", @["display: grid", "grid-template-columns: auto var(--toggle-area, 3.5rem) 1fr", "grid-template-rows: auto 1fr",

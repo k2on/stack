@@ -1,0 +1,13 @@
+import ui
+import ../examples
+
+proc staticParams*(): seq[string] =
+  ## A page for each example that is a window's whole view (see windowed), at /window-<its id>.
+  for p in primitives:
+    if windowed(p.name):
+      for e in p.examples: result.add "window-" & e.id
+
+proc page*(window: string): View =
+  ## The example alone, as a window's whole view, without the docs' sidebar around it (see the layout), so a split
+  ## view's is the only one: CI takes its picture, which the example's box on its primitive's page shows.
+  example(window["window-".len .. ^1])

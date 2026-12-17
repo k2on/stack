@@ -48,7 +48,8 @@ proc writePackage*(dir, name, library, main: string) =
   ## A Swift package for any Apple platform, in dir: the library <name>UI, with CoreView, for an app of any
   ## platform to show in its window; an executable, <name>, that does (swift run, on a Mac); and NimCore, the app's
   ## Nim core as C, which Swift builds for whatever it targets. main is the app's Nim file, built with -d:appleCore
-  ## so it exports its core (exportCore).
+  ## so it exports its core (exportCore), and with any flags in STACK_CORE_FLAGS, split at spaces, as
+  ## -d:pictureBranch=http://localhost:8792/ for a preview.
   let core = dir / "Sources" / "NimCore"
   removeDir(core)
   createDir(core / "include")
@@ -56,8 +57,9 @@ proc writePackage*(dir, name, library, main: string) =
   let nim = getCurrentCompilerExe()
   let cache = dir / ".nimcache"
   removeDir(cache)
-  if execShellCmd(quoteShellCommand([nim, "c", "--compileOnly", "--hints:off", "--app:staticlib", "--noMain",
-      "-d:release", "-d:appleCore", "--os:macosx", "--cpu:arm64", "--nimcache:" & cache, main])) != 0:
+  if execShellCmd(quoteShellCommand(@[nim, "c", "--compileOnly", "--hints:off", "--app:staticlib", "--noMain",
+      "-d:release", "-d:appleCore", "--os:macosx", "--cpu:arm64", "--nimcache:" & cache] &
+      getEnv("STACK_CORE_FLAGS").splitWhitespace & @[main])) != 0:
     raise newException(OSError, "couldn't compile the core: " & main)
   for f in walkFiles(cache / "*.c"): copyFile(f, core / f.extractFilename.replace("@", "_"))
   copyFile(nim.parentDir.parentDir / "lib" / "nimbase.h", core / "nimbase.h")

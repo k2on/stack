@@ -43,7 +43,9 @@ proc page*(path: string, view: View): Page = Page(path: path, view: proc (db: Db
 proc router*(pages: openArray[Page], layout: Layout = nil): Router = Router(pages: @pages, layout: layout)
 
 proc show*(router: Router, page: Page, db: Db): View =
-  ## The page as the data has it, in the layout.
+  ## The page as the data has it, in the layout, with the data at the page's path if it is at none, as a page
+  ## written ahead of time is drawn, so the layout knows which page it holds.
+  let db = if db.latest(location, "") == "": db.update(location.msg(page.path)) else: db
   result = page.view(db)
   if router.layout != nil: result = router.layout(db, result)
 
