@@ -1,26 +1,21 @@
 ## Syntax highlighting for a code block, in Nim, so every platform colors code alike, the web as it writes the page:
-## code in Nim, HTML or Swift as runs of text, each of a kind, which the platform colors. Simple: keywords, strings,
-## comments, numbers and types (a name that starts with a capital; in HTML, an attribute), not a parser.
+## code in Nim, HTML or Swift as runs of text, each of a kind, which the platform colors. After Tonsky's "everyone
+## is getting syntax highlighting wrong": few kinds, so each stands out, and none for what most code is, keywords,
+## names and calls. Constants (strings and numbers), comments, the names definitions introduce, and punctuation,
+## to dim. A lexer, not a parser: a definition is the name after a keyword that defines one.
 import std/strutils
 
 type
   TokenKind* = enum
-    plain, keyword, str, comment, number, typ
+    plain, constant, comment, definition, punctuation
   Token* = tuple[kind: TokenKind, text: string]
 
 const
-  nimKeywords = ["addr", "and", "as", "asm", "bind", "block", "break", "case", "cast", "concept", "const",
-    "continue", "converter", "defer", "discard", "distinct", "div", "do", "elif", "else", "end", "enum", "except",
-    "export", "finally", "for", "from", "func", "if", "import", "in", "include", "interface", "is", "isnot",
-    "iterator", "let", "macro", "method", "mixin", "mod", "nil", "not", "notin", "object", "of", "or", "out", "proc",
-    "ptr", "raise", "ref", "return", "shl", "shr", "static", "template", "try", "tuple", "type", "using", "var",
-    "when", "while", "xor", "yield", "true", "false"]
-  swiftKeywords = ["as", "associatedtype", "break", "case", "catch", "class", "continue", "default", "defer", "do",
-    "else", "enum", "extension", "fallthrough", "false", "fileprivate", "for", "func", "guard", "if", "import", "in",
-    "init", "inout", "internal", "is", "let", "nil", "open", "operator", "private", "protocol", "public", "repeat",
-    "return", "self", "Self", "some", "static", "struct", "subscript", "super", "switch", "throw", "throws", "true",
-    "try", "typealias", "var", "where", "while", "any", "async", "await", "@State", "@Binding", "@Environment",
-    "@ViewBuilder", "@MainActor", "@Observable"]
+  nimDefining = ["proc", "func", "method", "iterator", "template", "macro", "converter", "type", "let", "var",
+                 "const"]
+  swiftDefining = ["func", "struct", "class", "enum", "protocol", "let", "var", "typealias"]
+  marks = {'(', ')', '[', ']', '{', '}', ',', ';', ':', '.', '='}
+    ## punctuation
 
 proc add(tokens: var seq[Token], kind: TokenKind, text: string) =
   ## The run, joined to the last one if it is of the same kind.
@@ -48,8 +43,9 @@ proc quoted(code: string, i: int): int =
   min(j + 1, code.len)
 
 proc program(code: string, swift: bool): seq[Token] =
-  ## Nim's or Swift's: their comments, strings, numbers and words.
-  let keywords = if swift: @swiftKeywords else: @nimKeywords
+  ## Nim's or Swift's: their comments, strings, numbers, definitions and punctuation.
+  let defining = if swift: @swiftDefining else: @nimDefining
+  var defines = false  # the last word defines a name, the next one
   var i = 0
   while i < code.len:
     let c = code[i]
@@ -59,20 +55,22 @@ proc program(code: string, swift: bool): seq[Token] =
     elif swift and code.continuesWith("/*", i): j = code.until(i, "*/"); kind = comment
     elif not swift and code.continuesWith("#[", i): j = code.until(i, "]#"); kind = comment
     elif not swift and c == '#': j = code.lineEnd(i); kind = comment
-    elif code.continuesWith("\"\"\"", i): j = code.until(i + 3, "\"\"\""); kind = str
-    elif c == '"': j = code.quoted(i); kind = str
+    elif code.continuesWith("\"\"\"", i): j = code.until(i + 3, "\"\"\""); kind = constant
+    elif c == '"': j = code.quoted(i); kind = constant
     elif c in Digits:
       while j < code.len and code[j] in HexDigits + {'.', '_', 'x', 'X'}: inc j
-      kind = number
-    elif c in IdentStartChars or (swift and c == '@'):
+      kind = constant
+    elif c in IdentStartChars:
       while j < code.len and code[j] in IdentChars: inc j
       let word = code[i ..< j]
-      kind = if word in keywords: keyword elif word[0] in {'A'..'Z'}: typ else: plain
+      if defines: kind = definition
+      defines = word in defining
+    elif c in marks: kind = punctuation
     result.add(kind, code[i ..< j])
     i = j
 
 proc markup(code: string): seq[Token] =
-  ## HTML's: comments, and tags, their names as keywords, attributes as types and values as strings.
+  ## HTML's: comments, attribute values as constants, and a tag's brackets, slash and equals signs as punctuation.
   var i = 0
   while i < code.len:
     if code.continuesWith("<!--", i):
@@ -82,22 +80,20 @@ proc markup(code: string): seq[Token] =
     elif code[i] == '<' and i + 1 < code.len and code[i + 1] in Letters + {'/', '!'}:
       var j = i + 1
       if code[j] in {'/', '!'}: inc j
-      result.add(plain, code[i ..< j])
-      i = j
-      while j < code.len and code[j] in IdentChars + {'-'}: inc j
-      result.add(keyword, code[i ..< j])
+      result.add(punctuation, code[i ..< j])
       i = j
       while i < code.len and code[i] != '>':
         j = i + 1
-        if code[i] in IdentStartChars:
-          while j < code.len and code[j] in IdentChars + {'-', ':'}: inc j
-          result.add(typ, code[i ..< j])
-        elif code[i] in {'"', '\''}:
+        if code[i] in {'"', '\''}:
           let close = code.find(code[i], i + 1)
           j = if close < 0: code.len else: close + 1
-          result.add(str, code[i ..< j])
+          result.add(constant, code[i ..< j])
+        elif code[i] in {'=', '/'}: result.add(punctuation, code[i ..< j])
         else: result.add(plain, code[i ..< j])
         i = j
+      if i < code.len:
+        result.add(punctuation, ">")
+        inc i
     else:
       let j = code.find('<', i + 1)
       let stop = if j < 0: code.len else: j
