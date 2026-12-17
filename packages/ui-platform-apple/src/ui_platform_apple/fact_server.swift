@@ -4,12 +4,70 @@
 //   curl localhost:8765 -d '{"a": "router/location", "v": "/spacer"}'        one fact, of the app (entity 0)
 //   curl localhost:8765 -d '[{"e": 0, "a": "docs/chosenTheme", "v": "mono"}]' several, as one message
 //   curl localhost:8765                                                      the path shown
+//   curl -o p.png localhost:8765/snapshot/example?scale=2 -d '...'          a picture of a view, after the facts
+//                                                                            (its pixels to a point in X-Scale)
+//
+// A picture is of a view with an accessibility identifier (see .identified), drawn by the app itself, so it needs
+// no screen, and is taken once the view's images have loaded and two pictures 0.1s apart are the same, as when an
+// animation is over: a script can send a page's facts and have its picture in one request.
 //
 // It listens on localhost only, on port 8765 or STACK_FACTS_PORT (SIMCTL_CHILD_STACK_FACTS_PORT for a simulator,
 // which shares the Mac's localhost). Release builds have none of it.
 
 #if DEBUG
 import Network
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+/// What the fact server's pictures need of the views: where those with an identifier are in their window, and how
+/// many images are loading (see .identified and ImageLoading).
+@MainActor enum Snapshots {
+    static var frames: [String: CGRect] = [:]
+    static var loading = 0
+
+    /// A picture of the view with the identifier, as PNG, and its pixels to a point: scale's on iOS, and on a Mac
+    /// its screen's.
+    /// nil when the view isn't in a window.
+    static func picture(_ identifier: String, scale: CGFloat) -> (png: Data, scale: CGFloat)? {
+        guard let frame = frames[identifier], frame.width > 0, frame.height > 0 else { return nil }
+        #if os(macOS)
+        // the window as the window server has it: AppKit's own drawing (cacheDisplay) leaves out SwiftUI's text. An
+        // app may picture its own windows without asking; the SDK hides the function, which is still there.
+        guard let window = NSApp.mainWindow ?? NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
+              let view = window.contentView, let screen = window.screen ?? NSScreen.main,
+              let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        typealias Create = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        let create = unsafeBitCast(symbol, to: Create.self)
+        // SwiftUI's global space is the window's, from its top left; the image's, the screen's, from the top left
+        let inWindow = view.isFlipped ? frame : CGRect(x: frame.minX, y: view.bounds.height - frame.maxY,
+                                                       width: frame.width, height: frame.height)
+        let rect = inWindow.intersection(view.bounds).integral
+        guard !rect.isEmpty else { return nil }
+        let onScreen = window.convertToScreen(view.convert(CGRect(x: rect.minX, y: view.isFlipped ? rect.maxY : rect.minY,
+                                                                   width: rect.width, height: rect.height), to: nil))
+        let fromTop = CGRect(x: onScreen.minX, y: screen.frame.maxY - onScreen.maxY, width: rect.width, height: rect.height)
+        // kCGWindowListOptionIncludingWindow, kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution
+        guard let image = create(fromTop, 1 << 3, UInt32(window.windowNumber), 1 | 1 << 3)?.takeRetainedValue()
+        else { return nil }
+        guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return nil }
+        return (png, CGFloat(image.width) / rect.width)
+        #else
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return nil }
+        let rect = frame.intersection(window.bounds).integral
+        guard !rect.isEmpty else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        let png = UIGraphicsImageRenderer(bounds: rect, format: format).pngData { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        return (png, scale)
+        #endif
+    }
+}
 
 @MainActor enum FactServer {
     private static var listener: NWListener?
@@ -60,7 +118,24 @@ import Network
                     receive(connection, request, core)
                     return
                 }
-                respond(connection, answer(Data(body.prefix(length)), core))
+                let answered = answer(Data(body.prefix(length)), core)
+                // GET or POST /snapshot/<identifier>?scale=<n>: after the facts, a picture of the view
+                let target = head.split(separator: "\r\n").first?.split(separator: " ").dropFirst().first ?? "/"
+                guard target.hasPrefix("/snapshot/"), answered.status.hasPrefix("200"),
+                      let url = URLComponents(string: String(target)) else {
+                    respond(connection, answered.status, "text/plain; charset=utf-8", Data(answered.text.utf8))
+                    return
+                }
+                let identifier = String(url.path.dropFirst("/snapshot/".count))
+                let scale = url.queryItems?.first { $0.name == "scale" }?.value.flatMap { Double($0) } ?? 2
+                snapshot(identifier, scale: CGFloat(scale)) { picture in
+                    if let picture {
+                        respond(connection, "200 OK", "image/png", picture.png,
+                                ["X-Scale: \(Int(picture.scale.rounded()))"])
+                    }
+                    else { respond(connection, "404 Not Found", "text/plain; charset=utf-8",
+                                   Data("no view \(identifier) in a window\n".utf8)) }
+                }
             }
         }
     }
@@ -92,10 +167,30 @@ import Network
         return .int(n.intValue)
     }
 
-    private static func respond(_ connection: NWConnection, _ answer: (status: String, text: String)) {
-        let response = "HTTP/1.1 \(answer.status)\r\nContent-Type: text/plain; charset=utf-8\r\n" +
-            "Content-Length: \(answer.text.utf8.count)\r\nConnection: close\r\n\r\n\(answer.text)"
-        connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
+    /// The picture of the view once it's settled: its images loaded and two pictures 0.1s apart the same, or
+    /// what there is after 10s. Its scale is in the answer's X-Scale.
+    private static func snapshot(_ identifier: String, scale: CGFloat, tries: Int = 0, last: Data? = nil,
+                                 done: @escaping ((png: Data, scale: CGFloat)?) -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            MainActor.assumeIsolated {
+                let picture = Snapshots.loading > 0 ? nil : Snapshots.picture(identifier, scale: scale)
+                if let picture, picture.png == last {
+                    done(picture)
+                } else if tries >= 100 {
+                    done(picture ?? Snapshots.picture(identifier, scale: scale))
+                } else {
+                    snapshot(identifier, scale: scale, tries: tries + 1, last: picture?.png, done: done)
+                }
+            }
+        }
+    }
+
+    private static func respond(_ connection: NWConnection, _ status: String, _ type: String, _ body: Data,
+                                _ headers: [String] = []) {
+        var response = Data(("HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\n" + headers.map { $0 + "\r\n" }.joined() +
+            "Content-Length: \(body.count)\r\nConnection: close\r\n\r\n").utf8)
+        response.append(body)
+        connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
     }
 }
 #endif

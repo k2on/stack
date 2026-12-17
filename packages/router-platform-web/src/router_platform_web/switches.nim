@@ -1,43 +1,41 @@
 ## State without JavaScript: what a page's pickers and toggles switch, drawn so CSS follows them.
 ##
-## A picker is a <select> and a toggle a checkbox, and the browser keeps which option is chosen and whether a box is
-## checked, which CSS can read anywhere on the page (:has(option:checked)). So the page is drawn once for each value
-## each of its controls can set (a picker's options, a toggle's on and off), the data otherwise the same, and the
-## views that differ are drawn so CSS shows the right one:
+## A picker is a <select> or radio buttons and a toggle a checkbox, and the browser keeps which option is chosen and
+## whether a box is checked, which CSS can read anywhere on the page (:has(option:checked)). So the page is drawn for
+## each state its controls can set, the values of all of them together (a picker's options, a toggle's on and off;
+## a control that only shows in some states, as one under another's choice, counts too), and merged into one page
+## that CSS turns into the one chosen:
 ##
-## - a view whose modifiers differ only in their values, as a theme's, is drawn once, with a class of its own (a
-##   switch-...), and the CSS of the classes the other values give it applies to that class while that value is
-##   chosen;
-## - a view that differs otherwise, as a text's words, is drawn once for each value, in the options' order, each with
-##   a class saying which (a when-...), and CSS hides each while its value isn't chosen.
+## - where the states draw a view alike but for its modifiers' values, as a theme's, the view is drawn once, as the
+##   data has it, with a class of its own (a switch-...), and the CSS of the classes another state gives it applies
+##   to that class in that state;
+## - where they draw it otherwise, as a text's words, it is drawn once for each way they draw it, each with a class
+##   (a when-...) that CSS hides it by in the states that draw it otherwise.
 ##
 ## The app, with JavaScript, draws the same, so what it shows and the page it starts from are the same views: a
 ## control's change still goes to the core as a fact, and the core's new view only confirms what CSS already shows.
-## Without it, the choice lasts until the page is left, as a form's does.
-##
-## Each attribute is drawn on its own, the others as the data has them; one that changes what another already
-## changes, or that would draw its own control more than once, is left to the app.
-import std/[algorithm, sequtils, strutils, tables]
+## Without it, the choice lasts until the page is left, as a form's does. A control that changes nothing is left
+## out, and one that would be drawn twice, in two of the ways a view is drawn, is left to the app.
+import std/[algorithm, sequtils, strutils]
 import data, ui, ui_platform_web
 
 type
-  Step = tuple[modifier, child: int]
-    ## A way down the tree: a child (modifier -1), or a child of a modifier, as a toolbar's item.
-  Path = seq[Step]
-  Change = object
-    path: Path
-    structural: bool
-    classes: seq[string]  ## for a change of values: the classes the changed modifiers give
-    at: int               ## and the last of them, which the view's switch class goes after
   Control = object
-    attribute, current: string
-    values: seq[string]
-    conditions: seq[string]  ## a CSS selector for each value, matching while it's chosen
+    attribute: string
+    values: seq[string]      ## in the control's order
+    current: int             ## the data's
+    conditions: seq[string]  ## a CSS selector for each value, matching the control while it's chosen
   Switched* = object
     ## A page drawn for its controls: the view to draw, and what its CSS needs.
     view*: View
-    hidden: seq[(string, string)]       ## (a when- class, the condition its view shows on)
-    restyled: seq[(string, string, seq[string])]  ## (a switch- class, a condition, the classes it then has)
+    hidden: seq[(string, string)]                  ## (a when- class, the :root selector of the states it shows in)
+    restyled: seq[(string, string, seq[string])]   ## (a switch- class, a :root selector, the classes it has then)
+  Merge = object
+    controls: seq[Control]
+    combos: seq[seq[int]]    ## each state: a value's index for each control
+    current: seq[int]        ## the data's state
+    hidden: seq[(string, string)]
+    restyled: seq[(string, string, seq[string])]
 
 proc digest(s: string): string =
   ## A short name for s, the same natively and in JavaScript.
@@ -45,156 +43,201 @@ proc digest(s: string): string =
   for c in s: h = h * 33 + uint32(ord(c))
   $(h mod 1_000_000)
 
-proc token(s: string): string =
-  ## s as part of a class name.
-  for c in s: result.add (if c in IdentChars or c == '-': c else: '_')
-
 proc cssString(s: string): string = "\"" & s.multiReplace(("\\", "\\\\"), ("\"", "\\\"")) & "\""
 
-proc at(v: View, path: Path): View =
-  result = v
-  for (m, c) in path: result = if m < 0: result.children[c] else: result.modifiers[m].children[c]
+proc each(v: View, f: proc (v: View)) =
+  f(v)
+  for c in v.children: each(c, f)
+  for m in v.modifiers:
+    for c in m.children: each(c, f)
 
-proc each(v: View, path: Path, f: proc (v: View, path: Path)) =
-  f(v, path)
-  for i, c in v.children: each(c, path & (-1, i), f)
-  for m, md in v.modifiers:
-    for i, c in md.children: each(c, path & (m, i), f)
-
-proc controls(v: View): seq[Control] =
+proc controlsIn(v: View): seq[Control] =
   ## The pickers and toggles in the view that set an attribute, the first of each attribute's.
-  var seen: seq[string]
   var found: seq[Control]
-  each(v, @[], proc (x: View, path: Path) =
+  each(v, proc (x: View) =
     let a = x.prop("selection")
-    if a == "" or a in seen: return
+    if a == "" or found.anyIt(it.attribute == a): return
+    var c = Control(attribute: a)
     if x.kind == "picker":
-      seen.add a
-      var c = Control(attribute: a, current: x.prop("value"))
+      let radios = x.modifiers.anyIt(it.name == "pickerStyle" and it.prop("style") == "segmented")
       for o in x.children:
         c.values.add o.prop("value")
-        c.conditions.add "select[data-selection=" & cssString(a) & "] option[value=" & cssString(o.prop("value")) &
-                         "]:checked"
-      found.add c
+        c.conditions.add(
+          if radios: "input[type=radio][data-selection=" & cssString(a) & "][value=" & cssString(o.prop("value")) & "]:checked"
+          else: "select[data-selection=" & cssString(a) & "] option[value=" & cssString(o.prop("value")) & "]:checked")
     elif x.kind == "toggle":
-      seen.add a
-      let on = if x.prop("on") == "": "true" else: x.prop("on")
-      let off = if x.prop("off") == "": "false" else: x.prop("off")
       let box = "input[type=checkbox][data-selection=" & cssString(a) & "]"
-      found.add Control(attribute: a, current: x.prop("value"), values: @[on, off],
-                        conditions: @[box & ":checked", box & ":not(:checked)"]))
+      c.values = @[(if x.prop("on") == "": "true" else: x.prop("on")), (if x.prop("off") == "": "false" else: x.prop("off"))]
+      c.conditions = @[box & ":checked", box & ":not(:checked)"]
+    else: return
+    c.current = max(0, c.values.find(x.prop("value")))
+    found.add c)
   found
 
-proc controlFor(v: View, attribute: string): bool =
-  v.kind in ["picker", "toggle"] and v.prop("selection") == attribute
-
-proc diff(a, b: View, attribute: string, path: Path, changes: var seq[Change]) =
-  ## Where b differs from a, a's control for the attribute aside: what it shows chosen is the browser's.
-  if a == b or (controlFor(a, attribute) and controlFor(b, attribute)): return
-  var same = a.kind == b.kind and a.props == b.props and a.children.len == b.children.len and
-             a.modifiers.len == b.modifiers.len
-  if same:
-    for i in 0 ..< a.modifiers.len:
-      if a.modifiers[i].name != b.modifiers[i].name or a.modifiers[i].children.len != b.modifiers[i].children.len:
-        same = false
-  var changed: seq[int]
-  if same:
-    for i in 0 ..< a.modifiers.len:
-      if a.modifiers[i].props != b.modifiers[i].props or a.modifiers[i].inherited != b.modifiers[i].inherited:
-        # a title, a frame's or a toolbar's box: drawn as more than a class
-        if a.modifiers[i].name in ["navigationTitle", "frame", "toolbar"]: same = false
-        else: changed.add i
-  if not same:
-    changes.add Change(path: path, structural: true)
-    return
-  if changed.len > 0:
-    changes.add Change(path: path, classes: changed.mapIt(class(b.modifiers[it])).filterIt(it != ""), at: changed[^1])
-  for i in 0 ..< a.children.len: diff(a.children[i], b.children[i], attribute, path & (-1, i), changes)
-  for m in 0 ..< a.modifiers.len:
-    for i in 0 ..< a.modifiers[m].children.len:
-      diff(a.modifiers[m].children[i], b.modifiers[m].children[i], attribute, path & (m, i), changes)
-
-proc within(p, q: Path): bool =
-  ## Whether p is q or inside it.
-  p.len >= q.len and p[0 ..< q.len] == q
-
-type Plan = object
-  base: View
-  alternatives: Table[seq[Step], (string, seq[View])]  ## a structural change's path: (its attribute, a view each)
-  marks: Table[seq[Step], seq[(int, string)]]          ## a view's switch classes: (after which modifier, class)
-
-proc build(plan: Plan, v: View, path: Path): View
-
-proc kids(plan: Plan, views: seq[View], path: Path, m: int): seq[View] =
-  ## The views given, a structural change's as its views side by side, each with its when- class.
-  for i, k in views:
-    let p = path & (m, i)
-    if p in plan.alternatives:
-      let (attribute, alts) = plan.alternatives[p]
-      let ctl = controls(plan.base).filterIt(it.attribute == attribute)[0]
-      for j, alt in alts:
-        var a = alt
-        a.modifiers.add Modifier(name: "when", props: @[("value", token(attribute) & "-" & token(ctl.values[j]))])
-        result.add a
-    else: result.add build(plan, k, p)
-
-proc build(plan: Plan, v: View, path: Path): View =
-  ## The view with its changes drawn: its children's, and its switch classes, each after the modifiers it changes.
+proc plain(v: View, attributes: seq[string]): View =
+  ## The view without its controls' values for the attributes: what they show chosen is the browser's.
   result = v
-  result.children = kids(plan, v.children, path, -1)
-  for m in 0 ..< result.modifiers.len:
-    result.modifiers[m].children = kids(plan, v.modifiers[m].children, path, m)
-  if path in plan.marks:
-    for (after, mark) in plan.marks[path].sortedByIt(-it[0]):
-      result.modifiers.insert(Modifier(name: "switch", props: @[("value", mark["switch-".len .. ^1])]), after + 1)
+  if v.kind in ["picker", "toggle"] and v.prop("selection") in attributes:
+    result.props = v.props.filterIt(it[0] != "value")
+  result.children = v.children.mapIt(plain(it, attributes))
+  for m in result.modifiers.mitems: m.children = m.children.mapIt(plain(it, attributes))
+
+proc shape(v: View): string =
+  ## What two views must share to be merged as one: all but their modifiers' values, except a title's, a frame's or
+  ## a toolbar's, which are drawn as more than a class.
+  result = v.kind & $v.props & "|" & $v.children.len
+  for m in v.modifiers:
+    result.add "|" & m.name & ":" & $m.children.len
+    if m.name in ["navigationTitle", "frame", "toolbar"]: result.add $m.props
+
+proc condition(m: Merge, states: seq[int]): string =
+  ## A :root selector matching in the states given and only them: a :has() for each control they don't leave free,
+  ## or, where they aren't every mix of their values, a :has() of each control's value for each state.
+  var sets = newSeq[seq[int]](m.controls.len)
+  for s in states:
+    for k, i in m.combos[s]:
+      if i notin sets[k]: sets[k].add i
+  var count = 1
+  for s in sets: count *= s.len
+  result = ":root"
+  if count == states.len:
+    for k, s in sets:
+      if s.len < m.controls[k].values.len:
+        result.add ":has(" & s.sorted.mapIt(m.controls[k].conditions[it]).join(", ") & ")"
+  else:
+    var each: seq[string]
+    for s in states:
+      var one = ""
+      for k, i in m.combos[s]: one.add ":has(" & m.controls[k].conditions[i] & ")"
+      each.add one
+    result.add ":is(" & each.join(", ") & ")"
+
+proc merge(m: var Merge, views, plains: seq[View], states: seq[int]): seq[View]
+
+proc mergeKids(m: var Merge, kids, plainKids: seq[seq[View]], states: seq[int]): seq[View] =
+  ## Children the states have alike in number, each merged across them.
+  if kids.len == 0: return
+  for i in 0 ..< kids[0].len:
+    result.add merge(m, kids.mapIt(it[i]), plainKids.mapIt(it[i]), states)
+
+proc nearest(m: Merge, states: seq[int]): int =
+  ## Which of the states is most like the data's: the one each view is drawn as, the others switched to by CSS. The
+  ## order of what's drawn is the controls', whatever the data's state, so the app's view of another state changes
+  ## only what it must of the page.
+  var best = -1
+  for i, s in states:
+    let alike = toSeq(0 ..< m.current.len).countIt(m.combos[s][it] == m.current[it])
+    if best < 0 or alike > best:
+      best = alike
+      result = i
+
+proc merge(m: var Merge, views, plains: seq[View], states: seq[int]): seq[View] =
+  ## The view each state draws (views; plains, without their controls' values) as the views of one page.
+  if plains.allIt(it == plains[0]): return @[views[m.nearest(states)]]
+  # the ways the states draw it, in the order of the states that first do
+  var ways: seq[(string, seq[int])]
+  for i, p in plains:
+    let s = shape(p)
+    var found = false
+    for w in ways.mitems:
+      if w[0] == s:
+        w[1].add i
+        found = true
+    if not found: ways.add (s, @[i])
+  if ways.len > 1:
+    for (_, at) in ways:
+      let state = m.condition(at.mapIt(states[it]))
+      let cls = "when-" & digest(state)
+      if (cls, state) notin m.hidden: m.hidden.add (cls, state)
+      for v in merge(m, at.mapIt(views[it]), at.mapIt(plains[it]), at.mapIt(states[it])):
+        var tagged = v
+        tagged.modifiers.add Modifier(name: "when", props: @[("value", cls["when-".len .. ^1])])
+        result.add tagged
+    return
+  # one way: the view as the state most like the data's draws it, its modifiers' classes switched for the others
+  let r = m.nearest(states)
+  var v = views[r]
+  v.children = mergeKids(m, views.mapIt(it.children), plains.mapIt(it.children), states)
+  for k in 0 ..< v.modifiers.len:
+    v.modifiers[k].children = mergeKids(m, views.mapIt(it.modifiers[k].children),
+                                        plains.mapIt(it.modifiers[k].children), states)
+  var changed: seq[int]
+  for k in 0 ..< v.modifiers.len:
+    if views.anyIt(it.modifiers[k].props != views[r].modifiers[k].props or
+                   it.modifiers[k].inherited != views[r].modifiers[k].inherited): changed.add k
+  if changed.len > 0:
+    let mark = "switch-" & digest(shape(plains[0]) & $changed & $states)
+    let first = changed.mapIt(class(views[r].modifiers[it])).filterIt(it != "")
+    # the states that give it other classes, each set of classes once
+    var groups: seq[(seq[string], seq[int])]
+    for i, x in views:
+      let classes = changed.mapIt(class(x.modifiers[it])).filterIt(it != "")
+      if classes == first: continue
+      var found = false
+      for g in groups.mitems:
+        if g[0] == classes:
+          g[1].add states[i]
+          found = true
+      if not found: groups.add (classes, @[states[i]])
+    for (classes, at) in groups: m.restyled.add (mark, m.condition(at), classes)
+    v.modifiers.insert(Modifier(name: "switch", props: @[("value", mark["switch-".len .. ^1])]), changed[^1] + 1)
+  @[v]
 
 proc switched*(show: proc (db: Db): View, db: Db): Switched =
   ## The view the data shows, drawn for its controls (see the top of this file).
   let base = show(db)
-  # each control's views for its values, and where they differ from the data's
-  var alternatives: Table[seq[Step], (string, seq[View])]  # a structural change's path: (attribute, a view each)
-  var marks: Table[seq[Step], seq[(int, string)]]           # a view's switch classes: (after which modifier, class)
-  var taken: seq[Path]                                       # the structural changes so far
-  var classTaken: seq[Path]
-  for c in controls(base):
-    var views: seq[View]
-    var changes: seq[seq[Change]]
-    for v in c.values:
-      let view = if v == c.current: base else: show(db.update(attributeNamed[string](c.attribute).msg(v)))
-      views.add view
-      var found: seq[Change]
-      if v != c.current: diff(base, view, c.attribute, @[], found)
-      changes.add found
-    let all = changes.concat
-    # what the attribute changes, if it's its own: a view drawn once for each value isn't the root, holds no control
-    # and is in no other such view and holds none, nor a view another switches the classes of, as those would be
-    # drawn in one of its views only; a view whose classes it switches is in none
-    var own = true
-    for ch in all:
-      if ch.structural:
-        if ch.path.len == 0 or controls(base.at(ch.path)).len > 0 or
-           taken.anyIt(within(it, ch.path) or within(ch.path, it)) or classTaken.anyIt(within(it, ch.path)):
-          own = false
-      elif taken.anyIt(within(ch.path, it)): own = false
-    if not own: continue
-    for i, found in changes:
-      for ch in found:
-        if ch.structural:
-          if ch.path notin alternatives:
-            alternatives[ch.path] = (c.attribute, views.mapIt(it.at(ch.path)))
-            taken.add ch.path
-            for j, v in c.values:
-              let hide = ("when-" & token(c.attribute) & "-" & token(v), c.conditions[j])
-              if hide notin result.hidden: result.hidden.add hide
-        else:
-          let mark = "switch-" & token(c.attribute) & "-" & digest($ch.path & ch.classes.join(" "))
-          marks.mgetOrPut(ch.path, @[]).add (ch.at, mark)
-          classTaken.add ch.path
-          result.restyled.add (mark, c.conditions[i], ch.classes)
-  result.view = build(Plan(base: base, alternatives: alternatives, marks: marks), base, @[])
+  proc set(d: Db, c: Control, i: int): Db = d.update(attributeNamed[string](c.attribute).msg(c.values[i]))
+  proc others(c: Control): seq[int] = toSeq(0 ..< c.values.len).filterIt(it != c.current)
+  # the controls: the data's view's, and those a state of one of them shows that it doesn't
+  let inBase = controlsIn(base)
+  var controls = inBase
+  for c in inBase:
+    for i in others(c):
+      for d in controlsIn(show(set(db, c, i))):
+        if not controls.anyIt(it.attribute == d.attribute): controls.add d
+  # those that change something: alone, or, for one the data's view doesn't show, under the one that shows it
+  var kept: seq[Control]
+  for c in controls:
+    if not inBase.anyIt(it.attribute == c.attribute): kept.add c
+    else:
+      let p = plain(base, @[c.attribute])
+      for i in others(c):
+        if plain(show(set(db, c, i)), @[c.attribute]) != p:
+          kept.add c
+          break
+  if kept.len == 0: return Switched(view: base)
+  # every state, merged, until no control is drawn twice
+  while true:
+    var m = Merge(controls: kept, combos: @[newSeq[int]()], current: kept.mapIt(it.current))
+    for c in kept:
+      var next: seq[seq[int]]
+      for combo in m.combos:
+        for i in 0 ..< c.values.len: next.add combo & i
+      m.combos = next
+    let attributes = kept.mapIt(it.attribute)
+    var views, plains: seq[View]
+    for combo in m.combos:
+      var d = db
+      for k, i in combo:
+        if i != kept[k].current: d = set(d, kept[k], i)
+      let v = show(d)
+      views.add v
+      plains.add plain(v, attributes)
+    let merged = merge(m, views, plains, toSeq(0 ..< m.combos.len))
+    var twice: seq[string]
+    if merged.len == 1:
+      var seen: seq[string]
+      each(merged[0], proc (x: View) =
+        let a = x.prop("selection")
+        if x.kind in ["picker", "toggle"] and a in attributes:
+          if a in seen: twice.add a else: seen.add a)
+    else: twice = attributes  # the page itself drawn more than once: none of it
+    if twice.len == 0: return Switched(view: merged[0], hidden: m.hidden, restyled: m.restyled)
+    kept = kept.filterIt(it.attribute notin twice)
+    if kept.len == 0: return Switched(view: base)
 
 proc classes*(s: Switched): seq[string] =
-  ## The classes the page has once a control is switched, for its stylesheet to have their rules.
+  ## The classes the page has in another state, for its stylesheet to have their rules.
   for (_, _, cs) in s.restyled:
     for c in cs:
       if c notin result: result.add c
@@ -221,20 +264,20 @@ proc classAt(sel, cls: string, start: int): int =
     i = sel.find("." & cls, i + 1)
   -1
 
-proc restyle(sel, cls, condition, mark: string): string =
-  ## A selector that matches what sel does, with the switch- class while the condition holds in place of the
-  ## class: :root:has(.c), the page's, holds with it; .c is the element's. "" for any other place of .c, as inside
+proc restyle(sel, cls, state, mark: string): string =
+  ## A selector that matches what sel does, with the switch- class in the state (a :root selector) in place of the
+  ## class: :root:has(.c), the page's, is the state's; .c is the element's. "" for any other place of .c, as inside
   ## another :has(), which can't hold one.
-  result = sel.replace(":root:has(." & cls & ")", ":root:has(" & condition & ")")
+  result = sel.replace(":root:has(." & cls & ")", state)
   var i = classAt(result, cls, 0)
   while i >= 0:
     if result[0 ..< i].count("(") != result[0 ..< i].count(")"): return ""
-    let by = ":is(:root:has(" & condition & ") ." & mark & ")"
+    let by = ":is(" & state & " ." & mark & ")"
     result = result[0 ..< i] & by & result[i + cls.len + 1 .. ^1]
     i = classAt(result, cls, i + by.len)
 
-proc restyled(css, cls, condition, mark: string): string =
-  ## css's rules for the class, as they apply to the switch- class while the condition holds.
+proc restyled(css, cls, state, mark: string): string =
+  ## css's rules for the class, as they apply to the switch- class in the state.
   var i = 0
   while i < css.len:
     while i < css.len and css[i] in Whitespace: inc i
@@ -249,7 +292,7 @@ proc restyled(css, cls, condition, mark: string): string =
         if css[close] == '{': inc depth
         elif css[close] == '}': dec depth
         inc close
-      let inner = restyled(css[open + 1 ..< close - 1], cls, condition, mark)
+      let inner = restyled(css[open + 1 ..< close - 1], cls, state, mark)
       if inner.strip != "": result.add prelude & " {\n" & inner.indent(2) & "}\n"
       i = close
     else:
@@ -257,15 +300,15 @@ proc restyled(css, cls, condition, mark: string): string =
       var selectors: seq[string]
       for s in splitTop(prelude):
         if classAt(s, cls, 0) >= 0:
-          let r = restyle(s, cls, condition, mark)
+          let r = restyle(s, cls, state, mark)
           if r != "": selectors.add r
       if selectors.len > 0: result.add selectors.join(", ") & " " & css[open .. close].strip & "\n"
       i = close + 1
 
 proc stylesheet*(s: Switched, css: string): string =
   ## The rules that make the page follow its controls: css is the rest of its stylesheet, whose rules for the
-  ## classes a switch gives are applied to its switch- class while it's chosen.
-  for (cls, condition) in s.hidden:
-    result.add ":root:not(:has(" & condition & ")) ." & cls & " { display: none !important }\n"
-  for (mark, condition, classes) in s.restyled:
-    for cls in classes: result.add restyled(css, cls, condition, mark)
+  ## classes a state gives are applied to the switch- class in that state.
+  for (cls, state) in s.hidden:
+    if state != ":root": result.add ":root:not(" & state & ") ." & cls & " { display: none !important }\n"
+  for (mark, state, classes) in s.restyled:
+    for cls in classes: result.add restyled(css, cls, state, mark)

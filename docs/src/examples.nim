@@ -98,3 +98,34 @@ proc primitive*(name: string): PrimitiveDoc =
   for p in primitives:
     if p.name == name: return p
   raise newException(KeyError, "no primitive " & name)
+
+type Picture* = tuple[device, name, source: string]
+  ## A picture of an example as a platform draws it: the device's id and name, and the image's source.
+
+const shotFiles = block:
+  # the pictures CI took (see .github/workflows/apple.yml), device/file, in build/shots when the docs are built
+  var files: seq[string]
+  for _, device in walkDir(parentDir(currentSourcePath()) / ".." / ".." / "build" / "shots"):
+    for _, f in walkDir(device):
+      if f.endsWith(".png"): files.add device.extractFilename & "/" & f.extractFilename
+  files.sort()
+  files
+
+const devices = [("mac", "Mac"), ("iphone", "iPhone"), ("ipad", "iPad")]
+
+proc pictures*(id: string): seq[Picture] =
+  ## The example as the other platform draws it: in the Apple app, the web's picture, on the docs' site; on the web,
+  ## each Apple device's there is, which the docs build copies to the site's shots/.
+  when defined(appleCore):
+    @[("web", "the web", "shots/web/" & id & "@2x.png")]
+  else:
+    for (device, name) in devices:
+      for f in shotFiles:
+        if f.startsWith(device & "/" & id & "@"): result.add (device, name, "shots/" & f)
+
+proc picture*(id, device: string): Picture =
+  ## The device's picture of the example, or the first there is.
+  let all = pictures(id)
+  for p in all:
+    if p.device == device: return p
+  if all.len > 0: all[0] else: ("", "", "")

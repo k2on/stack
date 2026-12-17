@@ -28,7 +28,7 @@ proc menu(picker: string): string =
     at = k
   let shown = if options.len == 0: title
               else: "([" & options.join(", ") & "] as [String: String])[" & value & "] ?? " & value
-  "Menu {\n" & picker.replace(".pickerStyle(.menu)", ".pickerStyle(.inline)").indent(4) &
+  "Menu {\n" & (picker & "\n.pickerStyle(.inline)").indent(4) &
     "\n} label: {\n    Text(verbatim: " & shown & ")\n}"
 
 proc swift*(props: Props, children: seq[string]): string =

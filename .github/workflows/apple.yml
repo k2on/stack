@@ -1,7 +1,8 @@
 name: Apple
 
+# Run by the Docs workflow, whose site shows the pictures of the examples these jobs take, and by hand.
 on:
-  push:
+  workflow_call:
   workflow_dispatch:
 
 env:
@@ -65,6 +66,8 @@ jobs:
           EOF
           screencapture -x -o -l "$(swift "$RUNNER_TEMP/window.swift" Stack)" "$GITHUB_WORKSPACE/macos-window.png"
           screencapture -x "$GITHUB_WORKSPACE/macos.png"
+          # and a picture of each example, for the docs' site
+          "$GITHUB_WORKSPACE/repo/.github/apple/pictures.sh" examples.txt "$GITHUB_WORKSPACE/pictures/mac"
       # The same views written by hand in plain SwiftUI, with none of the generated code or the theme around them,
       # to compare: what looks different in the app but not here comes from us.
       - name: Run a plain SwiftUI app, and screenshots of both in light and dark
@@ -102,6 +105,10 @@ jobs:
           path: |
             macos*.png
             plain*.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: example-pictures-mac
+          path: pictures
 
   # The same app on iOS, in the simulator: an iPhone, where the split view collapses to a stack, and an iPad, with
   # the plain SwiftUI app beside each.
@@ -176,6 +183,11 @@ jobs:
                 sleep 10
                 xcrun simctl io "$id" screenshot \
                   "$GITHUB_WORKSPACE/ios-$(echo "$kind" | tr A-Z a-z)-$(echo "$app" | tr A-Z a-z)$suffix.png"
+                # and in the light, a picture of each example, for the docs' site
+                if [ "$app" = Stack ] && [ "$appearance" = light ]; then
+                  "$GITHUB_WORKSPACE/repo/.github/apple/pictures.sh" "$GITHUB_WORKSPACE/apple/examples.txt" \
+                    "$GITHUB_WORKSPACE/pictures/$(echo "$kind" | tr A-Z a-z)"
+                fi
                 xcrun simctl terminate "$id" "$bundle"
               done
             done
@@ -186,3 +198,8 @@ jobs:
         with:
           name: ios-screenshots
           path: ios-*.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: example-pictures-ios
+          path: pictures

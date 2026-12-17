@@ -22,15 +22,18 @@ template exportApp*(appRouter: Router) =
   proc appScreen(db: Db): Encoded = Encoded(theRouter.screen(db))
   exportCore(appScreen)
 
-proc writePackage(router: Router, dir: string, theme: Themes, title, main: string) =
+proc writePackage(router: Router, dir: string, theme: Themes, title, site, main: string) =
   var name = ""
   for c in title:
     if c in {'a'..'z', 'A'..'Z', '0'..'9'}: name.add c
   if name == "" or name[0] in {'0'..'9'}: name = "App" & name
   writePackage(dir, name, swiftApp(router.shapes, router.pageTypes, router.hasLayout, theme,
-    rules, ui_platform_apple.modifiers, [support, routerSupport]), main)
+    rules, ui_platform_apple.modifiers, [support, routerSupport,
+    "/// The app's site, which relative URLs, as an image's source, are on: as on the web, where a page's are its site's.\n" &
+    "let appSite: URL? = " & (if site == "": "nil" else: "URL(string: " & swiftString(site) & ")") & "\n"]), main)
 
-template writeApp*(router: Router, dir: string, theme: Themes = standard, title = "App") =
+template writeApp*(router: Router, dir: string, theme: Themes = standard, title = "App", site = "") =
   ## The app as a Swift package for any Apple platform (see router_platform_apple/package). The file that
-  ## calls it is the app's main: built with -d:appleCore, it calls exportApp.
-  writePackage(router, dir, theme, title, instantiationInfo(fullPaths = true).filename)
+  ## calls it is the app's main: built with -d:appleCore, it calls exportApp. site is the URL of the app's site, if
+  ## it has one, which relative URLs are on, as an image's source.
+  writePackage(router, dir, theme, title, site, instantiationInfo(fullPaths = true).filename)
