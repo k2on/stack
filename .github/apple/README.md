@@ -1,0 +1,30 @@
+# The Mac that runs the Apple workflow
+
+The Apple workflow's `apple` job runs on a self-hosted runner labelled `stack-mac`: a Mac with Xcode, `jq`, and an
+iPhone simulator, which the job keeps booted between runs, so it doesn't wait for a hosted runner or a fresh
+simulator's first boot, and builds incrementally. Its screen is Retina, so the Mac's pictures are drawn at 2x.
+
+The job is careful of the Mac being someone's own: the apps it runs are its own copies, `dev.stack.docs.ci`, with
+their fact servers on ports 8775 (macOS) and 8776 (the simulator), each drawn dark or light by the app itself
+(the fact server's `/appearance`), never by switching the Mac's or the simulator's appearance, and stopped by
+process when the job ends. It does bring its window to the front while it takes the Mac's pictures, as only a
+key window's controls are drawn as they are, and the Mac's pictures need its screen unlocked: with it locked, the
+window server draws no window.
+
+## Setting it up
+
+    mkdir ~/actions-runner && cd ~/actions-runner
+    # the runner for macOS on Apple silicon, from https://github.com/actions/runner/releases, checked against its
+    # release's SHA-256
+    tar xzf actions-runner-osx-arm64-<version>.tar.gz
+    ./config.sh --url https://github.com/k2on/stack --labels stack-mac \
+      --token "$(gh api -X POST repos/k2on/stack/actions/runners/registration-token -q .token)"
+    ./svc.sh install && ./svc.sh start   # a launchd agent, in the login session, which has a window server
+
+`./svc.sh stop` and `./svc.sh uninstall`, then `./config.sh remove`, take it away.
+
+## Keep it to pushes
+
+The repository is public. A workflow that ran on `pull_request` would run a fork's code on this Mac, so none of
+the workflows that reach it do: Docs runs on push, and Apple after Docs. Keep it that way, and keep "Require
+approval for all outside collaborators" on, under Settings, Actions.

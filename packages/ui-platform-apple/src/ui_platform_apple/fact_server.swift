@@ -7,6 +7,8 @@
 //   curl -o p.png localhost:8765/snapshot/example?scale=2 -d '...'          a picture of a view, after the facts
 //                                                                            (its pixels to a point in X-Scale)
 //   curl -o p.png localhost:8765/snapshot                                    of the whole window
+//   curl localhost:8765/appearance/dark                                      the app dark (or light, or system),
+//                                                                            the system's own left as it is
 //
 // A picture is of a view with an accessibility identifier (see .identified), drawn by the app itself, so it needs
 // no screen, and is taken once the view's images have loaded and two pictures 0.1s apart are the same, as when an
@@ -32,6 +34,20 @@ import UIKit
     /// A picture of the view with the identifier, as PNG, and its pixels to a point: scale's on iOS, and on a Mac
     /// its screen's.
     /// nil when the view isn't in a window.
+    /// The app drawn dark, light, or as the system is ("system"), without changing the system's.
+    static func appearance(_ name: String) -> Bool {
+        guard ["dark", "light", "system"].contains(name) else { return false }
+        #if os(macOS)
+        NSApp.appearance = name == "system" ? nil : NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
+        #else
+        let style: UIUserInterfaceStyle = name == "dark" ? .dark : name == "light" ? .light : .unspecified
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            for window in scene.windows { window.overrideUserInterfaceStyle = style }
+        }
+        #endif
+        return true
+    }
+
     /// The app in front and its window key, so its controls are drawn as an active window's, not dimmed.
     static func bringToFront() {
         #if os(macOS)
@@ -135,6 +151,13 @@ import UIKit
                 // GET or POST /snapshot/<identifier>?scale=<n>: after the facts, a picture of the view; /snapshot,
                 // of the whole window
                 let target = head.split(separator: "\r\n").first?.split(separator: " ").dropFirst().first ?? "/"
+                // /appearance/<dark|light|system>: the app's own
+                if target.hasPrefix("/appearance/") {
+                    let ok = Snapshots.appearance(String(target.dropFirst("/appearance/".count)))
+                    respond(connection, ok ? "200 OK" : "400 Bad Request", "text/plain; charset=utf-8",
+                            Data((ok ? answered.text : "expected /appearance/dark, light or system\n").utf8))
+                    return
+                }
                 guard let url = URLComponents(string: String(target)),
                       url.path == "/snapshot" || url.path.hasPrefix("/snapshot/"), answered.status.hasPrefix("200") else {
                     respond(connection, answered.status, "text/plain; charset=utf-8", Data(answered.text.utf8))
