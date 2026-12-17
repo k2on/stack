@@ -64,13 +64,13 @@ proc css*(): ClassCss = @[
   # a phone's: one column, the page over the list. Both are in the one cell; the page has the window's background,
   # so it hides the list, and slides off to its trailing side to show it, the list coming in from a little before
   # its leading edge as the page goes, as a phone's stack pops. The collapse button and its state are the wide
-  # layout's.
+  # layout's, and what the wide layout animates (its column's width, the toolbar's padding) the phone's leaves as it
+  # is: a window made wide again would animate from the phone's value to it, as if the button had been pressed.
   ("@media (max-width: 40rem) { $", @["grid-template-columns: minmax(0, 1fr)", "grid-template-rows: auto",
                                       "overflow-x: clip"]),
   ("@media (max-width: 40rem) { $ > :first-child", @["display: none"]),
   ("@media (max-width: 40rem) { $ > .sidebarColumn, $:has(> :first-child :checked) > .sidebarColumn",
-    @["grid-column: 1", "grid-row: 1", "grid-template-columns: minmax(0, 1fr)", "align-content: start",
-      "translate: -30% 0", "transition: translate 0.35s ease"]),
+    @["grid-column: 1", "grid-row: 1", "display: block", "translate: -30% 0", "transition: translate 0.35s ease"]),
   ("@media (max-width: 40rem) { $ > .sidebarColumn > *, $:has(> :first-child :checked) > .sidebarColumn > *",
     @["width: auto", "justify-self: stretch", "visibility: visible"]),
   ("@media (max-width: 40rem) { $ > .sidebarColumn > .sidebarTitle",
@@ -85,8 +85,8 @@ proc css*(): ClassCss = @[
   # the back button as a phone's, its label in the accent color with no button around it
   ("@media (max-width: 40rem) { $ > .detail > .back .toggle",
     @["border: none", "background: none", "color: var(--accent, LinkText)", "padding: 0"]),
-  ("@media (max-width: 40rem) { $ > .detail > .toolbar > .toolbarItems, " &
-     "$:has(> :first-child :checked) > .detail > .toolbar > .toolbarItems", @["padding-left: 5.5rem"]),
+  # the back button where the toolbar's title is, as a phone's navigation bar has it; the page shows its title
+  ("@media (max-width: 40rem) { $ > .detail > .toolbar > .toolbarItems > .navigationTitle", @["visibility: hidden"]),
   # the list shown: the page off past the trailing edge, the list in place
   ("@media (max-width: 40rem) { $:has(> .detail > .back :checked) > .detail", @["translate: 100% 0",
                                                                                  "box-shadow: none"]),
