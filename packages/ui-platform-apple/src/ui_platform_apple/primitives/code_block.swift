@@ -5,7 +5,11 @@ struct CodeBlock: View {
     let language: String
 
     var body: some View {
+        // on a tint of whatever is behind it, as shadcn's, padded, as wide as it can be
         Text(CodeBlock.highlighted(code, language)).font(.system(.body, design: .monospaced))
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(CodeBlock.tint)
     }
 
     /// The code's runs, each colored by its kind: core_highlight's bytes, a run its kind, its length (4 bytes, least
@@ -26,6 +30,17 @@ struct CodeBlock: View {
             i += 5 + n
         }
         return result
+    }
+
+    /// Black at 3% in light, white at 5% in dark.
+    private static var tint: Color {
+        #if canImport(UIKit)
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.05) : UIColor(white: 0, alpha: 0.03) })
+        #else
+        return Color(NSColor(name: nil) {
+            $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.05) : NSColor(white: 0, alpha: 0.03)
+        })
+        #endif
     }
 
     /// A kind's color, light and dark: constant, comment, definition, punctuation; none for plain text. After

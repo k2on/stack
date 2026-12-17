@@ -44,9 +44,6 @@ proc page*(db: Db, component: string): View =
         if shown == "swift" and (shown != native or windowed(p.name)):
           picker("Device", device, picture(e.id, shown, chosen).device,
             for d in pictures(e.id, shown): option(d.device, d.name)).pickerStyle(segmented).fixedSize(),
-        codeBlock(e.lines(shown).join("\n"), shown)
-          .padding()
-          .frame(maxWidth = infinity, alignment = leading)
-          .border(top))
+        codeBlock(e.lines(shown).join("\n"), shown).border(top))
       .border())
   .navigationTitle(p.name)
