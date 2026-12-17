@@ -85,6 +85,8 @@ jobs:
           # line is the app's alone
           for appearance in light dark; do
             args=$([ "$appearance" = dark ] && echo "-AppleInterfaceStyle Dark" || echo)
+            # and the system's, as System Settings sets it: the argument alone left the apps light
+            osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $([ "$appearance" = dark ] && echo true || echo false)" || true
             for app in Stack Plain; do
               open -n "$([ "$app" = Stack ] && echo "$GITHUB_WORKSPACE/apple/Stack.app" || echo Plain.app)" --args $args
               sleep 10
