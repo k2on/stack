@@ -12,7 +12,12 @@ struct PlainApp: App {
 struct ContentView: View {
     @State private var path: String? = "/"
     @State private var theme = "standard"
-    let pages = ["button", "hstack", "picker", "spacer", "text", "toggle", "vstack"]
+    /// PLAIN_VARIANT, in CI's experiments on macOS: what to change about the sidebar (see `variant`).
+    let variant = ProcessInfo.processInfo.environment["PLAIN_VARIANT"] ?? "base"
+    var pages: [String] {
+        let pages = ["button", "hstack", "picker", "spacer", "text", "toggle", "vstack"]
+        return variant == "long" ? (1...6).flatMap { n in pages.map { "\($0)\(n)" } } : pages
+    }
 
     var body: some View {
         NavigationSplitView {
@@ -22,7 +27,7 @@ struct ContentView: View {
                 }
             }
             .listStyle(.sidebar)
-            .noTopEdgeEffect()
+            .modifier(Variant(name: variant))
         } detail: {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Stack")
@@ -32,7 +37,7 @@ struct ContentView: View {
             .frame(maxWidth: 700, alignment: .leading)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .toolbar {
-                ToolbarItem {
+                if variant != "notoolbar" { ToolbarItem {
                     Menu {
                         Picker("Theme", selection: $theme) {
                             Text("Standard").tag("standard")
@@ -42,16 +47,44 @@ struct ContentView: View {
                     } label: {
                         Text(theme == "mono" ? "Mono" : "Standard")
                     }
-                }
+                } }
             }
+        }
+        .modifier(SplitVariant(name: variant))
+    }
+}
+
+/// The sidebar list's experiments, for the white band at its top behind the traffic lights on macOS 26.
+struct Variant: ViewModifier {
+    let name: String
+    func body(content: Content) -> some View {
+        if #available(macOS 26, iOS 26, *) {
+            switch name {
+            case "edge": content.scrollEdgeEffectHidden(true, for: .top)
+            case "edgeall": content.scrollEdgeEffectHidden(true, for: .all)
+            case "soft": content.scrollEdgeEffectStyle(.soft, for: .top)
+            case "nobackground": content.scrollContentBackground(.hidden)
+            case "ignoretop": content.ignoresSafeArea(edges: .top)
+            default: content
+            }
+        } else {
+            content
         }
     }
 }
 
-extension View {
-    /// An experiment: the sidebar's top scroll edge effect (macOS 26's scroll pocket) hidden, to see if it is the
-    /// white band behind the traffic lights.
-    @ViewBuilder func noTopEdgeEffect() -> some View {
-        if #available(macOS 26, iOS 26, *) { scrollEdgeEffectHidden(true, for: .top) } else { self }
+/// The split view's.
+struct SplitVariant: ViewModifier {
+    let name: String
+    func body(content: Content) -> some View {
+        if #available(macOS 26, iOS 26, *) {
+            switch name {
+            case "toolbarbg": content.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            default: content
+            }
+        } else {
+            content
+        }
     }
 }
+

@@ -83,6 +83,25 @@ jobs:
           open Plain.app
           sleep 15
           screencapture -x -o -l "$(swift window.swift Plain)" "$GITHUB_WORKSPACE/plain-window.png"
+          pkill -x Plain; sleep 2
+          # Experiments for the white band at the top of the sidebar behind the traffic lights: each variant of the
+          # plain app (PLAIN_VARIANT, in Plain.swift), in the light appearance and the dark one, with the app beside it.
+          shoot() {
+            for variant in base edge edgeall soft nobackground ignoretop toolbarbg notoolbar long; do
+              open -n --env PLAIN_VARIANT=$variant Plain.app
+              sleep 8
+              screencapture -x -o -l "$(swift window.swift Plain)" "$GITHUB_WORKSPACE/plain-$1-$variant.png"
+              pkill -x Plain; sleep 2
+            done
+            open -n "$GITHUB_WORKSPACE/apple/Stack.app"
+            sleep 10
+            screencapture -x -o -l "$(swift window.swift Stack)" "$GITHUB_WORKSPACE/macos-$1-window.png"
+            pkill -x Stack; sleep 2
+          }
+          pkill -x Stack; sleep 2
+          shoot light
+          defaults write -g AppleInterfaceStyle Dark
+          shoot dark
       - uses: actions/upload-artifact@v4
         with:
           name: macos-screenshot
@@ -153,13 +172,18 @@ jobs:
             echo "$kind: $id"
             xcrun simctl boot "$id"
             xcrun simctl bootstatus "$id" -b
-            for app in Stack Plain; do
-              xcrun simctl install "$id" "$app.app"
-              bundle=$([ "$app" = Stack ] && echo dev.stack.docs || echo dev.stack.plain)
-              xcrun simctl launch "$id" "$bundle"
-              sleep 10
-              xcrun simctl io "$id" screenshot "$GITHUB_WORKSPACE/ios-$(echo "$kind" | tr A-Z a-z)-$(echo "$app" | tr A-Z a-z).png"
-              xcrun simctl terminate "$id" "$bundle"
+            for appearance in light dark; do
+              xcrun simctl ui "$id" appearance "$appearance"
+              suffix=$([ "$appearance" = dark ] && echo -dark || echo)
+              for app in Stack Plain; do
+                xcrun simctl install "$id" "$app.app"
+                bundle=$([ "$app" = Stack ] && echo dev.stack.docs || echo dev.stack.plain)
+                xcrun simctl launch "$id" "$bundle"
+                sleep 10
+                xcrun simctl io "$id" screenshot \
+                  "$GITHUB_WORKSPACE/ios-$(echo "$kind" | tr A-Z a-z)-$(echo "$app" | tr A-Z a-z)$suffix.png"
+                xcrun simctl terminate "$id" "$bundle"
+              done
             done
             xcrun simctl shutdown "$id"
           done
