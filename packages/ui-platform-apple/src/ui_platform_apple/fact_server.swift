@@ -51,8 +51,8 @@ import UIKit
                                                                 width: $0.width, height: $0.height) } ?? view.bounds
         let rect = inWindow.intersection(view.bounds).integral
         guard !rect.isEmpty else { return nil }
-        let onScreen = window.convertToScreen(view.convert(CGRect(x: rect.minX, y: view.isFlipped ? rect.maxY : rect.minY,
-                                                                   width: rect.width, height: rect.height), to: nil))
+        // convert takes the view's flip into account itself
+        let onScreen = window.convertToScreen(view.convert(rect, to: nil))
         let fromTop = CGRect(x: onScreen.minX, y: screen.frame.maxY - onScreen.maxY, width: rect.width, height: rect.height)
         // kCGWindowListOptionIncludingWindow, kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution
         guard let image = create(fromTop, 1 << 3, UInt32(window.windowNumber), 1 | 1 << 3)?.takeRetainedValue()
