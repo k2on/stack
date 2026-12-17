@@ -32,6 +32,14 @@ import UIKit
     /// A picture of the view with the identifier, as PNG, and its pixels to a point: scale's on iOS, and on a Mac
     /// its screen's.
     /// nil when the view isn't in a window.
+    /// The app in front and its window key, so its controls are drawn as an active window's, not dimmed.
+    static func bringToFront() {
+        #if os(macOS)
+        NSApp.activate(ignoringOtherApps: true)
+        (NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }))?.makeKeyAndOrderFront(nil)
+        #endif
+    }
+
     /// With no identifier, the picture is of the whole window.
     static func picture(_ identifier: String, scale: CGFloat) -> (png: Data, scale: CGFloat)? {
         let frame = identifier.isEmpty ? nil : frames[identifier]
@@ -134,6 +142,7 @@ import UIKit
                 }
                 let identifier = String(url.path.dropFirst("/snapshot".count).drop { $0 == "/" })
                 let scale = url.queryItems?.first { $0.name == "scale" }?.value.flatMap { Double($0) } ?? 2
+                Snapshots.bringToFront()
                 snapshot(identifier, scale: CGFloat(scale)) { picture in
                     if let picture {
                         respond(connection, "200 OK", "image/png", picture.png,

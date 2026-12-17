@@ -18,7 +18,7 @@ examples=$1 folder=$2 suffix=${3:-}
 mkdir -p "$folder/full"
 until curl -sf localhost:8765 >/dev/null; do sleep 0.2; done
 while read -r page id; do
-  # the page, its detail alone: the sidebar beside it on an iPad throws a shadow over the box's edge
+  # the page, its detail alone: a sidebar beside it, on a wide screen, can throw a shadow over the box's edge
   facts="[{\"a\": \"router/location\", \"v\": \"$page\"}, {\"a\": \"router/compactColumn\", \"v\": \"detail\"},
           {\"a\": \"router/sidebarVisibility\", \"v\": \"detailOnly\"}]"
   if curl -sf -D "$folder/.headers" -o "$folder/.picture.png" -d "$facts" "localhost:8765/snapshot/example-$id?scale=2"; then

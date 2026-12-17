@@ -1,6 +1,6 @@
 name: Apple
 
-# After the Docs workflow, on the commit it built: the app on a Mac, an iPhone and an iPad, screenshots of it and a
+# After the Docs workflow, on the commit it built: the app on a Mac and an iPhone, screenshots of it and a
 # picture of each example, in light and dark, pushed to the pictures branch, whose light pictures of the examples'
 # boxes the site's pages already link to.
 on:
@@ -39,28 +39,22 @@ jobs:
           name: apple-package
           path: build/apple
 
-  # The app on one Mac: on macOS, and in the simulator on an iPhone, where the split view collapses to a stack, and
-  # an iPad. On each, launched once: a screenshot of it as it starts and a picture of each example (see
-  # pictures.sh), in light, then the same in dark, switched as it runs. A fresh simulator's first boot takes minutes,
-  # so both boot at the start, together, and the Mac's work is done meanwhile.
+  # The app on one Mac: on macOS, and in the simulator on an iPhone, where the split view collapses to a stack. On
+  # each, launched once: a screenshot of it as it starts and a picture of each example (see pictures.sh), in light,
+  # then the same in dark, switched as it runs. A fresh simulator's first boot takes minutes, so the iPhone boots
+  # at the start, in the background, and the Mac's work is done meanwhile.
   apple:
     needs: package
     runs-on: macos-26
     steps:
-      - name: Boot an iPhone and an iPad
+      - name: Boot an iPhone
         run: |
-          # the first simulator of each kind the runner has
-          device() {
-            xcrun simctl list devices available -j |
-              jq -r --arg kind "$1" '[.devices | to_entries[] | select(.key | test("iOS")) | .value[]
-                                      | select(.name | startswith($kind))][0].udid'
-          }
-          for kind in iPhone iPad; do
-            id=$(device "$kind")
-            echo "$kind: $id"
-            echo "$(echo "$kind" | tr a-z A-Z)=$id" >> "$GITHUB_ENV"
-            xcrun simctl boot "$id"  # returns at once; the boot goes on
-          done
+          # the first iPhone the runner has; booted in the background, as simctl boot waits for much of the boot
+          id=$(xcrun simctl list devices available -j |
+            jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          echo "iPhone: $id"
+          echo "IPHONE=$id" >> "$GITHUB_ENV"
+          nohup xcrun simctl boot "$id" > "$RUNNER_TEMP/boot.log" 2>&1 &
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
@@ -118,6 +112,27 @@ jobs:
           }
           EOF
           swiftc window.swift -o window
+          # the screen at 2 pixels to a point, so the Mac's pictures are as sharp as the iPhone's: the largest mode
+          # with twice its points' pixels that the app's window fits, if the screen has one
+          cat > hidpi.swift <<'EOF'
+          import CoreGraphics
+          import Foundation
+          let display = CGMainDisplayID()
+          let options = [kCGDisplayShowDuplicateLowResolutionModes as String: true] as CFDictionary
+          let modes = (CGDisplayCopyAllDisplayModes(display, options) as? [CGDisplayMode]) ?? []
+          for m in modes { print("mode \(m.width)x\(m.height) points, \(m.pixelWidth)x\(m.pixelHeight) pixels") }
+          let fits = modes.filter { $0.pixelWidth == 2 * $0.width && $0.width >= 1000 && $0.height >= 600 }
+          if let mode = fits.max(by: { $0.width < $1.width }) {
+              var config: CGDisplayConfigRef?
+              CGBeginDisplayConfiguration(&config)
+              CGConfigureDisplayWithDisplayMode(config, display, mode, nil)
+              let result = CGCompleteDisplayConfiguration(config, .forSession)
+              print("screen at \(mode.width)x\(mode.height) points, 2x: \(result == .success ? "done" : "failed, \(result.rawValue)")")
+          } else {
+              print("no 2x mode the window fits: the Mac's pictures are 1x")
+          }
+          EOF
+          swiftc hidpi.swift -o hidpi
       - name: On macOS, in light and dark, a screenshot and a picture of each example
         working-directory: ${{ runner.temp }}
         run: |
@@ -126,9 +141,13 @@ jobs:
           # the system's appearance, as System Settings sets it, which the app follows as it runs
           dark() { osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $1" || true; }
           start='[{"a": "router/location", "v": "/"}, {"a": "router/sidebarVisibility", "v": "all"}]'
+          ./hidpi
           dark false
           open -n mac/Stack.app
-          until curl -sf localhost:8765 >/dev/null; do sleep 0.2; done; sleep 1
+          until curl -sf localhost:8765 >/dev/null; do sleep 0.2; done
+          # in front, its window key, so its controls are drawn as an active window's
+          osascript -e 'tell application "Stack" to activate' || true
+          sleep 1
           screencapture -x -o -l "$(./window Stack)" "$out/screen.png"
           "$GITHUB_WORKSPACE/repo/.github/apple/pictures.sh" "$GITHUB_WORKSPACE/apple/examples.txt" "$out"
           dark true; sleep 1
@@ -137,14 +156,14 @@ jobs:
           screencapture -x -o -l "$(./window Stack)" "$out/screen-dark.png"
           dark false
           pkill -x Stack; while pgrep -x Stack >/dev/null; do sleep 0.2; done
-      - name: On an iPhone and an iPad, in light and dark, a screenshot and a picture of each example
+      - name: On an iPhone, in light and dark, a screenshot and a picture of each example
         working-directory: ${{ runner.temp }}
         run: |
           start='[{"a": "router/location", "v": "/"}, {"a": "router/sidebarVisibility", "v": "all"}]'
-          for kind in iPhone iPad; do
-            id=$([ "$kind" = iPhone ] && echo "$IPHONE" || echo "$IPAD")
-            out="$GITHUB_WORKSPACE/pictures/$(echo "$kind" | tr A-Z a-z)"
+          for id in "$IPHONE"; do
+            out="$GITHUB_WORKSPACE/pictures/iphone"
             mkdir -p "$out"
+            cat boot.log
             xcrun simctl bootstatus "$id"
             xcrun simctl ui "$id" appearance light
             xcrun simctl install "$id" ios/Stack.app
@@ -157,8 +176,6 @@ jobs:
             curl -sf localhost:8765 -d "$start" >/dev/null; sleep 1
             xcrun simctl io "$id" screenshot "$out/screen-dark.png"
             xcrun simctl terminate "$id" dev.stack.docs
-            # until its fact server is gone, so the next device's answers are its own
-            while curl -sf localhost:8765 >/dev/null; do sleep 0.2; done
             xcrun simctl shutdown "$id"
           done
       - uses: actions/upload-artifact@v4
@@ -200,7 +217,7 @@ jobs:
         name: Push the pictures branch
         working-directory: pictures
         run: |
-          rm -rf .git
+          rm -rf .git ipad  # the iPad's, from before it was dropped
           if [ -z "$(find . -name '*.png' -print -quit)" ]; then echo "no pictures"; exit 0; fi
           git init -q -b pictures
           git add -A

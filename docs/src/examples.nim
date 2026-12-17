@@ -105,7 +105,7 @@ type Picture* = tuple[device, name, source: string]
 const pictureBranch = "https://raw.githubusercontent.com/k2on/stack/pictures/"
   ## Where the Apple devices' pictures are: a branch of their own, one commit, replaced by each Apple run.
 
-const devices = [("mac", "Mac"), ("iphone", "iPhone"), ("ipad", "iPad")]
+const devices = [("mac", "Mac"), ("iphone", "iPhone")]
 
 proc pictures*(id: string): seq[Picture] =
   ## The example's box as the other platform draws it: in the Apple app, the web's picture, which the docs build
