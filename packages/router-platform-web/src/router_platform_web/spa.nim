@@ -14,14 +14,19 @@ proc pushState(url: cstring) {.importjs: "history.pushState(null, '', #)".}
 proc scrollTop() {.importjs: "window.scrollTo(0, 0@)".}
 {.emit: """
 /* Updates a live node to match a new one, changing only what differs, so what's on the page stays (focus, a
-   transition under way, a checkbox the reader just switched). */
+   transition under way, a checkbox the reader just switched). The children are paired without the text that is only
+   whitespace: the page as written is indented, the app's HTML isn't, and the indent paired with an element would
+   replace it, so the reader's first switch wouldn't animate. */
+function morphKids(n) {
+  return [...n.childNodes].filter(c => c.nodeType !== Node.TEXT_NODE || c.data.trim() !== '');
+}
 function morphNode(a, b) {
   if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b.cloneNode(true)); return; }
   if (a.nodeType === Node.TEXT_NODE) { if (a.data !== b.data) a.data = b.data; return; }
   if (a.nodeType !== Node.ELEMENT_NODE) return;
   for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
   for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
-  const ak = [...a.childNodes], bk = [...b.childNodes];
+  const ak = morphKids(a), bk = morphKids(b);
   for (let i = 0; i < bk.length; i++) i < ak.length ? morphNode(ak[i], bk[i]) : a.appendChild(bk[i].cloneNode(true));
   for (let i = bk.length; i < ak.length; i++) ak[i].remove();
   if (a instanceof HTMLInputElement) a.checked = b.hasAttribute('checked');
