@@ -15,7 +15,6 @@ proc css*(): Css = @[
   ("", @["margin: 0", "font-family: " & fontFamily("monospaced"), "white-space: pre-wrap"]),
   (" code", @["font: inherit"]),
   (" .syntax-constant", @["color: light-dark(#448c27, #95cb82)"]),
-  # in light, on a tint, as a light theme's colors are dark ones, which are muddy (Tonsky)
-  (" .syntax-comment", @["color: light-dark(#b3261e, #ff7b72)", "background: light-dark(#fdecea, transparent)"]),
+  (" .syntax-comment", @["color: light-dark(#b3261e, #ff7b72)"]),
   (" .syntax-definition", @["color: light-dark(#325cc0, #71ade7)"]),
   (" .syntax-punctuation", @["color: light-dark(#777777, #8b949e)"])]

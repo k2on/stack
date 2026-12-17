@@ -22,38 +22,24 @@ struct CodeBlock: View {
             let n = Int(runs[i + 1]) | Int(runs[i + 2]) << 8 | Int(runs[i + 3]) << 16 | Int(runs[i + 4]) << 24
             var run = AttributedString(String(decoding: runs[(i + 5) ..< (i + 5 + n)], as: UTF8.self))
             if let color = color(kind) { run.foregroundColor = color }
-            if let background = background(kind) { run.backgroundColor = background }
             result += run
             i += 5 + n
         }
         return result
     }
 
-    /// A kind's color, light and dark, and its background in light, if it has one: constant, comment, definition,
-    /// punctuation; none for plain text. After Tonsky's Alabaster, but comments red, and in light on a tint.
-    private static let colors: [Int: (light: UInt32, dark: UInt32, background: UInt32?)] = [
-        1: (0x448c27, 0x95cb82, nil), 2: (0xb3261e, 0xff7b72, 0xfdecea), 3: (0x325cc0, 0x71ade7, nil),
-        4: (0x777777, 0x8b949e, nil)]
+    /// A kind's color, light and dark: constant, comment, definition, punctuation; none for plain text. After
+    /// Tonsky's Alabaster, but comments red.
+    private static let colors: [Int: (light: UInt32, dark: UInt32)] = [
+        1: (0x448c27, 0x95cb82), 2: (0xb3261e, 0xff7b72), 3: (0x325cc0, 0x71ade7), 4: (0x777777, 0x8b949e)]
 
     private static func color(_ kind: Int) -> Color? {
         guard let c = colors[kind] else { return nil }
-        return adaptive(c.light, c.dark)
-    }
-
-    private static func background(_ kind: Int) -> Color? {
-        guard let light = colors[kind]?.background else { return nil }
-        return adaptive(light, nil)
-    }
-
-    /// A color in light mode and another, or none, in dark.
-    private static func adaptive(_ light: UInt32, _ dark: UInt32?) -> Color {
         #if canImport(UIKit)
-        return Color(UIColor {
-            $0.userInterfaceStyle == .dark ? dark.map { UIColor(rgb: $0) } ?? .clear : UIColor(rgb: light)
-        })
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(rgb: c.dark) : UIColor(rgb: c.light) })
         #else
         return Color(NSColor(name: nil) {
-            $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark.map { NSColor(rgb: $0) } ?? .clear : NSColor(rgb: light)
+            $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(rgb: c.dark) : NSColor(rgb: c.light)
         })
         #endif
     }
