@@ -107,14 +107,14 @@ jobs:
           # this copy alone, by its process, stopped however the step ends
           STACK_FACTS_PORT=$MAC_PORT mac/Stack.app/Contents/MacOS/Stack > mac.log 2>&1 &
           app=$!
-          trap 'kill $app 2>/dev/null' EXIT
+          trap 'kill $app 2>/dev/null; echo "the app said:"; tail -20 mac.log' EXIT
           until curl -sf "$server" >/dev/null; do sleep 0.2; done
           mkdir -p "$out"
           for appearance in light dark; do
             suffix=$([ "$appearance" = dark ] && echo -dark || echo)
-            curl -sf "$server/appearance/$appearance" >/dev/null
-            curl -sf "$server" -d "$start" >/dev/null
-            curl -sf -o "$out/screen$suffix.png" "$server/snapshot?scale=2"
+            curl -sS --fail-with-body "$server/appearance/$appearance" >/dev/null
+            curl -sS --fail-with-body "$server" -d "$start" >/dev/null
+            curl -sS --fail-with-body -o "$out/screen$suffix.png" "$server/snapshot?scale=2" || { cat "$out/screen$suffix.png"; exit 1; }
             STACK_FACTS_PORT=$MAC_PORT "$GITHUB_WORKSPACE/repo/.github/apple/pictures.sh" \
               "$GITHUB_WORKSPACE/apple/examples.txt" "$out" $suffix
           done
@@ -138,9 +138,9 @@ jobs:
           mkdir -p "$out"
           for appearance in light dark; do
             suffix=$([ "$appearance" = dark ] && echo -dark || echo)
-            curl -sf "$server/appearance/$appearance" >/dev/null
-            curl -sf "$server" -d "$start" >/dev/null
-            curl -sf -o "$out/screen$suffix.png" "$server/snapshot?scale=2"
+            curl -sS --fail-with-body "$server/appearance/$appearance" >/dev/null
+            curl -sS --fail-with-body "$server" -d "$start" >/dev/null
+            curl -sS --fail-with-body -o "$out/screen$suffix.png" "$server/snapshot?scale=2" || { cat "$out/screen$suffix.png"; exit 1; }
             STACK_FACTS_PORT=$IPHONE_PORT "$GITHUB_WORKSPACE/repo/.github/apple/pictures.sh" \
               "$GITHUB_WORKSPACE/apple/examples.txt" "$out" $suffix
           done

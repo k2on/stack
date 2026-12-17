@@ -19,7 +19,11 @@ window server draws no window.
     tar xzf actions-runner-osx-arm64-<version>.tar.gz
     ./config.sh --url https://github.com/k2on/stack --labels stack-mac \
       --token "$(gh api -X POST repos/k2on/stack/actions/runners/registration-token -q .token)"
-    ./svc.sh install && ./svc.sh start   # a launchd agent, in the login session, which has a window server
+    ./svc.sh install
+    # in the login session itself: svc.sh's agent creates a session of its own (SessionCreate), whose apps have no
+    # windows, so the Mac's pictures find none
+    /usr/libexec/PlistBuddy -c "Delete :SessionCreate" ~/Library/LaunchAgents/actions.runner.k2on-stack.*.plist
+    ./svc.sh start
 
 `./svc.sh stop` and `./svc.sh uninstall`, then `./config.sh remove`, take it away.
 
