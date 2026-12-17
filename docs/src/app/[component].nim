@@ -30,7 +30,7 @@ proc page*(db: Db, component: string): View =
     for e in p.examples:
       vstack(alignment = leading,
         vstack(
-          if shown in ["nim", native] or pictures(e.id).len == 0:
+          if shown in ["nim", native]:
             example(e.id).padding()
           else:
             image(picture(e.id, chosen).source, "The example as " & picture(e.id, chosen).name & " draws it"))

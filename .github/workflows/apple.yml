@@ -1,9 +1,22 @@
 name: Apple
 
-# Run by the Docs workflow, whose site shows the pictures of the examples these jobs take, and by hand.
+# After the Docs workflow, on the commit it built: the app's checks, and a picture of each example on a Mac, an
+# iPhone and an iPad, which the site's pages already link to, added to the site Docs built and deployed again.
 on:
-  workflow_call:
+  workflow_run:
+    workflows: [Docs]
+    types: [completed]
   workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: apple-${{ github.event.workflow_run.head_branch || github.ref }}
+  cancel-in-progress: true
 
 env:
   NIM_VERSION: 2.4.2
@@ -11,9 +24,12 @@ env:
 jobs:
   # The docs as a Swift package (nim apple writes its C for macOS, so this runs on Linux).
   package:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: Install Nim
         run: |
           curl -fsSL "https://nim-lang.org/download/nim-$NIM_VERSION-linux_x64.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
@@ -31,6 +47,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           path: repo
       - uses: actions/download-artifact@v4
         with:
@@ -118,6 +135,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           path: repo
       - uses: actions/download-artifact@v4
         with:
@@ -203,3 +221,44 @@ jobs:
         with:
           name: example-pictures-ios
           path: pictures
+
+  # The site Docs built and deployed, with the pictures, deployed again: on the default branch, unless Docs has
+  # since built a newer commit, whose own run will.
+  deploy:
+    needs: [screenshot, ios]
+    if: >-
+      !cancelled() && github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check this is the newest site
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest=$(gh api "repos/${{ github.repository }}/actions/workflows/docs.yml/runs?branch=${{ github.event.workflow_run.head_branch }}&per_page=1" -q '.workflow_runs[0].id')
+          echo "newest=$([ "$newest" = "${{ github.event.workflow_run.id }}" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.newest.outputs.newest == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: site
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - if: steps.newest.outputs.newest == 'true'
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: example-pictures-*
+          merge-multiple: true
+          path: site/shots
+      - if: steps.newest.outputs.newest == 'true'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - if: steps.newest.outputs.newest == 'true'
+        id: deployment
+        uses: actions/deploy-pages@v4

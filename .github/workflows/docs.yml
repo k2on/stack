@@ -17,11 +17,6 @@ env:
   NIM_VERSION: 2.4.2
 
 jobs:
-  # The Apple app, built for macOS and iOS: its checks, and a picture of each example on a Mac, an iPhone and an
-  # iPad, for the site to show for the SwiftUI code.
-  apple:
-    uses: ./.github/workflows/apple.yml
-
   check:
     runs-on: ubuntu-latest
     steps:
@@ -38,11 +33,10 @@ jobs:
           name: stack-explorer
           path: devtools/extension
 
-  # The site, with the Apple pictures there are (the Apple jobs failing or never getting a runner leaves the
-  # examples drawn by the web), and the web's own pictures, which the Apple app shows for the HTML.
+  # The site, with the web's picture of each example, which the Apple app shows for the HTML. Its pages link to the
+  # Apple devices' pictures, which the Apple workflow takes after this one and adds to the site from the artifact
+  # `site`.
   build:
-    needs: apple
-    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -50,12 +44,6 @@ jobs:
         run: |
           curl -fsSL "https://nim-lang.org/download/nim-$NIM_VERSION-linux_x64.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/nim-$NIM_VERSION/bin" >> "$GITHUB_PATH"
-      - uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          pattern: example-pictures-*
-          merge-multiple: true
-          path: build/shots
       - run: nim docs
       - uses: actions/setup-node@v4
         with:
@@ -66,12 +54,17 @@ jobs:
           python3 -m http.server 8000 --directory build/docs >/dev/null 2>&1 &
           node .github/docs/shots.mjs google-chrome http://127.0.0.1:8000/ build/examples.txt build/docs/shots/web
       - if: github.ref_name == github.event.repository.default_branch
+        uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: build/docs
+      - if: github.ref_name == github.event.repository.default_branch
         uses: actions/upload-pages-artifact@v4
         with:
           path: build/docs
 
   deploy:
-    if: ${{ !cancelled() && needs.build.result == 'success' && github.ref_name == github.event.repository.default_branch }}
+    if: github.ref_name == github.event.repository.default_branch
     needs: build
     runs-on: ubuntu-latest
     environment:
