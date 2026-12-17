@@ -3,7 +3,7 @@
 ## navigation goes through the shared fact log, which devtools can read.
 import std/strutils
 import data, ui, ui_platform_web, router
-import router_platform_web/paths
+import router_platform_web/[paths, switches]
 export paths.file
 
 # how the router's views are drawn, a file each as in router
@@ -33,9 +33,14 @@ proc documentTitle*(router: Router, page: Page, db: Db, site: string): string =
   if name == "": name = page.path.strip(chars = {'/'})
   if name == "" or name == site: site elif site == "": name else: name & " · " & site
 
+proc switched(router: Router, page: Page, db: Db): Switched =
+  ## The page as the data has it, drawn so CSS follows its controls (see switches).
+  switched(proc (d: Db): View = router.show(page, d), db)
+
 proc html*(router: Router, page: Page, db: Db): string =
-  ## The page as the data has it, in the router's layout.
-  render(routerRules(page.path, db) & rules, router.show(page, db))
+  ## The page as the data has it, in the router's layout, drawn so CSS follows its controls (see switches): the
+  ## same with JavaScript, which draws it as the data changes, and without, whose page is this one.
+  render(routerRules(page.path, db) & rules, switched(router, page, db).view)
 
 when not defined(js):
   import std/os
@@ -55,17 +60,37 @@ when not defined(js):
       "</body>\n</html>\n"
 
   proc writePages(router: Router, dir, site, themeCss, script: string) =
-    ## Each page with the rules for the classes it uses; in the app, which shows every page in place, the classes
-    ## any page uses.
+    ## Each page with the rules for the classes it uses and those its controls switch to (see switches), and the
+    ## rules that switch them; in the app, which shows every page in place, any page's.
+    proc classes(page: Page): seq[string] =
+      result = classesIn(html(router, page, Db()))
+      for c in switched(router, page, Db()).classes:
+        if c notin result: result.add c
+    proc switching(page: Page, css: string): string =
+      stylesheet(switched(router, page, Db()), css)
     var siteClasses: seq[string]
     for page in router.pages:
-      for c in classesIn(html(router, page, Db())):
+      for c in classes(page):
         if c notin siteClasses: siteClasses.add c
+    let siteCss = pageStylesheet() & routerStylesheet() & stylesheet(siteClasses) & themeCss
+    var siteSwitching: seq[string]  # each rule once, an at-rule's block whole
     for page in router.pages:
-      let used = if script == "": classesIn(html(router, page, Db())) else: siteClasses
+      var rule = ""
+      var depth = 0
+      for line in switching(page, siteCss).splitLines:
+        if line == "": continue
+        rule.add line & "\n"
+        depth += line.count('{') - line.count('}')
+        if depth == 0:
+          if rule notin siteSwitching: siteSwitching.add rule
+          rule = ""
+    for page in router.pages:
+      let css = if script == "": pageStylesheet() & routerStylesheet() & stylesheet(classes(page)) & themeCss
+                else: siteCss
+      let switches = if script == "": switching(page, css) else: siteSwitching.join("")
       let path = dir / file(page.path)
       createDir(parentDir(path))
-      writeFile(path, document(router, page, site, pageStylesheet() & routerStylesheet() & stylesheet(used) & themeCss, script))
+      writeFile(path, document(router, page, site, css & switches, script))
 
   proc write*(router: Router, dir: string, theme: Themes = standard, title = "") =
     ## Static pages, with plain links between them, styled by the theme or themes; title is the site's.
