@@ -31,7 +31,10 @@ proc css*(): ClassCss = @[
   # between the two) as it slides out whole, so the page follows it in step and nothing in it is squeezed
   ("$ > .sidebarColumn", @["grid-column: 1", "grid-row: 2", "display: grid", "grid-template-columns: minmax(0, 1fr)",
                            "overflow: hidden", "transition: grid-template-columns 0.25s ease"]),
-  ("$ > .sidebarColumn > *", @["width: max-content", "transition: translate 0.25s ease, opacity 0.25s ease"]),
+  # its own layer always, not only while it slides: a browser draws an animated layer's text where it is to the
+  # fraction of a pixel and the page's on the pixel, so the rows would settle by a pixel as the slide ends (Firefox)
+  ("$ > .sidebarColumn > *", @["width: max-content", "will-change: translate, opacity",
+                               "transition: translate 0.25s ease, opacity 0.25s ease"]),
   ("$:has(> :first-child :checked) > .sidebarColumn", @["grid-template-columns: minmax(0, 0fr)"]),
   ("$:has(> :first-child :checked) > .sidebarColumn > *", @["translate: -100% 0", "opacity: 0", "visibility: hidden",
       "transition: translate 0.25s ease, opacity 0.25s ease, visibility 0s 0.25s"]),
