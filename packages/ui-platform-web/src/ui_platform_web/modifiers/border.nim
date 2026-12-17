@@ -1,5 +1,6 @@
-## .border(edges): a 1px inset line (a box shadow, so it takes no room, as SwiftUI's border), in the separator
-## color iOS has, light and dark. Its class is border, or border-<edges>.
+## .border(edges): a 1px line, in the separator color iOS has, light and dark: an inset box shadow on a layer over
+## the view (its ::after), as SwiftUI's border is an overlay, so it takes no room and nothing inside covers it, as
+## a picture filling the view would the view's own shadow. Its class is border, or border-<edges>.
 import std/strutils
 import ../common
 
@@ -16,4 +17,6 @@ proc cssFor*(edges: string): ClassCss =
     of "vertical": @["inset 0 1px 0 " & line, "inset 0 -1px 0 " & line]
     of "horizontal": @["inset 1px 0 0 " & line, "inset -1px 0 0 " & line]
     else: @["inset 0 0 0 1px " & line]
-  @[("$", @["box-shadow: " & shadows.join(", ")])]
+  @[("$", @["position: relative"]),
+    ("$::after", @["content: \"\"", "position: absolute", "inset: 0", "pointer-events: none",
+                   "box-shadow: " & shadows.join(", ")])]
