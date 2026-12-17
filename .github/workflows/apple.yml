@@ -1,7 +1,8 @@
 name: Apple
 
-# After the Docs workflow, on the commit it built: the app's checks, and a picture of each example on a Mac, an
-# iPhone and an iPad, which the site's pages already link to, pushed to the pictures branch.
+# After the Docs workflow, on the commit it built: the app on a Mac, an iPhone and an iPad, screenshots of it and a
+# picture of each example, in light and dark, pushed to the pictures branch, whose light pictures of the examples'
+# boxes the site's pages already link to.
 on:
   workflow_run:
     workflows: [Docs]
@@ -39,8 +40,9 @@ jobs:
           path: build/apple
 
   # The app on one Mac: on macOS, and in the simulator on an iPhone, where the split view collapses to a stack, and
-  # an iPad. Each beside a plain SwiftUI app, in light and dark, and a picture of each example on each. A fresh
-  # simulator's first boot takes minutes, so both boot at the start, together, and the Mac's work is done meanwhile.
+  # an iPad. On each, launched once: a screenshot of it as it starts and a picture of each example (see
+  # pictures.sh), in light, then the same in dark, switched as it runs. A fresh simulator's first boot takes minutes,
+  # so both boot at the start, together, and the Mac's work is done meanwhile.
   apple:
     needs: package
     runs-on: macos-26
@@ -67,7 +69,7 @@ jobs:
         with:
           name: apple-package
           path: apple
-      - name: Build the app for macOS and the iOS simulator, and the plain one for both
+      - name: Build the app for macOS and the iOS simulator
         working-directory: apple
         run: |
           swift build
@@ -75,27 +77,26 @@ jobs:
           xcodebuild -scheme Stack -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO -quiet build
           cd "$RUNNER_TEMP"
-          # a Mac app opened with `open` comes to the front, as one started from Finder would; an iOS app is its
-          # executable and an Info.plist in a folder, which the simulator takes signed ad hoc
-          macApp() {
-            mkdir -p "mac/$1.app/Contents/MacOS"
-            cat > "mac/$1.app/Contents/Info.plist" <<EOF
+          # a Mac app opened with `open` comes to the front, as one started from Finder would
+          mkdir -p mac/Stack.app/Contents/MacOS
+          cp "$GITHUB_WORKSPACE/apple/.build/debug/Stack" mac/Stack.app/Contents/MacOS/
+          cat > mac/Stack.app/Contents/Info.plist <<'EOF'
           <?xml version="1.0" encoding="UTF-8"?>
           <plist version="1.0"><dict>
-            <key>CFBundleExecutable</key><string>$1</string>
-            <key>CFBundleIdentifier</key><string>$2</string>
+            <key>CFBundleExecutable</key><string>Stack</string>
+            <key>CFBundleIdentifier</key><string>dev.stack.docs</string>
             <key>CFBundlePackageType</key><string>APPL</string>
           </dict></plist>
           EOF
-          }
-          iosApp() {
-            mkdir -p "ios/$1.app"
-            cat > "ios/$1.app/Info.plist" <<EOF
+          # an iOS app is its executable and an Info.plist in a folder, which the simulator takes signed ad hoc
+          mkdir -p ios/Stack.app
+          cp dd/Build/Products/Debug-iphonesimulator/Stack ios/Stack.app/
+          cat > ios/Stack.app/Info.plist <<'EOF'
           <?xml version="1.0" encoding="UTF-8"?>
           <plist version="1.0"><dict>
-            <key>CFBundleExecutable</key><string>$1</string>
-            <key>CFBundleIdentifier</key><string>$2</string>
-            <key>CFBundleName</key><string>$1</string>
+            <key>CFBundleExecutable</key><string>Stack</string>
+            <key>CFBundleIdentifier</key><string>dev.stack.docs</string>
+            <key>CFBundleName</key><string>Stack</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleVersion</key><string>1</string>
             <key>CFBundleShortVersionString</key><string>1.0</string>
@@ -105,19 +106,7 @@ jobs:
             <key>UILaunchScreen</key><dict/>
           </dict></plist>
           EOF
-          }
-          plain="$GITHUB_WORKSPACE/repo/.github/apple/Plain.swift"
-          macApp Stack dev.stack.docs
-          cp "$GITHUB_WORKSPACE/apple/.build/debug/Stack" mac/Stack.app/Contents/MacOS/
-          macApp Plain dev.stack.plain
-          swiftc -parse-as-library "$plain" -o mac/Plain.app/Contents/MacOS/Plain
-          iosApp Stack dev.stack.docs
-          cp dd/Build/Products/Debug-iphonesimulator/Stack ios/Stack.app/
-          iosApp Plain dev.stack.plain
-          xcrun --sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios17.0-simulator "$plain" \
-            -o ios/Plain.app/Plain
           codesign --force -s - ios/Stack.app
-          codesign --force -s - ios/Plain.app
           # the id of an app's window, to screenshot it
           cat > window.swift <<'EOF'
           import CoreGraphics
@@ -129,69 +118,49 @@ jobs:
           }
           EOF
           swiftc window.swift -o window
-      # The app, and the same views written by hand in plain SwiftUI, with none of the generated code or the theme
-      # around them, to compare: what looks different in the app but not here comes from us.
-      - name: On macOS, screenshots of both in light and dark, and a picture of each example
+      - name: On macOS, in light and dark, a screenshot and a picture of each example
         working-directory: ${{ runner.temp }}
         run: |
-          # the system's appearance, as System Settings sets it, which open apps follow as they run
+          out="$GITHUB_WORKSPACE/pictures/mac"
+          mkdir -p "$out"
+          # the system's appearance, as System Settings sets it, which the app follows as it runs
           dark() { osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $1" || true; }
+          start='[{"a": "router/location", "v": "/"}, {"a": "router/sidebarVisibility", "v": "all"}]'
           dark false
-          for app in Stack Plain; do
-            open -n "mac/$app.app"
-            # ours is up when its fact server answers; the plain one has none, so it gets a few seconds
-            if [ "$app" = Stack ]; then until curl -sf localhost:8765 >/dev/null; do sleep 0.2; done; sleep 1; else sleep 4; fi
-            name=$([ "$app" = Stack ] && echo macos || echo plain)
-            screencapture -x -o -l "$(./window $app)" "$GITHUB_WORKSPACE/$name-window.png"
-            if [ "$app" = Stack ]; then
-              screencapture -x "$GITHUB_WORKSPACE/macos.png"
-              "$GITHUB_WORKSPACE/repo/.github/apple/pictures.sh" "$GITHUB_WORKSPACE/apple/examples.txt" \
-                "$GITHUB_WORKSPACE/pictures/mac"
-              # back to the page the screenshots show
-              curl -sf localhost:8765 -d '[{"a": "router/location", "v": "/"}, {"a": "router/sidebarVisibility", "v": "all"}]' >/dev/null
-            fi
-            dark true; sleep 1
-            screencapture -x -o -l "$(./window $app)" "$GITHUB_WORKSPACE/$name-window-dark.png"
-            dark false
-            pkill -x $app; while pgrep -x $app >/dev/null; do sleep 0.2; done
-          done
-      - name: On an iPhone and an iPad, screenshots of both in light and dark, and a picture of each example
+          open -n mac/Stack.app
+          until curl -sf localhost:8765 >/dev/null; do sleep 0.2; done; sleep 1
+          screencapture -x -o -l "$(./window Stack)" "$out/screen.png"
+          "$GITHUB_WORKSPACE/repo/.github/apple/pictures.sh" "$GITHUB_WORKSPACE/apple/examples.txt" "$out"
+          dark true; sleep 1
+          "$GITHUB_WORKSPACE/repo/.github/apple/pictures.sh" "$GITHUB_WORKSPACE/apple/examples.txt" "$out" -dark
+          curl -sf localhost:8765 -d "$start" >/dev/null; sleep 1
+          screencapture -x -o -l "$(./window Stack)" "$out/screen-dark.png"
+          dark false
+          pkill -x Stack; while pgrep -x Stack >/dev/null; do sleep 0.2; done
+      - name: On an iPhone and an iPad, in light and dark, a screenshot and a picture of each example
         working-directory: ${{ runner.temp }}
         run: |
-          # each app launched once on each, its appearance switched as it runs
+          start='[{"a": "router/location", "v": "/"}, {"a": "router/sidebarVisibility", "v": "all"}]'
           for kind in iPhone iPad; do
             id=$([ "$kind" = iPhone ] && echo "$IPHONE" || echo "$IPAD")
-            device=$(echo "$kind" | tr A-Z a-z)
+            out="$GITHUB_WORKSPACE/pictures/$(echo "$kind" | tr A-Z a-z)"
+            mkdir -p "$out"
             xcrun simctl bootstatus "$id"
-            for app in Stack Plain; do
-              bundle=$([ "$app" = Stack ] && echo dev.stack.docs || echo dev.stack.plain)
-              shot="$GITHUB_WORKSPACE/ios-$device-$(echo "$app" | tr A-Z a-z)"
-              xcrun simctl ui "$id" appearance light
-              xcrun simctl install "$id" "ios/$app.app"
-              xcrun simctl launch "$id" "$bundle"
-              if [ "$app" = Stack ]; then until curl -sf localhost:8765 >/dev/null; do sleep 0.2; done; sleep 1; else sleep 4; fi
-              xcrun simctl io "$id" screenshot "$shot.png"
-              if [ "$app" = Stack ]; then
-                "$GITHUB_WORKSPACE/repo/.github/apple/pictures.sh" "$GITHUB_WORKSPACE/apple/examples.txt" \
-                  "$GITHUB_WORKSPACE/pictures/$device"
-                curl -sf localhost:8765 -d '[{"a": "router/location", "v": "/"}, {"a": "router/sidebarVisibility", "v": "all"}]' >/dev/null
-              fi
-              xcrun simctl ui "$id" appearance dark; sleep 1
-              xcrun simctl io "$id" screenshot "$shot-dark.png"
-              xcrun simctl terminate "$id" "$bundle"
-              # until its fact server is gone, so the next app's answers are its own
-              while curl -sf localhost:8765 >/dev/null; do sleep 0.2; done
-            done
+            xcrun simctl ui "$id" appearance light
+            xcrun simctl install "$id" ios/Stack.app
+            xcrun simctl launch "$id" dev.stack.docs
+            until curl -sf localhost:8765 >/dev/null; do sleep 0.2; done; sleep 1
+            xcrun simctl io "$id" screenshot "$out/screen.png"
+            "$GITHUB_WORKSPACE/repo/.github/apple/pictures.sh" "$GITHUB_WORKSPACE/apple/examples.txt" "$out"
+            xcrun simctl ui "$id" appearance dark; sleep 1
+            "$GITHUB_WORKSPACE/repo/.github/apple/pictures.sh" "$GITHUB_WORKSPACE/apple/examples.txt" "$out" -dark
+            curl -sf localhost:8765 -d "$start" >/dev/null; sleep 1
+            xcrun simctl io "$id" screenshot "$out/screen-dark.png"
+            xcrun simctl terminate "$id" dev.stack.docs
+            # until its fact server is gone, so the next device's answers are its own
+            while curl -sf localhost:8765 >/dev/null; do sleep 0.2; done
             xcrun simctl shutdown "$id"
           done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: screenshots
-          path: |
-            macos*.png
-            plain*.png
-            ios-*.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

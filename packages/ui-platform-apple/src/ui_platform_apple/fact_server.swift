@@ -6,6 +6,7 @@
 //   curl localhost:8765                                                      the path shown
 //   curl -o p.png localhost:8765/snapshot/example?scale=2 -d '...'          a picture of a view, after the facts
 //                                                                            (its pixels to a point in X-Scale)
+//   curl -o p.png localhost:8765/snapshot                                    of the whole window
 //
 // A picture is of a view with an accessibility identifier (see .identified), drawn by the app itself, so it needs
 // no screen, and is taken once the view's images have loaded and two pictures 0.1s apart are the same, as when an
@@ -31,8 +32,12 @@ import UIKit
     /// A picture of the view with the identifier, as PNG, and its pixels to a point: scale's on iOS, and on a Mac
     /// its screen's.
     /// nil when the view isn't in a window.
+    /// With no identifier, the picture is of the whole window.
     static func picture(_ identifier: String, scale: CGFloat) -> (png: Data, scale: CGFloat)? {
-        guard let frame = frames[identifier], frame.width > 0, frame.height > 0 else { return nil }
+        let frame = identifier.isEmpty ? nil : frames[identifier]
+        if !identifier.isEmpty {
+            guard let frame, frame.width > 0, frame.height > 0 else { return nil }
+        }
         #if os(macOS)
         // the window as the window server has it: AppKit's own drawing (cacheDisplay) leaves out SwiftUI's text. An
         // app may picture its own windows without asking; the SDK hides the function, which is still there.
@@ -42,8 +47,8 @@ import UIKit
         typealias Create = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         let create = unsafeBitCast(symbol, to: Create.self)
         // SwiftUI's global space is the window's, from its top left; the image's, the screen's, from the top left
-        let inWindow = view.isFlipped ? frame : CGRect(x: frame.minX, y: view.bounds.height - frame.maxY,
-                                                       width: frame.width, height: frame.height)
+        let inWindow = frame.map { view.isFlipped ? $0 : CGRect(x: $0.minX, y: view.bounds.height - $0.maxY,
+                                                                width: $0.width, height: $0.height) } ?? view.bounds
         let rect = inWindow.intersection(view.bounds).integral
         guard !rect.isEmpty else { return nil }
         let onScreen = window.convertToScreen(view.convert(CGRect(x: rect.minX, y: view.isFlipped ? rect.maxY : rect.minY,
@@ -57,7 +62,7 @@ import UIKit
         #else
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return nil }
-        let rect = frame.intersection(window.bounds).integral
+        let rect = (frame ?? window.bounds).intersection(window.bounds).integral
         guard !rect.isEmpty else { return nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
@@ -119,14 +124,15 @@ import UIKit
                     return
                 }
                 let answered = answer(Data(body.prefix(length)), core)
-                // GET or POST /snapshot/<identifier>?scale=<n>: after the facts, a picture of the view
+                // GET or POST /snapshot/<identifier>?scale=<n>: after the facts, a picture of the view; /snapshot,
+                // of the whole window
                 let target = head.split(separator: "\r\n").first?.split(separator: " ").dropFirst().first ?? "/"
-                guard target.hasPrefix("/snapshot/"), answered.status.hasPrefix("200"),
-                      let url = URLComponents(string: String(target)) else {
+                guard let url = URLComponents(string: String(target)),
+                      url.path == "/snapshot" || url.path.hasPrefix("/snapshot/"), answered.status.hasPrefix("200") else {
                     respond(connection, answered.status, "text/plain; charset=utf-8", Data(answered.text.utf8))
                     return
                 }
-                let identifier = String(url.path.dropFirst("/snapshot/".count))
+                let identifier = String(url.path.dropFirst("/snapshot".count).drop { $0 == "/" })
                 let scale = url.queryItems?.first { $0.name == "scale" }?.value.flatMap { Double($0) } ?? 2
                 snapshot(identifier, scale: CGFloat(scale)) { picture in
                     if let picture {
@@ -134,7 +140,7 @@ import UIKit
                                 ["X-Scale: \(Int(picture.scale.rounded()))"])
                     }
                     else { respond(connection, "404 Not Found", "text/plain; charset=utf-8",
-                                   Data("no view \(identifier) in a window\n".utf8)) }
+                                   Data((identifier.isEmpty ? "no window\n" : "no view \(identifier) in a window\n").utf8)) }
                 }
             }
         }
