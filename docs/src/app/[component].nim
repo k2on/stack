@@ -17,7 +17,8 @@ proc staticParams*(): seq[string] =
 
 proc page*(db: Db, component: string): View =
   ## The primitive's name and doc, then, as shadcn's docs show a component, each example in a box of its own, all
-  ## boxes the same shape, and its code in the language the picker above them chooses, under it. In the box the
+  ## boxes the same shape, and its code in the language the picker above them chooses, under it, a line between
+  ## them and around both. In the box the
   ## example is drawn here, centered, for Nim and this platform's code, and for another platform's is that
   ## platform's picture of its box; a windowed example's is always a picture, of its window (see windowed). Under
   ## a picture of SwiftUI is a picker of the Apple devices. The box has an identifier, for CI to take its picture by
@@ -45,5 +46,7 @@ proc page*(db: Db, component: string): View =
             for d in pictures(e.id, shown): option(d.device, d.name)).pickerStyle(segmented).fixedSize(),
         codeBlock(e.lines(shown).join("\n"), shown)
           .padding()
-          .frame(maxWidth = infinity, alignment = leading)))
+          .frame(maxWidth = infinity, alignment = leading)
+          .border(top))
+      .border())
   .navigationTitle(p.name)
