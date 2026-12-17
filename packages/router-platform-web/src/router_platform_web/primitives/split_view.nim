@@ -28,16 +28,15 @@ proc css*(): ClassCss = @[
                          "transition: translate 0.25s ease"]),
   ("$:has(> :first-child :checked) > :first-child", @["translate: 0 0"]),
   # the sidebar, its rows' width: collapsing takes its column from its width to none (a 0fr track, which eases
-  # between the two) as it slides out whole, so the page follows it in step and nothing in it is squeezed
+  # between the two), so the page follows it in step and nothing in it is squeezed. The rows keep their width at the
+  # column's trailing end, so they slide out whole past its leading one, which clips them: they move by layout, not
+  # a transform, as the page does, so no browser draws them on a layer of their own for the slide and then settles
+  # them on the pixel as it ends (Firefox did, by a pixel).
   ("$ > .sidebarColumn", @["grid-column: 1", "grid-row: 2", "display: grid", "grid-template-columns: minmax(0, 1fr)",
                            "overflow: hidden", "transition: grid-template-columns 0.25s ease"]),
-  # its own layer always, not only while it slides: a browser draws an animated layer's text where it is to the
-  # fraction of a pixel and the page's on the pixel, so the rows would settle by a pixel as the slide ends (Firefox)
-  ("$ > .sidebarColumn > *", @["width: max-content", "will-change: translate, opacity",
-                               "transition: translate 0.25s ease, opacity 0.25s ease"]),
+  ("$ > .sidebarColumn > *", @["width: max-content", "justify-self: unsafe end"]),
   ("$:has(> :first-child :checked) > .sidebarColumn", @["grid-template-columns: minmax(0, 0fr)"]),
-  ("$:has(> :first-child :checked) > .sidebarColumn > *", @["translate: -100% 0", "opacity: 0", "visibility: hidden",
-      "transition: translate 0.25s ease, opacity 0.25s ease, visibility 0s 0.25s"]),
+  ("$:has(> :first-child :checked) > .sidebarColumn > *", @["visibility: hidden", "transition: visibility 0s 0.25s"]),
   ("$ > .detail", @["grid-column: 2 / -1", "grid-row: 2", "min-width: 0", "display: flex",
                     "flex-direction: column", "align-items: center", "justify-content: center"]),
   ("$ > .detail > [class*='frame-winfinity']", @["width: 100%"]),
