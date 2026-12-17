@@ -1,7 +1,8 @@
 ## splitView(sidebar, detail): SwiftUI's NavigationSplitView, its columns shown those the data says (Core.columns,
-## in split_view.swift), so its sidebar button sets them.
+## in split_view.swift), so its sidebar button sets them, and on a phone, where it shows one, that one
+## (Core.compactColumn), so its back button sets it.
 import std/strutils
 import ui_platform_apple
 
 proc swift*(props: Props, children: seq[string]): string =
-  "NavigationSplitView(columnVisibility: core.columns) {\n" & children[0].indent(4) & "\n} detail: {\n" & children[1].indent(4) & "\n}"
+  "NavigationSplitView(columnVisibility: core.columns, preferredCompactColumn: core.compactColumn) {\n" & children[0].indent(4) & "\n} detail: {\n" & children[1].indent(4) & "\n}"

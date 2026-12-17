@@ -47,14 +47,18 @@ proc show*(router: Router, page: Page, db: Db): View =
   result = page.view(db)
   if router.layout != nil: result = router.layout(db, result)
 
-proc navigate*(to: string): Msg = location.msg(to)
-  ## The message to show the page at a path.
+proc navigate*(to: string): Msg = location.msg(to) & compactColumn.msg("detail")
+  ## The message to show the page at a path: on a phone, too, which shows the page over the list, as a link
+  ## pushes it.
 
 proc current*(db: Db): string = db.latest(location, "/")
   ## The path shown.
 
 proc columns*(db: Db): string = db.latest(sidebarVisibility, "all")
   ## A splitView's columns shown: all, or detailOnly with the sidebar collapsed.
+
+proc compact*(db: Db): string = db.latest(compactColumn, "detail")
+  ## The column a splitView shows where it has room for one: detail, the page, or sidebar, the list.
 
 # ---- the macros ----
 
@@ -230,7 +234,7 @@ macro routePages*(dir: untyped): untyped =
   var pageTypes: seq[string]
   code.add "  result = router(pages" & (if hasLayout: ", appLayout.layout" else: "") & ")\n" &
            "  result.screen = proc (db: Db): string =\n" &
-           "    let at = current(db)\n    result.putString(at)\n    result.putString(columns(db))\n" &
+           "    let at = current(db)\n    result.putString(at)\n    result.putString(columns(db))\n    result.putString(compact(db))\n" &
            (if hasLayout: "    result.putBinary(appLayout.layoutModel(db))\n" else: "")
   for name in names:
     let m = name & "Page"

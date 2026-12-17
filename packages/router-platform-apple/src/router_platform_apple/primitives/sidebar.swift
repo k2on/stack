@@ -3,11 +3,15 @@
 
 extension Core {
     /// The path shown, as a list's selection: a sidebar's. Choosing a row sends the core the message that shows
-    /// its page, as its link does. The home page, "/", is no row's, so it is no selection: nothing is highlighted
-    /// there, and an iPhone, whose split view shows the list while nothing is chosen, starts on it. Its Back, which
-    /// clears the selection, goes home.
+    /// its page, as its link does, and on a phone the page over the list (router's navigate). The path is the page
+    /// on every platform: a phone's back button shows the list (Core.compactColumn) and leaves it, so while the
+    /// list is shown there nothing is chosen, as the list clears its selection then, and nothing is highlighted.
     var route: Binding<String?> {
-        Binding(get: { self.model.path == "/" ? nil : self.model.path },
-                set: { self.update(.set("router/location", $0 ?? "/")) })
+        Binding(get: { self.model.compact == "sidebar" ? nil : self.model.path },
+                set: { path in
+                    guard let path else { return }
+                    self.update(Msg(facts: Msg.set("router/location", path).facts +
+                                           Msg.set("router/compactColumn", "detail").facts))
+                })
     }
 }

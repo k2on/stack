@@ -15,10 +15,16 @@ proc routerRules(source: string, db: Db): seq[Rule] =
 
 proc routerStylesheet(): string =
   ## The rules for the router's views: each file's, with $ for the view's class, so they can style what's around
-  ## it too (a toolbar on a splitView).
+  ## it too (a toolbar on a splitView). A selector after an at-rule and a {, as "@media (...) { $ > x", is the rule
+  ## inside it.
   for (kind, css) in eachFile("router_platform_web/primitives",
                               (kind, when compiles(file.css): file.css() else: default(ClassCss))):
-    for (selector, declarations) in css: result.add rule(selector.replace("$", "." & kind), declarations)
+    for (selector, declarations) in css:
+      let s = selector.replace("$", "." & kind)
+      let open = s.find('{')
+      if s.startsWith("@") and open >= 0:
+        result.add s[0 ..< open] & "{ " & rule(s[open + 1 .. ^1].strip, declarations).strip & " }\n"
+      else: result.add rule(s, declarations)
 
 proc documentTitle*(router: Router, page: Page, db: Db, site: string): string =
   ## The page's <title>: its navigationTitle, else its name, and the site's after it; the site's alone where they're

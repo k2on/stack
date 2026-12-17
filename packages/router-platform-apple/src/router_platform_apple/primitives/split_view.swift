@@ -8,4 +8,11 @@ extension Core {
         Binding(get: { self.model.columns == "detailOnly" ? .detailOnly : .all },
                 set: { self.update(.set("router/sidebarVisibility", $0 == .detailOnly ? "detailOnly" : "all")) })
     }
+
+    /// The column a split view shows on a phone, from the data (router/compactColumn): the page, or the list. Its
+    /// back button sends the core the message that shows the list; the page stays the one at the path.
+    var compactColumn: Binding<NavigationSplitViewColumn> {
+        Binding(get: { self.model.compact == "sidebar" ? .sidebar : .detail },
+                set: { self.update(.set("router/compactColumn", $0 == .sidebar ? "sidebar" : "detail")) })
+    }
 }

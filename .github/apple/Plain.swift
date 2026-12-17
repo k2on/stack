@@ -10,13 +10,15 @@ struct PlainApp: App {
 }
 
 struct ContentView: View {
-    @State private var path: String? = nil
+    @State private var path: String? = "/"
+    @State private var column = NavigationSplitViewColumn.detail
     @State private var theme = "standard"
     let pages = ["button", "hstack", "picker", "spacer", "text", "toggle", "vstack"]
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(preferredCompactColumn: $column) {
             List(selection: $path) {
+                NavigationLink("Overview", value: "/")
                 ForEach(pages, id: \.self) { page in
                     NavigationLink(page, value: "/" + page)
                 }

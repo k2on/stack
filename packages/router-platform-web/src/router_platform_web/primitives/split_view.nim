@@ -4,6 +4,12 @@
 ## collapses it or shows it: ui's toggle in the button style, which CSS follows, so it works without JavaScript too.
 ## The sidebar slides out whole as it collapses, and the button and the page follow it in. With a toolbar on the page
 ## (the detail column's, as in SwiftUI), the toolbar's bar is beside the button, as in a Mac's title bar.
+##
+## Where there's room for one column, as on a phone, it's a stack, as SwiftUI's is there: the page over the list,
+## with a back button that slides the page off and shows the list under it, titled with the sidebar's
+## navigationTitle. Which is shown is the data's (router/compactColumn), not the path's: the page stays the one at
+## the path, as the back button is a toggle, which CSS follows, so the page keeps what it shows as it slides off.
+## A link sets it to the page (router's navigate), so the new page slides in over the list.
 import data, ui, ui_platform_web, router
 
 proc html*(source: string, db: Db): Rule =
@@ -12,8 +18,13 @@ proc html*(source: string, db: Db): Rule =
     # so it works without the app too; with it, the toggle sets the columns shown in the data.
     let collapse = toggle(text("📑"), selection = toProp(sidebarVisibility), value = columns(db), on = "detailOnly",
                           off = "all").toggleStyle(ToggleStyle.button)
-    element("div", view, render(collapse) & "<div class=\"sidebarColumn\">" & render(view.children[0]) &
-      "</div><div class=\"detail\">" &
+    # on a phone: the list's title, and the back button over the page that shows it
+    let title = navigationTitle(view.children[0])
+    let back = toggle(text("‹ " & (if title == "": "Back" else: title)), selection = toProp(compactColumn),
+                      value = compact(db), on = "sidebar", off = "detail").toggleStyle(ToggleStyle.button)
+    element("div", view, render(collapse) & "<div class=\"sidebarColumn\">" &
+      (if title == "": "" else: "<div class=\"sidebarTitle\">" & escapeHtml(title) & "</div>") &
+      render(view.children[0]) & "</div><div class=\"detail\"><div class=\"back\">" & render(back) & "</div>" &
       render(view.children[1]) & "</div>", "splitView")))
 
 proc css*(): ClassCss = @[
@@ -46,4 +57,37 @@ proc css*(): ClassCss = @[
   ("$ > .detail:has(> .toolbar)", @["grid-row: 1 / span 2", "justify-content: flex-start"]),
   ("$ > .detail > .toolbar", @["width: 100%"]),
   ("$ > .detail > .toolbar > .toolbarItems", @["padding-left: 0", "transition: padding-left 0.25s ease"]),
-  ("$:has(> :first-child :checked) > .detail > .toolbar > .toolbarItems", @["padding-left: var(--toggle-area, 3.5rem)"])]
+  ("$:has(> :first-child :checked) > .detail > .toolbar > .toolbarItems", @["padding-left: var(--toggle-area, 3.5rem)"]),
+  # what only a phone shows
+  ("$ > .sidebarColumn > .sidebarTitle", @["display: none"]),
+  ("$ > .detail > .back", @["display: none"]),
+  # a phone's: one column, the page over the list. Both are in the one cell; the page has the window's background,
+  # so it hides the list, and slides off to its trailing side to show it, the list coming in from a little before
+  # its leading edge as the page goes, as a phone's stack pops. The collapse button and its state are the wide
+  # layout's.
+  ("@media (max-width: 40rem) { $", @["grid-template-columns: minmax(0, 1fr)", "grid-template-rows: auto",
+                                      "overflow-x: clip"]),
+  ("@media (max-width: 40rem) { $ > :first-child", @["display: none"]),
+  ("@media (max-width: 40rem) { $ > .sidebarColumn, $:has(> :first-child :checked) > .sidebarColumn",
+    @["grid-column: 1", "grid-row: 1", "grid-template-columns: minmax(0, 1fr)", "align-content: start",
+      "translate: -30% 0", "transition: translate 0.35s ease"]),
+  ("@media (max-width: 40rem) { $ > .sidebarColumn > *, $:has(> :first-child :checked) > .sidebarColumn > *",
+    @["width: auto", "justify-self: stretch", "visibility: visible"]),
+  ("@media (max-width: 40rem) { $ > .sidebarColumn > .sidebarTitle",
+    @["display: block", "font-size: 2rem", "font-weight: 700", "padding: 1rem 1rem 0.5rem"]),
+  ("@media (max-width: 40rem) { $ > .detail, $ > .detail:has(> .toolbar)",
+    @["grid-column: 1", "grid-row: 1", "position: relative", "z-index: 1", "justify-content: flex-start",
+      "background: var(--surface, Canvas)", "box-shadow: 0 0 1rem rgb(0 0 0 / 0.15)",
+      "transition: translate 0.35s ease"]),
+  ("@media (max-width: 40rem) { $ > .detail:not(:has(> .toolbar))", @["padding-top: 2.5rem"]),
+  ("@media (max-width: 40rem) { $ > .detail > .back", @["display: block", "position: absolute", "top: 0",
+                                                         "left: 0", "padding: 0.5rem 0.5rem", "z-index: 1"]),
+  # the back button as a phone's, its label in the accent color with no button around it
+  ("@media (max-width: 40rem) { $ > .detail > .back .toggle",
+    @["border: none", "background: none", "color: var(--accent, LinkText)", "padding: 0"]),
+  ("@media (max-width: 40rem) { $ > .detail > .toolbar > .toolbarItems, " &
+     "$:has(> :first-child :checked) > .detail > .toolbar > .toolbarItems", @["padding-left: 5.5rem"]),
+  # the list shown: the page off past the trailing edge, the list in place
+  ("@media (max-width: 40rem) { $:has(> .detail > .back :checked) > .detail", @["translate: 100% 0",
+                                                                                 "box-shadow: none"]),
+  ("@media (max-width: 40rem) { $:has(> .detail > .back :checked) > .sidebarColumn", @["translate: 0 0"])]
