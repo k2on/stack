@@ -3,8 +3,8 @@
 import std/[sequtils, strutils]
 
 const textTags = ["span", "a", "small", "strong", "em", "b", "i", "code", "p", "h1", "h2", "h3", "h4", "h5", "h6",
-                  "option"]
-  ## elements that stay on one line when everything inside them does
+                  "option", "pre"]
+  ## elements that stay on one line when everything inside them does: a <pre> too, whose spaces and line breaks show
 const voidTags = ["input", "br", "hr", "img", "meta", "link", "source", "wbr", "area", "col", "embed", "track"]
   ## elements with no end tag and nothing inside
 

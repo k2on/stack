@@ -1,6 +1,8 @@
 ## The app's core for the SwiftUI shell, as in Crux: the C functions core.h declares, over data's Core, with
-## messages and view models in data's binary format; and the Swift that calls them (core.swift).
+## messages and view models in data's binary format, and ui's highlighter for code blocks; and the Swift that calls
+## them (core.swift, and the code block's own).
 import data
+import ui/highlight
 
 const coreHeader* = staticRead("core.h")
   ## The C header, for the app's bridging header.
@@ -11,7 +13,7 @@ const coreSupport* = staticRead("core.swift") & "\n" & staticRead("fact_server.s
 
 template exportCore*(viewModel: untyped) =
   ## Exports core_update and core_view (see core.h) for a core whose view model is `viewModel`, a proc from the app's
-  ## data to the root component's model.
+  ## data to the root component's model, and core_highlight, for code blocks.
   ## They are exported with default visibility (dynlib), not hidden: Xcode merges a package's C target into one object
   ## first, which would make hidden symbols local, out of the app's reach.
   var appCore = initCore(viewModel)
@@ -23,3 +25,11 @@ template exportCore*(viewModel: untyped) =
   proc coreView(len: ptr csize_t): pointer {.exportc: "core_view", dynlib.} =
     len[] = csize_t(viewBytes.len)
     if viewBytes.len == 0: nil else: addr viewBytes[0]
+  var highlighted: string
+  proc coreHighlight(code: pointer, len: csize_t, language: cstring, outLen: ptr csize_t): pointer
+      {.exportc: "core_highlight", dynlib.} =
+    var text = newString(int(len))
+    if len > 0: copyMem(addr text[0], code, int(len))
+    highlighted = encoded(highlight(text, $language))
+    outLen[] = csize_t(highlighted.len)
+    if highlighted.len == 0: nil else: addr highlighted[0]

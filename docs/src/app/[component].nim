@@ -1,4 +1,4 @@
-import std/[sequtils, strutils]
+import std/strutils
 import data, ui
 import ../examples
 
@@ -43,7 +43,7 @@ proc page*(db: Db, component: string): View =
         if shown == "swift" and (shown != native or windowed(p.name)):
           picker("Device", device, picture(e.id, shown, chosen).device,
             for d in pictures(e.id, shown): option(d.device, d.name)).pickerStyle(segmented).fixedSize(),
-        text(e.lines(shown).map(codeLine).join("\n")).fontDesign(monospaced)
+        codeBlock(e.lines(shown).join("\n"), shown)
           .padding()
           .frame(maxWidth = infinity, alignment = leading)))
   .navigationTitle(p.name)

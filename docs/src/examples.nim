@@ -97,11 +97,6 @@ proc inGroup*(group: string): seq[PrimitiveDoc] =
   for p in primitives:
     if p.group == group: result.add p
 
-proc codeLine*(line: string): string =
-  ## A line of code with its indentation as non-breaking spaces, which HTML keeps, as it does an empty line as one.
-  let indent = line.len - line.strip(trailing = false).len
-  if line.strip == "": "\u00A0" else: "\u00A0".repeat(indent) & line.strip(trailing = false)
-
 proc lines*(e: Example, language: string): seq[string] =
   ## The example's code in a language: nim, html or swift.
   case language
