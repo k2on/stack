@@ -111,8 +111,18 @@ proc css*(): ClassCss = @[
   # its leading edge as the page goes, as a phone's stack pops. The collapse button and its state are the wide
   # layout's, and what the wide layout animates (its column's width, the toolbar's padding) the phone's leaves as it
   # is: a window made wide again would animate from the phone's value to it, as if the button had been pressed.
-  ("@media (max-width: 40rem) { $", @["grid-template-columns: minmax(0, 1fr)", "grid-template-rows: minmax(0, 1fr)",
-                                      "overflow-x: clip"]),
+  # The window itself scrolls, as a phone's browser scrolls a page (its bars hiding, pulling down to reload),
+  # not the columns: the one shown is as tall as it is, the other a screen's height, clipped, under it; the bars
+  # stay at the top of the window (sticky)
+  ("@media (max-width: 40rem) { $", @["grid-template-columns: minmax(0, 1fr)", "grid-template-rows: auto",
+                                      "overflow-x: clip", "height: auto", "min-height: 100dvh"]),
+  ("@media (max-width: 40rem) { $ > .sidebarColumn, $ > .detail",
+    @["overflow-x: clip", "overflow-y: visible", "min-height: 100dvh", "box-sizing: border-box"]),
+  ("@media (max-width: 40rem) { $:not(:has(> .detail > .back :checked)) > .sidebarColumn, " &
+     "$:has(> .detail > .back :checked) > .detail", @["max-height: 100dvh", "overflow-y: clip"]),
+  # the window's own background the list's while it's shown, so pulling past its ends shows the same
+  ("@media (max-width: 40rem) { :root:has($ > .detail > .back :checked)",
+    @["background: var(" & styleVar("sidebar", normal, "background") & ", Canvas)"]),
   ("@media (max-width: 40rem) { $ > :first-child", @["display: none"]),
   ("@media (max-width: 40rem) { $ > .sidebarColumn, $:has(> :first-child :checked) > .sidebarColumn",
     @["grid-column: 1", "grid-row: 1", "display: block", "translate: -30% 0", motion("translate")]),

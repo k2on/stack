@@ -1,8 +1,8 @@
 name: Apple
 
-# After the Docs workflow, on the commit it built: the app on a Mac and an iPhone, and a screenshot of each view its
-# pages mark (see the screenshot package), in light and dark, pushed to the screenshots branch, which the site's
-# pages already link to.
+# After the Docs workflow, on the commit it built: the app on the web, a Mac and an iPhone, and a screenshot of each
+# view its pages mark (see the screenshot package), in light and dark, all taken together on the Mac and pushed to
+# the screenshots branch, which the site's pages already link to.
 on:
   workflow_run:
     workflows: [Docs]
@@ -83,6 +83,15 @@ jobs:
         run: |
           "$RUNNER_TOOL_CACHE/nim-$NIM_VERSION/bin/nim" c --hints:off -d:release -o:"$RUNNER_TEMP/bin/app" packages/app/src/app/cli.nim
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # the web's first, in a headless Chromium browser (the Mac's Brave; CHROME on the runner names another), so they
+      # are of the same commit as the Apple devices', in the same fonts
+      - name: On the web, in a browser and a phone's, in light and dark, a screenshot of the window and of each example
+        continue-on-error: true  # the Apple devices' still taken, the web's last ones kept
+        working-directory: repo
+        run: |
+          app build web
+          app screenshot web "$GITHUB_WORKSPACE/screenshots" \
+            --chrome:"${CHROME:-/Applications/Brave Browser.app/Contents/MacOS/Brave Browser}"
       - name: On macOS and an iPhone, in light and dark, a screenshot of the window and of each example
         working-directory: repo
         run: |
@@ -95,7 +104,7 @@ jobs:
           name: screenshots
           path: screenshots
 
-  # The screenshots, the Apple devices' and the web's from the Docs run, as the screenshots branch: one commit, with
+  # The screenshots, every device's, as the screenshots branch: one commit, with
   # no history, replacing the last, so the repository doesn't grow. It starts from the branch's screenshots, so a
   # device whose job failed keeps its last ones. Only for the default branch, and only if Docs hasn't since built a
   # newer commit, whose own run will push its screenshots.
@@ -125,15 +134,6 @@ jobs:
         with:
           name: screenshots
           path: screenshots
-      # the web's, from the Docs run this one follows
-      - if: steps.newest.outputs.newest == 'true'
-        uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          name: web-screenshots
-          path: screenshots
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ github.token }}
       - if: steps.newest.outputs.newest == 'true'
         name: Push the screenshots branch
         working-directory: screenshots

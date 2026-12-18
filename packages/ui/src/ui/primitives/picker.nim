@@ -13,5 +13,12 @@ runnableExamples:
     option("m", "Medium"),
     option("l", "Large"))
 
+runnableExamples:
+  import ui
+  let view = picker("Size", "example/size", "m",
+    option("s", "Small"),
+    option("m", "Medium"),
+    option("l", "Large")).pickerStyle(segmented)
+
 # One choice in a picker: the value it sets, and what it shows.
 primitive option(value: string, label: string)

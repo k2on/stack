@@ -33,8 +33,8 @@ jobs:
           name: stack-explorer
           path: devtools/extension
 
-  # The site, and the web's screenshot of each example. Its pages link to the screenshots branch, which the Apple
-  # workflow pushes after this one, with the Apple devices' screenshots and these.
+  # The site. Its pages link to the screenshots branch, which the Apple workflow pushes after this one, with every
+  # device's screenshots, the web's too, taken together on the Mac.
   build:
     runs-on: ubuntu-latest
     steps:
@@ -48,19 +48,6 @@ jobs:
           nim c --hints:off -d:release -o:"$RUNNER_TEMP/bin/app" packages/app/src/app/cli.nim
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - run: app build web
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      # the web's driver, a headless Chrome showing the site (platform_web), into screenshots/browser, which the
-      # Apple workflow's publish job puts on the screenshots branch with the Apple devices'
-      - name: Take a screenshot of each example on the web
-        continue-on-error: true
-        run: app screenshot web screenshots --chrome:google-chrome
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: web-screenshots
-          path: screenshots
       - if: github.ref_name == github.event.repository.default_branch
         uses: actions/upload-pages-artifact@v4
         with:
