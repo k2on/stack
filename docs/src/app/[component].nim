@@ -1,5 +1,5 @@
 import std/strutils
-import data, ui, app
+import data, ui, platform, app
 import ../examples
 
 schema "docs":

@@ -484,7 +484,7 @@ proc update*[M](c: var Core[M], m: Msg): set[Effect] =
   c.source = next
   c.patch = patch
   let shown = c.view(next.db)
-  if shown != c.shown:
+  if not (shown == c.shown):  # data's ==, which != (system's) would look for where this is instantiated
     c.shown = shown
     result.incl render
 

@@ -96,11 +96,11 @@ when not defined(js):
       createDir(parentDir(path))
       writeFile(path, document(router, page, site, css & switches, script))
 
-  proc write*(router: Router, dir: string, theme: Themes = standard, title = "") =
+  proc write*(router: Router, dir: string, theme = Themes(), title = "") =
     ## Static pages, with plain links between them, styled by the theme or themes; title is the site's.
     writePages(router, dir, title, stylesheet(theme), "")
 
-  proc writeSpa*(router: Router, dir: string, theme: Themes = standard, title = "") =
+  proc writeSpa*(router: Router, dir: string, theme = Themes(), title = "") =
     ## Pages that load app.js, the app compiled with nim js, which calls start.
     writePages(router, dir, title, stylesheet(theme), "app.js")
 

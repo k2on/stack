@@ -3,7 +3,7 @@
 ##   routePages("app")
 ##   app("Stack").with(
 ##     router(),
-##     themes(standard, mono),
+##     themes(mono),
 ##     web(site = "https://example.com/", kind = spa),
 ##     apple(bundle = "com.example.app"),
 ##     screenshots())
@@ -20,7 +20,6 @@
 ## current, appThemes): which code to show, what they draw themselves, which themes to offer.
 import std/macros
 import ui, router, platform
-export ui, router, platform
 
 when not defined(js):
   import std/[os, strutils]
@@ -35,13 +34,13 @@ type
     name*: string
     main*: string      ## its main file, which its platforms build (an Apple app's core is it, built with -d:appleCore)
     router*: Router
-    themes*: Themes    ## standard, unless its `with` names others
+    themes*: Themes    ## the platform's own look, Themes(), unless its `with` names others
     site*: string      ## the URL of its site on the web, if it has one, which an Apple app's relative URLs are on
     commands*: seq[Command]
     starts*: seq[proc ()]  ## what runs once every part is in: the web's app, in JavaScript
 
 var
-  chosenThemes: Themes = standard
+  chosenThemes: Themes
   appPlatforms: seq[Platform]
   currentPlatform: Platform
   named = false  # whether a platform has said this build is for it
@@ -55,7 +54,7 @@ proc current*(): Platform = currentPlatform
 proc appThemes*(): Themes = chosenThemes
   ## The app's themes: the default, then the others it can switch to.
 
-proc app*(name: string): App = App(name: name, themes: standard)
+proc app*(name: string): App = App(name: name)
 
 proc register*(a: App, p: Platform, isCurrent: bool) =
   ## A platform of the app's; isCurrent, if this build is for it.
@@ -65,9 +64,6 @@ proc register*(a: App, p: Platform, isCurrent: bool) =
 
 proc use*(a: App, r: Router) = a.router = r
   ## The app's pages.
-
-proc themes*(default: Theme, others: varargs[Theme]): Themes = switchable(default, others)
-  ## The app's themes: default, and others it can switch to by name.
 
 proc use*(a: App, t: Themes) =
   ## The app's themes.
@@ -93,6 +89,15 @@ proc run*(a: App) =
       usage.add "  " & (c.name & " " & c.args).strip & "\n      " & c.about & "\n"
     quit usage
 
+macro useOf(a: App, part: typed): untyped =
+  ## The part's use: app's, for the router and themes, else the one in the module its type is from, so the app's
+  ## main file needn't import it.
+  let own = bindSym"use"
+  let module = ident(part.getTypeInst.owner.strVal)
+  result = nnkWhenStmt.newTree(
+    nnkElifBranch.newTree(newCall(ident"compiles", newCall(own, a, part)), newCall(own, a, part)),
+    nnkElse.newTree(newCall(newDotExpr(module, ident"use"), a, part)))
+
 macro with*(a: App, parts: varargs[untyped]): untyped =
   ## The app made of the parts, in order: the router first, as the rest use its pages.
   result = newStmtList()
@@ -102,5 +107,5 @@ macro with*(a: App, parts: varargs[untyped]): untyped =
   for part in parts:
     let p = genSym(nskLet, "part")
     result.add newLetStmt(p, part)
-    result.add newCall(ident"use", it, p)
+    result.add newCall(bindSym"useOf", it, p)
   result.add newCall(bindSym"run", it)

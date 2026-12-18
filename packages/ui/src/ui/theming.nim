@@ -1,11 +1,12 @@
 ## Themes: design tokens (colors and type) that platforms turn into their native styling. A theme carries its
 ## light and dark colors, and follows the system's light or dark mode live:
 ##
-##   theme = standard                                       # one theme
-##   theme = switchable(default = standard, options = [mono])  # the app can switch theme at runtime
+##   themes()                       # the platform's own look, and nothing to switch to
+##   themes(mono)                   # the platform's own, or mono, which the app can switch to at runtime
+##   themes(mono, default = brand)  # brand, or mono
 ##
-## The standard theme sets nothing: text, colors and fonts are the platform's own. A theme of your own sets only
-## what it changes:
+## The default theme, Theme(), named standard, sets nothing: text, colors and fonts are the platform's own. A theme
+## of your own sets only what it changes:
 ##   const mono = Theme(name: "mono", design: some(monospaced))
 ##   const brand = Theme(name: "brand", light: Palette(accent: "#1a7f37"), dark: Palette(accent: "#3fb950"))
 ## and one with no dark mode gives the same palette for both.
@@ -42,13 +43,9 @@ type
     default*: Theme
     options*: seq[Theme]
 
-const standard* = Theme()
-
-converter single*(theme: Theme): Themes = Themes(default: theme)
-  ## Just this theme.
-
-proc switchable*(default: Theme, options: openArray[Theme]): Themes =
-  ## default, until the app switches to one of the options by name. All of them are compiled in.
+proc themes*(options: varargs[Theme], default = Theme()): Themes =
+  ## default, the platform's own look unless it is given, until the app switches to one of the options by name.
+  ## All of them are compiled in.
   Themes(default: default, options: @options)
 
 proc all*(themes: Themes): seq[Theme] = @[themes.default] & themes.options

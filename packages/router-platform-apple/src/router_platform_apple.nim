@@ -34,7 +34,7 @@ when not defined(js):
       "/// The app's site, which relative URLs, as an image's source, are on: as on the web, where a page's are its site's.\n" &
       "let appSite: URL? = " & (if site == "": "nil" else: "URL(string: " & swiftString(site) & ")") & "\n"]), main)
 
-  template writeApp*(router: Router, dir: string, theme: Themes = standard, title = "App", site = "", main = "") =
+  template writeApp*(router: Router, dir: string, theme = Themes(), title = "App", site = "", main = "") =
     ## The app as a Swift package for any Apple platform (see router_platform_apple/package). main is the app's
     ## main file, by default the one that calls it: built with -d:appleCore, it calls exportApp. site is the URL of
     ## the app's site, if it has one, which relative URLs are on, as an image's source.

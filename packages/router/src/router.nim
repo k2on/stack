@@ -192,6 +192,24 @@ macro pageModule*(file: static string): untyped =
     if st.kind in {nnkImportStmt, nnkFromStmt, nnkImportExceptStmt}: result.add st
   result.add newCall(bindSym"pageBody", newLit(file))
 
+proc bound(n: NimNode): NimNode =
+  ## The generated code with the router's own names bound here, so the module that calls routePages needn't import
+  ## them: every one but a member's (m.page) or a field's.
+  let own = {"Router": bindSym"Router", "Page": bindSym"Page", "View": bindSym"View", "Db": bindSym"Db",
+             "Layout": bindSym"Layout", "page": bindSym"page", "routerOf": bindSym"router", "current": bindSym"current",
+             "columns": bindSym"columns", "compact": bindSym"compact", "putString": bindSym"putString",
+             "putVarint": bindSym"putVarint", "putBinary": bindSym"putBinary", "allShapes": bindSym"allShapes"}
+  proc walk(n: NimNode): NimNode =
+    if n.kind == nnkIdent:
+      for (name, sym) in own:
+        if n.eqIdent(name): return sym
+      return n
+    result = n
+    for i in 0 ..< n.len:
+      if n.kind == nnkDotExpr and i == 1: continue
+      result[i] = walk(n[i])
+  walk(n)
+
 macro routePages*(dir: untyped): untyped =
   ## Imports every page as <name>Page, each dynamic page as <param>Page, and layout.nim, if there is one, as
   ## appLayout, then defines view(Route, Db): View, and router(): Router, in the layout, and router(layout): Router.
@@ -206,6 +224,13 @@ macro routePages*(dir: untyped): untyped =
   var hasLayout = false  # walkDir, unlike fileExists, works when compiling to JavaScript
   for _, p in walkDir(base): hasLayout = hasLayout or p.extractFilename == "layout.nim"
   result = newStmtList()
+  if names.len > 0:
+    # the Route enum, from routes.nim beside the module that calls this (see routeEnum)
+    let routes = parentDir(dir.lineInfoObj.filename) / "routes.nim"
+    var found = false
+    for _, p in walkDir(routes.parentDir): found = found or p == routes
+    if not found: error("no routes.nim beside this file, with routeEnum(" & newLit(dir.strVal).repr & ")", dir)
+    result.add nnkImportStmt.newTree(newLit(routes.changeFileExt("")))
   let files = names.mapIt((it, it & "Page")) & dynamic.mapIt("[" & it & "]").mapIt((it, it[1 .. ^2] & "Page")) &
               (if hasLayout: @[("layout", "appLayout")] else: @[])
   for (name, alias) in files:
@@ -213,7 +238,7 @@ macro routePages*(dir: untyped): untyped =
     writeFile(stub, "from router import pageModule, pageBody\npageModule(" & newLit(base / name & ".nim").repr & ")\n")
     result.add nnkImportStmt.newTree(nnkInfix.newTree(ident"as", newLit(stub.changeFileExt("")), ident(alias)))
   if names.len > 0:
-    result.add newProc(postfix(ident"view", "*"), [ident"View", newIdentDefs(ident"r", ident"Route"),
+    result.add newProc(postfix(ident"view", "*"), [bindSym"View", newIdentDefs(ident"r", ident"Route"),
                                                   newIdentDefs(ident"db", bindSym"Db")],
       newStmtList(routeCase(names, proc (name: string): NimNode =
         let page = nnkDotExpr.newTree(ident(name & "Page"), ident"page")
@@ -234,26 +259,26 @@ macro routePages*(dir: untyped): untyped =
              "  for value in " & m & ".staticParams(): pages.add page(\"/\" & value, " & param & "View(value))\n"
   # the screen, for platforms that draw each page natively: the layout's model, the page's index, its model
   var pageTypes: seq[string]
-  code.add "  result = router(pages" & (if hasLayout: ", appLayout.layout" else: "") & ")\n" &
+  code.add "  result = routerOf(pages" & (if hasLayout: ", appLayout.layout" else: "") & ")\n" &
            "  result.screen = proc (db: Db): string =\n" &
-           "    let at = current(db)\n    result.putString(at)\n    result.putString(columns(db))\n    result.putString(compact(db))\n" &
-           (if hasLayout: "    result.putBinary(appLayout.layoutModel(db))\n" else: "")
+           "    let at = current(db)\n    putString(result, at)\n    putString(result, columns(db))\n    putString(result, compact(db))\n" &
+           (if hasLayout: "    putBinary(result, appLayout.layoutModel(db))\n" else: "")
   for name in names:
     let m = name & "Page"
-    code.add "    if at == " & newLit(pathOf(name)).repr & ":\n      result.putVarint(" & $pageTypes.len & ")\n" &
-             "      when compiles(" & m & ".pageModel(db)): result.putBinary(" & m & ".pageModel(db))\n" &
-             "      else: result.putBinary(" & m & ".pageModel())\n      return\n"
+    code.add "    if at == " & newLit(pathOf(name)).repr & ":\n      putVarint(result, " & $pageTypes.len & ")\n" &
+             "      when compiles(" & m & ".pageModel(db)): putBinary(result, " & m & ".pageModel(db))\n" &
+             "      else: putBinary(result, " & m & ".pageModel())\n      return\n"
     pageTypes.add pageType(name)
   for param in dynamic:
     let m = param & "Page"
     code.add "    for value in " & m & ".staticParams():\n      if at == \"/\" & value:\n" &
-             "        result.putVarint(" & $pageTypes.len & ")\n" &
-             "        when compiles(" & m & ".pageModel(db, value)): result.putBinary(" & m & ".pageModel(db, value))\n" &
-             "        else: result.putBinary(" & m & ".pageModel(value))\n        return\n"
+             "        putVarint(result, " & $pageTypes.len & ")\n" &
+             "        when compiles(" & m & ".pageModel(db, value)): putBinary(result, " & m & ".pageModel(db, value))\n" &
+             "        else: putBinary(result, " & m & ".pageModel(value))\n        return\n"
     pageTypes.add pageType(param)
-  code.add "    result.putVarint(" & $pageTypes.len & ")\n" &
+  code.add "    putVarint(result, " & $pageTypes.len & ")\n" &
            "  result.pageTypes = " & newLit(pageTypes).repr & "\n" &
            "  result.hasLayout = " & $hasLayout & "\n" &
            "  result.shapes = allShapes()\n" &
            "proc router*(layout: Layout): Router =\n  result = router()\n  result.layout = layout"
-  result.add parseStmt(code)
+  result.add bound(parseStmt(code))

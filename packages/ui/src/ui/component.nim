@@ -27,6 +27,7 @@
 ## A param that is a View is a slot: a view the caller gives, like a layout's page or a link's label. It isn't data,
 ## so it stays out of the model: layoutModel(db) and layoutView(model, page). In SwiftUI it is the view's content,
 ## as a VStack's is: LayoutView(model: m) { page }.
+{.experimental: "dynamicBindSym".}  # allShapes binds the names in a shape's code
 import std/[macros, macrocache, sequtils, strutils]
 import view
 
@@ -494,11 +495,20 @@ proc viewComponent*(def: NimNode, views: seq[string] = @[], anyChild = false, ty
   if not componentShapes.hasKey(typeName): componentShapes[typeName] = newLit(shape)
   result.add parseStmt("const " & name & "Shape" & star & " = " & shape)
 
+proc boundHere(n: NimNode): NimNode =
+  ## A shape's code with its names bound here, ui's, so any module can call allShapes without importing ui: all but
+  ## a field's.
+  if n.kind == nnkIdent: return bindSym(n.strVal)
+  result = n
+  for i in 0 ..< n.len:
+    if n.kind in {nnkExprColonExpr, nnkDotExpr} and i == ord(n.kind == nnkDotExpr): continue
+    result[i] = boundHere(n[i])
+
 macro allShapes*(): untyped =
   ## The shapes of every component compiled so far, by type name: what a platform needs to draw any screen made of
   ## them (ui_platform_apple: a SwiftUI view for each).
   result = newNimNode(nnkBracket)
-  for _, shape in componentShapes: result.add parseExpr(shape.strVal)
+  for _, shape in componentShapes: result.add boundHere(parseExpr(shape.strVal))
   result = prefix(result, "@")
 
 template plain*() {.pragma.}
