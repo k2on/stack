@@ -13,9 +13,9 @@ const screenshotBranch {.strdefine.} = "https://raw.githubusercontent.com/k2on/s
   ## replaced by each run of the Apple workflow, with the web's from the Docs run before it.
   ## -d:screenshotBranch=<URL> takes them from elsewhere, as a preview of screenshots not yet pushed.
 
-type ExampleScreenshot = tuple[device, name, source, dark: string]
+type ExampleScreenshot = tuple[device, name, source, dark: string, compact: bool]
   ## A screenshot of an example as a device draws it: the device's id and name, and the image's source, in light
-  ## and in dark mode.
+  ## and in dark mode; whether the device is a phone's size.
 
 proc platformFor(language: string): Platform =
   ## The app's platform whose code is in the language; for Nim, the one these docs are drawn on.
@@ -31,14 +31,20 @@ proc screenshots(id, language: string): seq[ExampleScreenshot] =
   let name = if windowed(id[0 ..< id.rfind('-')]): "window-" & id else: id
   for d in p.devices:
     let at = screenshotBranch & d.id & "/" & name
-    result.add (d.id, d.name, at & "@2x.png", at & "-dark@2x.png")
+    result.add (d.id, d.name, at & "@2x.png", at & "-dark@2x.png", d.compact)
 
 proc screenshot(id, language, device: string): ExampleScreenshot =
-  ## The device's screenshot of the example, for the language's platform, or the first there is.
+  ## The device's screenshot of the example, for the language's platform; for another platform's device, its
+  ## device of the same size (a phone's for a phone's); or the first there is.
   let all = screenshots(id, language)
   for s in all:
     if s.device == device: return s
-  if all.len > 0: all[0] else: ("", "", "", "")
+  for p in platforms():
+    for d in p.devices:
+      if d.id == device:
+        for s in all:
+          if s.compact == d.compact: return s
+  if all.len > 0: all[0] else: ("", "", "", "", false)
 
 proc staticParams*(): seq[string] =
   ## A page for each of ui's primitives, at /name.

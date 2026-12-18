@@ -92,7 +92,9 @@ proc shape(v: View): string =
 
 proc condition(m: Merge, states: seq[int]): string =
   ## A :root selector matching in the states given and only them: a :has() for each control they don't leave free,
-  ## or, where they aren't every mix of their values, a :has() of each control's value for each state.
+  ## or, where they aren't every mix of their values, a :has() of each control's value for each state. Each list
+  ## in it sorted, so it is the same, and so its class's name, whatever order the data's state found the values in
+  ## (the app draws from its own state, the page from none, and both need the page's rules).
   var sets = newSeq[seq[int]](m.controls.len)
   for s in states:
     for k, i in m.combos[s]:
@@ -101,16 +103,19 @@ proc condition(m: Merge, states: seq[int]): string =
   for s in sets: count *= s.len
   result = ":root"
   if count == states.len:
+    var parts: seq[string]
     for k, s in sets:
       if s.len < m.controls[k].values.len:
-        result.add ":has(" & s.sorted.mapIt(m.controls[k].conditions[it]).join(", ") & ")"
+        parts.add ":has(" & s.mapIt(m.controls[k].conditions[it]).sorted.join(", ") & ")"
+    result.add parts.sorted.join("")
   else:
     var each: seq[string]
     for s in states:
-      var one = ""
-      for k, i in m.combos[s]: one.add ":has(" & m.controls[k].conditions[i] & ")"
-      each.add one
-    result.add ":is(" & each.join(", ") & ")"
+      var parts: seq[string]
+      for k, i in m.combos[s]: parts.add ":has(" & m.controls[k].conditions[i] & ")"
+      let one = parts.sorted.join("")
+      if one notin each: each.add one
+    result.add ":is(" & each.sorted.join(", ") & ")"
 
 proc merge(m: var Merge, views, plains: seq[View], states: seq[int]): seq[View]
 
@@ -188,13 +193,20 @@ proc switched*(show: proc (db: Db): View, db: Db): Switched =
   let base = show(db)
   proc set(d: Db, c: Control, i: int): Db = d.update(attributeNamed[string](c.attribute).msg(c.values[i]))
   proc others(c: Control): seq[int] = toSeq(0 ..< c.values.len).filterIt(it != c.current)
-  # the controls: the data's view's, and those a state of one of them shows that it doesn't
+  # the controls: the data's view's, and those a state of one of them shows that it doesn't; a picker's options
+  # those of every state that shows it, which may offer others (a device picker's, under the code it's for)
   let inBase = controlsIn(base)
   var controls = inBase
   for c in inBase:
     for i in others(c):
       for d in controlsIn(show(set(db, c, i))):
-        if not controls.anyIt(it.attribute == d.attribute): controls.add d
+        let at = controls.mapIt(it.attribute).find(d.attribute)
+        if at < 0: controls.add d
+        else:
+          for k, v in d.values:
+            if v notin controls[at].values:
+              controls[at].values.add v
+              controls[at].conditions.add d.conditions[k]
   # those that change something: alone, or, for one the data's view doesn't show, under the one that shows it
   var kept: seq[Control]
   for c in controls:

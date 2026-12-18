@@ -13,14 +13,15 @@ proc html*(view: View, render: Render): string =
     # the keyboard and for CSS to follow (:checked)
     var radios = ""
     for o in view.children:
-      radios.add "<label><input type=\"radio\" name=\"" & selection & "\" value=\"" & escapeAttribute(o.prop("value")) &
+      # an option's own classes, as one a state of the page shows (router_platform_web's switches)
+      radios.add "<label" & attributes(o) & "><input type=\"radio\" name=\"" & selection & "\" value=\"" & escapeAttribute(o.prop("value")) &
         "\" data-selection=\"" & selection & "\"" & (if o.prop("value") == view.prop("value"): " checked" else: "") &
         "><span>" & escapeHtml(o.prop("label")) & "</span></label>"
     return element("div", view, "<span>" & escapeHtml(view.prop("label")) & "</span><div role=\"radiogroup\" aria-label=\"" &
       escapeAttribute(view.prop("label")) & "\">" & radios & "</div>", "picker")
   var options = ""
   for o in view.children:
-    options.add "<option value=\"" & escapeAttribute(o.prop("value")) & "\"" &
+    options.add "<option" & attributes(o) & " value=\"" & escapeAttribute(o.prop("value")) & "\"" &
       (if o.prop("value") == view.prop("value"): " selected" else: "") & ">" & escapeHtml(o.prop("label")) & "</option>"
   element("label", view, "<span>" & escapeHtml(view.prop("label")) & "</span><select data-selection=\"" &
           selection & "\">" & options & "</select>", "picker")
