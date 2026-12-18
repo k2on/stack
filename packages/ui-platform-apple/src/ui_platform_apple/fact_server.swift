@@ -127,6 +127,25 @@ import UIKit
         #endif
     }
 
+    /// The view with the identifier scrolled into the window, if it's below its bottom: the window server has only
+    /// what's in the window to take (a Mac's; an iPhone's draws the whole hierarchy).
+    static func reveal(_ identifier: String) {
+        #if os(macOS)
+        guard let frame = frames[identifier],
+              let window = NSApp.mainWindow ?? NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
+              let view = window.contentView, frame.maxY > view.bounds.height,
+              let root = window.contentView?.superview ?? window.contentView else { return }
+        var views: [NSScrollView] = []
+        func find(_ v: NSView) { for c in v.subviews { if let s = c as? NSScrollView { views.append(s) }; find(c) } }
+        find(root)
+        guard let page = views.max(by: { $0.frame.width < $1.frame.width }) else { return }
+        let scrolled = page.contentView.bounds.origin.y + page.contentInsets.top
+        // its bottom a little above the window's, or its top just under the toolbar if it's taller than the room
+        let down = min(frame.maxY - view.bounds.height + 16, frame.minY - page.contentInsets.top - 16)
+        scroll(scrolled + max(0, down))
+        #endif
+    }
+
     /// With no identifier, the screenshot is of the whole window.
     static func screenshot(_ identifier: String, scale: CGFloat) -> (png: Data, scale: CGFloat)? {
         let frame = identifier.isEmpty ? nil : frames[identifier]
@@ -245,6 +264,7 @@ import UIKit
                 if let points = url.queryItems?.first(where: { $0.name == "scroll" })?.value.flatMap({ Double($0) }) {
                     Screenshots.scroll(CGFloat(points))
                 }
+                if !identifier.isEmpty { Screenshots.reveal(identifier) }
                 screenshot(identifier, scale: CGFloat(scale)) { settled in
                     var image = settled
                     #if os(macOS)
