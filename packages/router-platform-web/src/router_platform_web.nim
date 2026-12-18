@@ -1,7 +1,7 @@
 ## The router on the web. Natively, it writes each route as an HTML file. Compiled to JavaScript (nim js), `start`
 ## turns those pages into a single-page app: links and back/forward render the route in place, and every
 ## navigation goes through the shared fact log, which devtools can read.
-import std/strutils
+import std/[sequtils, strutils]
 import data, ui, ui_platform_web, router
 import router_platform_web/[paths, switches]
 export paths.file
@@ -15,15 +15,16 @@ proc routerRules(source: string, db: Db): seq[Rule] =
 
 proc routerStylesheet(): string =
   ## The rules for the router's views: each file's, with $ for the view's class, so they can style what's around
-  ## it too (a toolbar on a splitView). A selector after an at-rule and a {, as "@media (...) { $ > x", is the rule
-  ## inside it.
+  ## it too (a toolbar on a splitView). A selector after at-rules, each with its {, as "@media (...) { $ > x", is the
+  ## rule inside them; "@keyframes name { to" is a keyframe.
   for (kind, css) in eachFile("router_platform_web/primitives",
                               (kind, when compiles(file.css): file.css() else: default(ClassCss))):
     for (selector, declarations) in css:
       let s = selector.replace("$", "." & kind)
-      let open = s.find('{')
-      if s.startsWith("@") and open >= 0:
-        result.add s[0 ..< open] & "{ " & rule(s[open + 1 .. ^1].strip, declarations).strip & " }\n"
+      if s.startsWith("@") and '{' in s:
+        let parts = s.split('{')
+        result.add parts[0 ..< ^1].mapIt(it.strip & " { ").join("") & rule(parts[^1].strip, declarations).strip &
+          " }".repeat(parts.len - 1) & "\n"
       else: result.add rule(s, declarations)
 
 proc documentTitle*(router: Router, page: Page, db: Db, site: string): string =

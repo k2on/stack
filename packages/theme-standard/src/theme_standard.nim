@@ -35,8 +35,10 @@ const
 
   # an iPhone's, measured from its grouped list: a grey background, its rows raised on cards
   # (a page's background white, or black in dark; the list's, under its cards, grey)
-  phoneLight = Palette(secondarySurface: "#f2f2f7", raised: "#ffffff", separator: "#dcdcdd")
-  phoneDark = Palette(surface: "#000000", secondarySurface: "#000000", raised: "#1c1c1e", separator: "#38383a")
+  # (its bars a material once scrolled under: a translucent, blurred bar color)
+  phoneLight = Palette(secondarySurface: "#f2f2f7", raised: "#ffffff", separator: "#dcdcdd", bar: "#f9f9fb")
+  phoneDark = Palette(surface: "#000000", secondarySurface: "#000000", raised: "#1c1c1e", separator: "#38383a",
+                      bar: "#1b1b1c")
 
   phone = @[
     style("sidebar", Style(background: some(paint(secondarySurface)), padding: some((0.0, 20.0, 20.0, 20.0)))),
@@ -51,7 +53,12 @@ const
     style("sidebar.row.accessory", Style(foreground: some(paint(secondary, 0.6)), width: some(7.0))),
     style("section.header", Style(foreground: some(paint(secondary)), size: some(13.0), weight: some(400),
                                   uppercase: some(true), padding: some((24.0, 20.0, 6.0, 20.0)))),
-    style("split_view", Style(duration: some(0.35), curve: some(ease)))]
+    style("split_view", Style(duration: some(0.35), curve: some(ease))),
+    # a navigation bar: nothing of its own at the top of its list or page, a material with a hairline once they're
+    # scrolled under it
+    style("toolbar", Style(height: some(44.0), padding: some(insets(0, 16)))),
+    style("toolbar", Style(background: some(paint(bar, 0.85)), blur: some(20.0), border: some(paint(separator)),
+                           borderWidth: some(0.5), borders: {bottom}), scrolled)]
     ## An iPhone's list, in points
 
 const standard* = Theme(name: "standard", light: light, dark: dark, design: some(sansSerif), styles: mac,

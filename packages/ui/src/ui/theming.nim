@@ -40,7 +40,8 @@ type
     weight* = 0     ## 100 to 900, or 0 for the style's weight
   State* = enum
     ## What a part of a view is doing, which its style may follow.
-    normal, selected, hovered, pressed, disabled
+    normal, selected, hovered, pressed, disabled,
+    scrolled  ## a bar's, with its page or list scrolled under it
   Curve* = enum
     ## How a part's animation moves through its time.
     ease, linear, easeIn, easeOut, easeInOut
@@ -66,6 +67,7 @@ type
     size*: Option[float]         ## its text's
     weight*: Option[int]         ## its text's, 100 to 900
     uppercase*: Option[bool]     ## its text in capitals
+    blur*: Option[float]         ## what's behind it blurred by that many points, as a material is
     duration*: Option[float]     ## how long its animations take, in seconds; none without, the platform's own on a
                                  ## native one
     curve*: Option[Curve]        ## how they move
@@ -79,7 +81,8 @@ type
     ##   sidebar.row.accessory  a row's chevron, at its end      list.separator  the line between rows: its
     ##   section.header         a section's header                               background, height and inset
     ##   toolbar                a toolbar's bar                                  (padding's leading)
-    ##   toolbar.title          its title
+    ##   toolbar.title          its title; a toolbar, and a phone's list's bar, scrolled too: with its page or
+    ##                          list scrolled under it
     ##   split_view             how its sidebar collapses and, compact, how its page slides over its list: their
     ##                          duration and curve
     part*: string

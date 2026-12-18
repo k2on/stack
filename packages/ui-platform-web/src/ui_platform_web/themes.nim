@@ -52,6 +52,7 @@ proc styleVars(styles: openArray[PartStyle]): seq[(string, string)] =
     if st.weight.isSome: add("weight", $st.weight.get)
     if st.uppercase.isSome: add("case", if st.uppercase.get: "uppercase" else: "none")
     if st.duration.isSome: add("duration", $st.duration.get & "s")
+    if st.blur.isSome: add("blur", "blur(" & px(st.blur.get) & ")")
     if st.curve.isSome:
       add("curve", case st.curve.get
                    of ease: "ease"

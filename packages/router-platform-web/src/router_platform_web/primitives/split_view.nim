@@ -25,7 +25,8 @@ proc html*(source: string, db: Db): Rule =
                       selection = toProp(compactColumn),
                       value = compact(db), on = "sidebar", off = "detail").toggleStyle(ToggleStyle.button)
     element("div", view, render(collapse) & "<div class=\"sidebarColumn\">" &
-      (if title == "": "" else: "<div class=\"sidebarTitle\">" & escapeHtml(title) & "</div>") &
+      (if title == "": "" else: "<div class=\"sidebarBar\"><span>" & escapeHtml(title) & "</span></div>" &
+                                "<div class=\"sidebarTitle\">" & escapeHtml(title) & "</div>") &
       render(view.children[0]) & "</div><div class=\"detail\"><div class=\"back\">" & render(back) & "</div>" &
       render(view.children[1]) & "</div>", "splitView")))
 
@@ -42,8 +43,8 @@ proc css*(): ClassCss = @[
   # button's row, so with the sidebar collapsed it has the whole width.
   # the button's row as tall as a theme's toolbar (see ui's PartStyle), so the two line up
   ("$", @["display: grid", "grid-template-columns: auto var(--toggle-area, 3.5rem) 1fr",
-          "grid-template-rows: var(" & styleVar("toolbar", normal, "height") & ", auto) 1fr",
-          "align-self: stretch", "flex-grow: 1", "min-height: 0"]),
+          "grid-template-rows: var(" & styleVar("toolbar", normal, "height") & ", auto) minmax(0, 1fr)",
+          "align-self: stretch", "flex-grow: 1", "min-height: 0", "height: 100dvh"]),
   # the toggle: over the sidebar's trailing end while it's shown, as a Mac's, and at the leading end once it's
   # collapsed, sliding between the two with it; its symbol alone, as a Mac's toolbar button, in the secondary color,
   # 15pt tall, on or off
@@ -62,7 +63,8 @@ proc css*(): ClassCss = @[
   # (a subgrid of the two); its background and edges a theme's (sidebar, see ui's PartStyle).
   ("$ > .sidebarColumn", @["grid-column: 1", "grid-row: 1 / span 2", "display: grid",
                            "grid-template-columns: minmax(0, 1fr)", "grid-template-rows: subgrid",
-                           "overflow: hidden", motion("grid-template-columns")] &
+                           "overflow-x: hidden", "overflow-y: auto", "overscroll-behavior: contain",
+                           motion("grid-template-columns")] &
                           styled("sidebar", normal, [("background", "background", "none"),
                             ("border-block-start", "border-top", "none"), ("border-block-end", "border-bottom", "none"),
                             ("border-inline-start", "border-leading", "none"),
@@ -70,8 +72,10 @@ proc css*(): ClassCss = @[
   ("$ > .sidebarColumn > *", @["grid-row: 2", "width: max-content", "justify-self: unsafe end"]),
   ("$:has(> :first-child :checked) > .sidebarColumn", @["grid-template-columns: minmax(0, 0fr)"]),
   ("$:has(> :first-child :checked) > .sidebarColumn > *", @["visibility: hidden", "transition: visibility 0s " & duration]),
-  ("$ > .detail", @["grid-column: 2 / -1", "grid-row: 2", "min-width: 0", "display: flex",
-                    "flex-direction: column", "align-items: center", "justify-content: center"]),
+  # the page, which scrolls on its own, as the sidebar does, the window staying put (as a Mac's)
+  ("$ > .detail", @["grid-column: 2 / -1", "grid-row: 2", "min-width: 0", "min-height: 0", "display: flex",
+                    "flex-direction: column", "align-items: center", "justify-content: safe center",
+                    "overflow-y: auto", "overscroll-behavior: contain"]),
   ("$ > .detail > [class*='frame-winfinity']", @["width: 100%"]),
   ("$ > .detail > [class*='hinfinity']", @["flex-grow: 1", "align-self: stretch"]),
   # a toolbar on the page, as SwiftUI puts one on a column: the page goes up to the button's row, so the toolbar's
@@ -80,25 +84,50 @@ proc css*(): ClassCss = @[
   ("$ > .detail > .toolbar", @["width: 100%"]),
   # its leading padding a theme's (toolbar, see ui's PartStyle); once the sidebar is collapsed, the button's area,
   # which leaves as much room after the button as before it, as a Mac's title beside its sidebar button
-  ("$ > .detail > .toolbar > .toolbarItems", @["padding-left: var(" & styleVar("toolbar", normal, "padding-leading") &
+  # the toolbar stays at the top of the page as it scrolls
+  ("$ > .detail > .toolbar > .toolbarItems", @["position: sticky", "top: 0", "z-index: 1",
+                                                "padding-left: var(" & styleVar("toolbar", normal, "padding-leading") &
                                                 ", 0px)", motion("padding-left")]),
   ("$:has(> :first-child :checked) > .detail > .toolbar > .toolbarItems",
     @["padding-left: var(--toggle-area, 3.5rem)"]),
   # what only a phone shows
-  ("$ > .sidebarColumn > .sidebarTitle", @["display: none"]),
+  ("$ > .sidebarColumn > .sidebarTitle, $ > .sidebarColumn > .sidebarBar", @["display: none"]),
+  # a bar with what's under it scrolled, in its scrolled style (a theme's, toolbar, see ui's PartStyle), as a
+  # phone's navigation bar turns to a material once its list or page is under it: by the scroll, without the app,
+  # where a browser animates by it
+  ("@keyframes stack-scrolled-bar { to", @[
+    "background: var(" & styleVar("toolbar", scrolled, "background") & ", var(" &
+      styleVar("toolbar", normal, "background") & ", none))",
+    "border-block-end: var(" & styleVar("toolbar", scrolled, "border-bottom") & ", var(" &
+      styleVar("toolbar", normal, "border-bottom") & ", none))",
+    "backdrop-filter: var(" & styleVar("toolbar", scrolled, "blur") & ", none)",
+    "-webkit-backdrop-filter: var(" & styleVar("toolbar", scrolled, "blur") & ", none)"]),
+  ("@keyframes stack-scrolled-title { to", @["opacity: 1"]),
+  ("@supports (animation-timeline: scroll()) { $ > .detail > .toolbar > .toolbarItems, $ > .sidebarColumn > .sidebarBar",
+    @["animation: stack-scrolled-bar linear both", "animation-timeline: scroll()", "animation-range: 0 0.5rem"]),
   ("$ > .detail > .back", @["display: none"]),
   # a phone's: one column, the page over the list. Both are in the one cell; the page has the window's background,
   # so it hides the list, and slides off to its trailing side to show it, the list coming in from a little before
   # its leading edge as the page goes, as a phone's stack pops. The collapse button and its state are the wide
   # layout's, and what the wide layout animates (its column's width, the toolbar's padding) the phone's leaves as it
   # is: a window made wide again would animate from the phone's value to it, as if the button had been pressed.
-  ("@media (max-width: 40rem) { $", @["grid-template-columns: minmax(0, 1fr)", "grid-template-rows: auto",
+  ("@media (max-width: 40rem) { $", @["grid-template-columns: minmax(0, 1fr)", "grid-template-rows: minmax(0, 1fr)",
                                       "overflow-x: clip"]),
   ("@media (max-width: 40rem) { $ > :first-child", @["display: none"]),
   ("@media (max-width: 40rem) { $ > .sidebarColumn, $:has(> :first-child :checked) > .sidebarColumn",
     @["grid-column: 1", "grid-row: 1", "display: block", "translate: -30% 0", motion("translate")]),
   ("@media (max-width: 40rem) { $ > .sidebarColumn > *, $:has(> :first-child :checked) > .sidebarColumn > *",
     @["width: auto", "justify-self: stretch", "visibility: visible"]),
+  # the list's bar, at its top as it scrolls, its title, small, coming in as the large one goes under it, as a
+  # phone's; where a browser animates by a scroll
+  ("@media (max-width: 40rem) { @supports (animation-timeline: scroll()) { $ > .sidebarColumn > .sidebarBar",
+    @["display: flex", "position: sticky", "top: 0", "z-index: 1", "justify-content: center", "align-items: center",
+      "box-sizing: border-box", "font-weight: 600"] &
+    styled("toolbar", normal, [("min-height", "height", "2.75rem"), ("background", "background", "none"),
+      ("border-block-end", "border-bottom", "none")])),
+  ("@media (max-width: 40rem) { @supports (animation-timeline: scroll()) { $ > .sidebarColumn > .sidebarBar > span",
+    @["opacity: 0", "animation: stack-scrolled-title linear both", "animation-timeline: scroll()",
+      "animation-range: 2rem 3rem"]),
   ("@media (max-width: 40rem) { $ > .sidebarColumn > .sidebarTitle",
     @["display: block"] & styled("sidebar.title", normal, [("font-size", "size", "2rem"),
       ("font-weight", "weight", "700"), ("padding", "padding", "1rem 1rem 0.5rem")])),
@@ -107,8 +136,12 @@ proc css*(): ClassCss = @[
       "background: var(--surface, Canvas)", "box-shadow: 0 0 1rem rgb(0 0 0 / 0.15)",
       motion("translate")]),
   ("@media (max-width: 40rem) { $ > .detail:not(:has(> .toolbar))", @["padding-top: 2.5rem"]),
-  ("@media (max-width: 40rem) { $ > .detail > .back", @["display: block", "position: absolute", "top: 0",
-                                                         "left: 0", "padding: 0.5rem 0.5rem", "z-index: 1"]),
+  # the back button at the top of the page as it scrolls, over the toolbar: no room of its own (no height), its
+  # label drawn past it
+  ("@media (max-width: 40rem) { $ > .detail > .back", @["display: block", "position: sticky", "top: 0",
+                                                         "align-self: stretch", "height: 0", "overflow: visible",
+                                                         "z-index: 2"]),
+  ("@media (max-width: 40rem) { $ > .detail > .back > .toggle", @["margin: 0.5rem"]),
   # the back button as a phone's, its label in the accent color with no button around it
   ("@media (max-width: 40rem) { $ > .detail > .back .toggle",
     @["border: none", "background: none", "color: var(--accent, LinkText)", "padding: 0"]),

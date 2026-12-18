@@ -99,6 +99,34 @@ import UIKit
     }
     #endif
 
+    /// The page scrolled down by the points, as a reader would: the window's widest scroll view (the page's, not a
+    /// sidebar's), from its top, as far as it goes.
+    static func scroll(_ points: CGFloat) {
+        #if os(macOS)
+        guard let window = NSApp.mainWindow ?? NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
+              let root = window.contentView?.superview ?? window.contentView else { return }
+        var views: [NSScrollView] = []
+        func find(_ v: NSView) { for c in v.subviews { if let s = c as? NSScrollView { views.append(s) }; find(c) } }
+        find(root)
+        guard let page = views.max(by: { $0.frame.width < $1.frame.width }), let document = page.documentView else { return }
+        let top = -page.contentInsets.top
+        let most = max(top, document.frame.height - page.contentView.bounds.height)
+        page.contentView.scroll(to: NSPoint(x: page.contentView.bounds.origin.x, y: min(top + points, most)))
+        page.reflectScrolledClipView(page.contentView)
+        #else
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return }
+        var views: [UIScrollView] = []
+        func find(_ v: UIView) { for c in v.subviews { if let s = c as? UIScrollView, !s.isHidden, s.window != nil { views.append(s) }; find(c) } }
+        find(window)
+        guard let page = views.max(by: { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height })
+        else { return }
+        let top = -page.adjustedContentInset.top
+        let most = max(top, page.contentSize.height + page.adjustedContentInset.bottom - page.bounds.height)
+        page.setContentOffset(CGPoint(x: page.contentOffset.x, y: min(top + points, most)), animated: false)
+        #endif
+    }
+
     /// With no identifier, the screenshot is of the whole window.
     static func screenshot(_ identifier: String, scale: CGFloat) -> (png: Data, scale: CGFloat)? {
         let frame = identifier.isEmpty ? nil : frames[identifier]
@@ -195,7 +223,8 @@ import UIKit
                 }
                 let answered = answer(Data(body.prefix(length)), core)
                 // GET or POST /screenshot/<identifier>?scale=<n>: after the facts, a screenshot of the view;
-                // /screenshot, of the whole window; &pointer=<path>, on a Mac, with the pointer over its link
+                // /screenshot, of the whole window; &pointer=<path>, on a Mac, with the pointer over its link;
+                // &scroll=<points>, the page scrolled down that far
                 let target = head.split(separator: "\r\n").first?.split(separator: " ").dropFirst().first ?? "/"
                 // /appearance/<dark|light|system>: the app's own
                 if target.hasPrefix("/appearance/") {
@@ -213,6 +242,9 @@ import UIKit
                 let scale = url.queryItems?.first { $0.name == "scale" }?.value.flatMap { Double($0) } ?? 2
                 Screenshots.bringToFront()
                 let pointer = url.queryItems?.first { $0.name == "pointer" }?.value ?? ""
+                if let points = url.queryItems?.first(where: { $0.name == "scroll" })?.value.flatMap({ Double($0) }) {
+                    Screenshots.scroll(CGFloat(points))
+                }
                 screenshot(identifier, scale: CGFloat(scale)) { settled in
                     var image = settled
                     #if os(macOS)

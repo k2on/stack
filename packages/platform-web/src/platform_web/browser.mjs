@@ -111,6 +111,22 @@ createServer(async (req, res) => {
       const asked = +(url.searchParams.get('scale') ?? 2);
       if (asked !== scale) { scale = asked; await metrics(); }
       await apply(body);
+      // the page scrolled down, as a reader would: the scroll area most of the window shows
+      const scroll = +(url.searchParams.get('scroll') ?? 0);
+      if (scroll) {
+        await evaluate(`(() => {
+          const shown = e => { const r = e.getBoundingClientRect();
+            return Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) *
+                   Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)); };
+          const areas = [document.scrollingElement, ...[...document.querySelectorAll('*')].filter(e =>
+            e.scrollHeight > e.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(e).overflowY))];
+          const page = areas.filter(e => e.scrollHeight > e.clientHeight + 1)
+                            .sort((a, b) => (b === document.scrollingElement ? innerWidth * innerHeight : shown(b)) -
+                                            (a === document.scrollingElement ? innerWidth * innerHeight : shown(a)))[0];
+          if (page) page.scrollTop = ${scroll};
+        })()`);
+        await settled();
+      }
       const pointer = mobile ? '' : url.searchParams.get('pointer') ?? '';  // nothing hovers on a phone
       const at = pointer === '' ? null : await evaluate(`(() => {
         const link = document.querySelector('a[data-path="' + CSS.escape(${JSON.stringify(pointer)}) + '"]');
