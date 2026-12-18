@@ -74,8 +74,8 @@ type
     ## it draws them with, in its docs:
     ##   sidebar                a split view's sidebar column    sidebar.title   its title, where it shows one (a
     ##   sidebar.row            a row of it, a link: normal,                     phone's)
-    ##                          selected (the page shown's),     list.group      a group of rows, as a card: its
-    ##                          hovered                                          background and corners
+    ##                          selected (the page shown's)      list.group      a group of rows, as a card: its
+    ##                                                                           background and corners
     ##   sidebar.row.accessory  a row's chevron, at its end      list.separator  the line between rows: its
     ##   section.header         a section's header                               background, height and inset
     ##   toolbar                a toolbar's bar                                  (padding's leading)

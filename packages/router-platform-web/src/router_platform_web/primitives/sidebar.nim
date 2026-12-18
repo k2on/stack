@@ -1,6 +1,6 @@
 ## sidebar(rows...): a <nav> of its rows, leading, with the link to the page shown in bold. A theme styles its
 ## parts (see ui's PartStyle): sidebar, its padding and width (its column's background and edges are the split
-## view's); sidebar.row, each link, normal, selected (the page shown) and hovered; sidebar.row.accessory, a
+## view's); sidebar.row, each link, normal and selected (the page shown), the same hovered; sidebar.row.accessory, a
 ## chevron at a row's end, shown in its color and width; list.group, the card a section's rows, or the rows
 ## before the first section, sit on, its background and the radius of its outer corners; list.separator, a line
 ## between rows, its background, height and leading inset.
@@ -27,7 +27,6 @@ proc css*(): ClassCss = @[
   ("$ a, $ .section", @["align-self: stretch"]),
   ("$ a", @["display: flex", "align-items: center", "box-sizing: border-box", "position: relative"] &
           styled("sidebar.row", normal, row & @[("font-weight", "weight", "inherit")])),
-  ("$ a:hover", styled("sidebar.row", hovered, row & @[("font-weight", "weight", "inherit")])),
   ("$ [aria-current]", styled("sidebar.row", selected, row & @[("font-weight", "weight", "600")])),
   # a group's outer corners: its first row's top ones, its last row's bottom ones
   ("$ a:first-of-type", @["border-start-start-radius: var(" & styleVar("list.group", normal, "radius") &
