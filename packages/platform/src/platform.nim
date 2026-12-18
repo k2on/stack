@@ -20,11 +20,14 @@ type
     compact*: bool                      ## a split view there is one column at a time, as on a phone
     inputs*: set[Input]
 
+  Fact* = tuple[a, v: string]
+    ## An attribute of the app's and its value, as a tool sends it (see platform/protocol).
   Driver* = object
     ## How a tool builds and starts an app on the platform's devices.
-    build*: proc (device: Device)              ## builds the app for the device
-    launch*: proc (device: Device, port: int)  ## starts it, its fact server on the port (see platform/protocol)
-    stop*: proc (device: Device)               ## stops what launch started
+    build*: proc (device: Device)  ## builds the app for the device
+    launch*: proc (device: Device, port: int, facts: seq[Fact])
+      ## starts it, its fact server on the port (see platform/protocol), with the facts applied before it draws
+    stop*: proc (device: Device)   ## stops what launch started
 
   Platform* = object
     id*: string                         ## apple, web

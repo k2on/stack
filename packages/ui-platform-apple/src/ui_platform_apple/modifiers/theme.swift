@@ -1,17 +1,17 @@
 // A view in a theme, for .theme, and the app's root.
 // Read into the generated Swift with the .nim of the same name.
 
-/// A view in a theme, by name ("" for the default): its colors and font design for everything inside. The name
-/// comes down from the model, like any prop, and the theme goes down in the environment (EnvironmentValues.theme),
-/// so a new one redraws what it changes in place: nothing is rebuilt, so a split view keeps its columns and
-/// toolbar. Light and dark mode come the same way.
+/// A view in a theme, by name ("" for the default): its accent and font design for everything inside, and its
+/// colors for views' own (ThemeColor). It sets no text color, so controls keep their native ones: a toolbar's items
+/// the tint, as the system's back button. The name comes down from the model, like any prop, and the theme goes
+/// down in the environment (EnvironmentValues.theme), so a new one redraws what it changes in place: nothing is
+/// rebuilt, so a split view keeps its columns and toolbar. Light and dark mode come the same way.
 struct Themed: ViewModifier {
     let name: String
 
     func body(content: Content) -> some View {
         let tokens = Theme.tokens(name)
         content
-            .foregroundStyle(tokens.color(.primary))
             .tint(tokens.color(.accent))
             .fontDesign(tokens.design)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

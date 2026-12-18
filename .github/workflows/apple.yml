@@ -53,7 +53,7 @@ jobs:
     needs: package
     runs-on: [self-hosted, stack-mac]
     env:
-      STACK_SCREENSHOT_PORT: 8775  # the Mac's; the iPhone's the next
+      STACK_SCREENSHOT_PORT: 8775  # the first run's fact server; each next one's on the next port
       DERIVED_DATA: ${{ github.workspace }}/../derived-data  # kept between runs, so builds are incremental
     steps:
       # the workspace stays between runs: the last run's package, whose files the download would only add to, so a

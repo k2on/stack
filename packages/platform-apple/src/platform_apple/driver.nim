@@ -11,7 +11,7 @@
 ##   work          where the apps are bundled, and the Mac app's log is: <the system's temporary folder>/<bundle>
 ##   derivedData   Xcode's, kept between builds, so they are incremental: build/derived-data
 import std/[json, os, osproc, strtabs, strutils, tables]
-import platform
+import platform, platform/protocol
 
 type AppleOptions = object
   package, work, derivedData, bundle, name: string
@@ -79,16 +79,17 @@ proc appleDriver*(options: Table[string, string]): Driver =
         "<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>\n" &
         "<key>UILaunchScreen</key><dict/>\n"))
       run "codesign --force -s - " & quoteShell(phoneApp)
-  result.launch = proc (d: Device, port: int) =
+  result.launch = proc (d: Device, port: int, facts: seq[Fact]) =
     if d.id == "mac":
       # this copy alone, by its process, its output in mac.log
       app = startProcess("/bin/sh", args = ["-c", "exec \"$0\" > \"$1\" 2>&1", macApp / "Contents" / "MacOS" / o.name,
-                         o.work / "mac.log"], env = environment([("STACK_FACTS_PORT", $port)]))
+                         o.work / "mac.log"],
+                         env = environment([("STACK_FACTS_PORT", $port), ("STACK_FACTS", json(facts))]))
     else:
       phone = booted()
       run "xcrun simctl install " & phone & " " & quoteShell(phoneApp)
       run "xcrun simctl launch --terminate-running-process " & phone & " " & o.bundle,
-          env = environment([("SIMCTL_CHILD_STACK_FACTS_PORT", $port)])
+          env = environment([("SIMCTL_CHILD_STACK_FACTS_PORT", $port), ("SIMCTL_CHILD_STACK_FACTS", json(facts))])
   result.stop = proc (d: Device) =
     if d.id == "mac":
       if app != nil:

@@ -112,6 +112,7 @@ private extension Array where Element == UInt8 {
     init() {
         _ = Core.started
         model = Core.view()
+        applyLaunchFacts()
     }
 
     func update(_ msg: Msg) {

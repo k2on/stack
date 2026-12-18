@@ -10,11 +10,21 @@
 ##                                 for (a Mac draws at its screen's). /screenshot is of the whole window or screen.
 ##   GET /appearance/<name>        the app drawn dark, light or as the system is (system)
 ##
+## An app can also be started with facts, applied before it draws anything (a driver's launch): in the Apple app
+## from STACK_FACTS, the same JSON.
+##
 ## Here a tool's side of it.
 import std/[httpclient, json, os, strutils, times]
+import ../platform
+export Fact
+
+proc json*(facts: openArray[Fact]): string =
+  ## The facts as the protocol's JSON: a list of {"a": attribute, "v": value}.
+  var list = newJArray()
+  for f in facts: list.add %*{"a": f.a, "v": f.v}
+  $list
 
 type
-  Fact* = tuple[a, v: string]
   App* = object
     ## A running app, by its fact server's address.
     url*: string
@@ -23,10 +33,7 @@ type
 
 proc app*(port: int): App = App(url: "http://localhost:" & $port)
 
-proc body(facts: openArray[Fact]): string =
-  var list = newJArray()
-  for f in facts: list.add %*{"a": f.a, "v": f.v}
-  $list
+proc body(facts: openArray[Fact]): string = json(facts)
 
 proc request(app: App, path: string, facts: openArray[Fact] = []): Response =
   let client = newHttpClient(timeout = 30_000)

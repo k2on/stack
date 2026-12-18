@@ -6,7 +6,7 @@
 ##   site      the site's folder: build/web
 ##   chrome    the browser's executable: google-chrome
 import std/[os, osproc, tables]
-import platform
+import platform, platform/protocol
 
 const script = currentSourcePath().parentDir / "browser.mjs"
 
@@ -15,9 +15,13 @@ proc webDriver*(options: Table[string, string]): Driver =
   let chrome = options.getOrDefault("chrome", "google-chrome")
   var bridge: Process
   result.build = proc (d: Device) = discard
-  result.launch = proc (d: Device, port: int) =
+  result.launch = proc (d: Device, port: int, facts: seq[Fact]) =
     bridge = startProcess("node", args = [script, chrome, site, $port, $d.size.width, $d.size.height],
                           options = {poUsePath, poParentStreams})
+    if facts.len > 0:  # a page applies them as it would anyone's, so as soon as it is up
+      let page = app(port)
+      page.waitFor()
+      discard page.send(facts)
   result.stop = proc (d: Device) =
     if bridge != nil:
       bridge.terminate()

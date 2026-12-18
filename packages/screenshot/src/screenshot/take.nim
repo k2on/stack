@@ -46,18 +46,29 @@ proc take*(app: App, screenshots: openArray[Screenshot], folder, suffix: string)
 
 proc take*(p: Platform, driver: Driver, screenshots: openArray[Screenshot], folder: string, port = 8775,
            appearances = @["light", "dark"], build = true): int =
-  ## On each of the platform's devices, built and started by the driver, its app's fact server on port, the next
-  ## device's on the next port: each screenshot in each appearance, into folder/<device id>; how many it found no
-  ## view for.
-  for i, device in p.devices:
-    echo "On ", device.name
-    if build: driver.build(device)
-    driver.launch(device, port + i)  # a port each, so the last app's, closing, is never in the way
+  ## On each of the platform's devices, built and started by the driver: each screenshot in each appearance, into
+  ## folder/<device id>; how many it found no view for. The views' are taken in one run of the app; each window's in
+  ## one of its own, the app started with its facts, as it would be opened at them (a window's toolbar is the one
+  ## it opens with). Each run's fact server is on a port of its own, port, then the next, so the last one's,
+  ## closing, is never in the way.
+  var next = port
+  proc run(device: Device, shots: openArray[Screenshot], facts: seq[Fact]): int =
+    driver.launch(device, next, facts)
+    let app = app(next)
+    inc next
     try:
-      let app = app(port + i)
       app.waitFor()
       for appearance in appearances:
         app.appearance(appearance)
-        result += app.take(screenshots, folder / device.id, if appearance == "light": "" else: "-" & appearance)
+        result += app.take(shots, folder / device.id, if appearance == "light": "" else: "-" & appearance)
     finally:
       driver.stop(device)
+  for device in p.devices:
+    echo "On ", device.name
+    if build: driver.build(device)
+    var views: seq[Screenshot]
+    for s in screenshots:
+      if s.identifier != "": views.add s
+    if views.len > 0: result += run(device, views, @[])
+    for s in screenshots:
+      if s.identifier == "": result += run(device, [s], s.facts)

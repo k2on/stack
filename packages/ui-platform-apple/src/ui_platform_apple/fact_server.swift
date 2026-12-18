@@ -16,7 +16,8 @@
 // when an animation is over: a script can send a page's facts and have its screenshot in one request.
 //
 // It listens on localhost only, on port 8765 or STACK_FACTS_PORT (SIMCTL_CHILD_STACK_FACTS_PORT for a simulator,
-// which shares the Mac's localhost). Release builds have none of it.
+// which shares the Mac's localhost), and the app opens with the facts in STACK_FACTS, if any, the same JSON.
+// Release builds have none of it.
 
 #if DEBUG
 import Network
@@ -57,6 +58,16 @@ import UIKit
         #endif
     }
 
+    #if os(macOS)
+    /// Overlay scroll bars in the view as they are at rest, hidden; a legacy scroll bar, always shown, is left.
+    static func hideOverlayScrollers(_ view: NSView) {
+        for child in view.subviews {
+            if let scroller = child as? NSScroller, scroller.scrollerStyle == .overlay { scroller.alphaValue = 0 }
+            hideOverlayScrollers(child)
+        }
+    }
+    #endif
+
     /// With no identifier, the screenshot is of the whole window.
     static func screenshot(_ identifier: String, scale: CGFloat) -> (png: Data, scale: CGFloat)? {
         let frame = identifier.isEmpty ? nil : frames[identifier]
@@ -69,6 +80,9 @@ import UIKit
         guard let window = NSApp.mainWindow ?? NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
               let view = window.contentView, let screen = window.screen ?? NSScreen.main,
               let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        // the window at rest: a Mac flashes a scroll view's overlay scroll bar for a moment as its window opens
+        hideOverlayScrollers(window.contentView?.superview ?? view)
+        window.displayIfNeeded()
         typealias Create = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         let create = unsafeBitCast(symbol, to: Create.self)
         // SwiftUI's global space is the window's, from its top left; the image's, the screen's, from the top left
@@ -182,21 +196,32 @@ import UIKit
     /// Sends the facts in the body, if any, and gives the path shown, or what's wrong with the body.
     private static func answer(_ body: Data, _ core: Core) -> (status: String, text: String) {
         if !body.isEmpty {
-            guard let json = try? JSONSerialization.jsonObject(with: body),
-                  let items = (json as? [[String: Any]]) ?? (json as? [String: Any]).map({ [$0] }) else {
-                return ("400 Bad Request", "expected a fact, {\"a\": attribute, \"v\": value}, or a list of them\n")
+            switch message(body) {
+            case .success(let msg): core.update(msg)
+            case .failure(let wrong): return ("400 Bad Request", wrong.text + "\n")
             }
-            var msg = Msg()
-            for item in items {
-                guard let attribute = item["a"] as? String, let value = value(item["v"]) else {
-                    return ("400 Bad Request", "a fact needs \"a\", a string, and \"v\", a string, an int or a bool\n")
-                }
-                let entity = (item["e"] as? NSNumber)?.uint64Value ?? 0
-                msg.facts.append((entity, attribute, value))
-            }
-            core.update(msg)
         }
         return ("200 OK", core.model.path + "\n")
+    }
+
+    struct Wrong: Error { let text: String }
+
+    /// The facts in a body, or in STACK_FACTS at launch, as one message: a fact, {"a": attribute, "v": value}, or
+    /// a list of them.
+    static func message(_ body: Data) -> Result<Msg, Wrong> {
+        guard let json = try? JSONSerialization.jsonObject(with: body),
+              let items = (json as? [[String: Any]]) ?? (json as? [String: Any]).map({ [$0] }) else {
+            return .failure(Wrong(text: "expected a fact, {\"a\": attribute, \"v\": value}, or a list of them"))
+        }
+        var msg = Msg()
+        for item in items {
+            guard let attribute = item["a"] as? String, let value = value(item["v"]) else {
+                return .failure(Wrong(text: "a fact needs \"a\", a string, and \"v\", a string, an int or a bool"))
+            }
+            let entity = (item["e"] as? NSNumber)?.uint64Value ?? 0
+            msg.facts.append((entity, attribute, value))
+        }
+        return .success(msg)
     }
 
     private static func value(_ v: Any?) -> Msg.Value? {
@@ -239,6 +264,18 @@ extension Core {
     func serveFacts() {
         #if DEBUG
         FactServer.start(self)
+        #endif
+    }
+
+    /// In a debug build, the facts in STACK_FACTS, if the app was started with any (SIMCTL_CHILD_STACK_FACTS in a
+    /// simulator), before anything is drawn: the app opened as they say, as a tool's screenshot of a window wants
+    /// it, since SwiftUI keeps the first split view's toolbar for one that replaces it.
+    func applyLaunchFacts() {
+        #if DEBUG
+        if let facts = ProcessInfo.processInfo.environment["STACK_FACTS"],
+           case .success(let msg) = FactServer.message(Data(facts.utf8)) {
+            update(msg)
+        }
         #endif
     }
 }

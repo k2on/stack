@@ -3,7 +3,8 @@
 ## (see screenshot/take). As part of an app (see app), screenshots(), natively the command
 ##   screenshot <platform> <folder> [--<option>:<value> ...]
 ## which takes them into <folder>/<device>, the app built and started by the platform's driver with the options its
-## package names. The first device's fact server is on STACK_SCREENSHOT_PORT (8775), the next's on the next.
+## package names. The app's first run's fact server is on STACK_SCREENSHOT_PORT (8775), each next run's on the next
+## port (see screenshot/take).
 ##
 ## A view's screenshot is taken with its page's detail alone (a split view's sidebar beside it, on a wide screen,
 ## can throw a shadow over it, and on a phone the detail is pushed over the list); a window's with its split view's
@@ -18,23 +19,28 @@ when not defined(js) and not defined(appleCore):
     ## A page's window's screenshot's name: its path's, index for /.
     if path == "/": "index" else: path[1 .. ^1].replace('/', '-')
 
-  proc collect(view: View, names: var seq[string], window: var bool) =
-    ## The view's screenshot marks and those of everything in it: the views' names, and whether one is the window's.
+  proc collect(view: View, names: var seq[string], whole: var bool, at: var string) =
+    ## The view's screenshot marks and those of everything in it: the views' names, and whether one is the window's,
+    ## and the path the app is at for it.
     for m in view.modifiers:
       if m.name == "screenshot":
-        if m.prop("name") == "": window = true else: names.add m.prop("name")
-      for child in m.children: collect(child, names, window)
-    for child in view.children: collect(child, names, window)
+        if m.prop("name") == "": (whole, at) = (true, m.prop("path")) else: names.add m.prop("name")
+      for child in m.children: collect(child, names, whole, at)
+    for child in view.children: collect(child, names, whole, at)
 
   proc marked*(router: Router): seq[Screenshot] =
     ## Every marked view in the app's pages, as each page starts, and the window of each page marked as a whole.
     for page in router.pages:
       var names: seq[string]
-      var window = false
-      collect(router.show(page, Db()), names, window)
-      if window:
-        result.add Screenshot(name: named(page.path), facts: @[(toProp(location), page.path),
-                              (toProp(compactColumn), "sidebar"), (toProp(sidebarVisibility), "all")])
+      var whole = false  # the window's
+      var at = ""
+      collect(router.show(page, Db()), names, whole, at)
+      if whole:
+        # at another path, the page drawn all the same (router/window)
+        let path = if at == "": @[(toProp(location), page.path)]
+                   else: @[(toProp(location), at), (toProp(window), page.path)]
+        result.add Screenshot(name: named(page.path), facts: path &
+                              @[(toProp(compactColumn), "sidebar"), (toProp(sidebarVisibility), "all")])
       for name in names:
         result.add Screenshot(name: name, identifier: name, facts: @[(toProp(location), page.path),
                               (toProp(compactColumn), "detail"), (toProp(sidebarVisibility), "detailOnly")])

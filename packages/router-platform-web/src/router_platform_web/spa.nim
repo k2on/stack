@@ -94,11 +94,12 @@ proc dispatch*(m: Msg) =
   if render in effects: show(core.view)
 
 proc screen(router: Router): proc (db: Db): Screen =
-  ## The core's view: the page at the path the data names, drawn from the data.
+  ## The core's view: the page the data names (drawn: the one at its path, unless it names another), drawn from
+  ## the data, at its path.
   result = proc (db: Db): Screen =
     let now = current(db)
     for page in router.pages:
-      if page.path == now:
+      if page.path == drawn(db):
         return Screen(path: now, html: html(router, page, db), title: documentTitle(router, page, db, $siteName()))
     Screen(path: now)
 

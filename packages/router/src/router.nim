@@ -56,6 +56,9 @@ proc navigate*(to: string): Msg = location.msg(to) & compactColumn.msg("detail")
 proc current*(db: Db): string = db.latest(location, "/")
   ## The path shown.
 
+proc drawn*(db: Db): string = db.latest(window, current(db))
+  ## The path of the page drawn: the one at the path shown, unless the data names another (router/window).
+
 proc columns*(db: Db): string = db.latest(sidebarVisibility, "all")
   ## A splitView's columns shown: all, or detailOnly with the sidebar collapsed.
 
@@ -196,7 +199,7 @@ proc bound(n: NimNode): NimNode =
   ## The generated code with the router's own names bound here, so the module that calls routePages needn't import
   ## them: every one but a member's (m.page) or a field's.
   let own = {"Router": bindSym"Router", "Page": bindSym"Page", "View": bindSym"View", "Db": bindSym"Db",
-             "Layout": bindSym"Layout", "page": bindSym"page", "routerOf": bindSym"router", "current": bindSym"current",
+             "Layout": bindSym"Layout", "page": bindSym"page", "routerOf": bindSym"router", "current": bindSym"current", "drawn": bindSym"drawn",
              "columns": bindSym"columns", "compact": bindSym"compact", "putString": bindSym"putString",
              "putVarint": bindSym"putVarint", "putBinary": bindSym"putBinary", "allShapes": bindSym"allShapes"}
   proc walk(n: NimNode): NimNode =
@@ -261,7 +264,7 @@ macro routePages*(dir: untyped): untyped =
   var pageTypes: seq[string]
   code.add "  result = routerOf(pages" & (if hasLayout: ", appLayout.layout" else: "") & ")\n" &
            "  result.screen = proc (db: Db): string =\n" &
-           "    let at = current(db)\n    putString(result, at)\n    putString(result, columns(db))\n    putString(result, compact(db))\n" &
+           "    let at = drawn(db)\n    putString(result, current(db))\n    putString(result, columns(db))\n    putString(result, compact(db))\n" &
            (if hasLayout: "    putBinary(result, appLayout.layoutModel(db))\n" else: "")
   for name in names:
     let m = name & "Page"

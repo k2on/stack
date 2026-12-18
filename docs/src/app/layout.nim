@@ -13,7 +13,7 @@ proc layout*(db: Db, page: View): View =
   ## themes in the page's toolbar (a column's, as SwiftUI wants it, so iOS shows it in the page's navigation bar), in
   ## the theme the data names. An example's window (app/[window].nim) is the page alone, as the window's whole view.
   vstack(
-    if current(db).startsWith("/window-"):
+    if drawn(db).startsWith("/window-"):
       page
     else:
       splitView(
