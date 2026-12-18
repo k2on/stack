@@ -127,7 +127,9 @@ proc css*(): ClassCss = @[
   ("@media (max-width: 40rem) { $", @["grid-template-columns: minmax(0, 1fr)", "grid-template-rows: auto",
                                       "overflow-x: clip", "height: auto", "min-height: 100dvh"]),
   ("@media (max-width: 40rem) { $ > .sidebarColumn, $ > .detail",
-    @["overflow-x: clip", "overflow-y: visible", "min-height: 100dvh", "box-sizing: border-box"]),
+    @["overflow-x: clip", "overflow-y: visible", "min-height: 100dvh", "box-sizing: border-box",
+      # a swipe goes on to the window: the screen not shown, scrolled inside itself (below), would keep it
+      "overscroll-behavior: auto"]),
   ("@media (max-width: 40rem) { $:not(:has(> .detail > .back :checked)) > .sidebarColumn, " &
      "$:has(> .detail > .back :checked) > .detail", @["max-height: 100dvh", "overflow-y: hidden",
      "position: sticky", "top: 0", "align-self: start"]),
