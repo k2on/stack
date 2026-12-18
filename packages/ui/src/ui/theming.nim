@@ -5,8 +5,9 @@
 ##   themes(mono)                   # the platform's own, or mono, which the app can switch to at runtime
 ##   themes(mono, default = brand)  # brand, or mono
 ##
-## The default theme, Theme(), named standard, sets nothing: text, colors and fonts are the platform's own. A theme
-## of your own sets only what it changes:
+## Theme(), named unstyled, sets nothing: text, colors and fonts are the platform's own (theme_standard has a
+## theme with a font and colors for light and dark on every platform). A theme of your own sets only what it
+## changes:
 ##   const mono = Theme(name: "mono", design: some(monospaced))
 ##   const brand = Theme(name: "brand", light: Palette(accent: "#1a7f37"), dark: Palette(accent: "#3fb950"))
 ## and one with no dark mode gives the same palette for both.
@@ -33,7 +34,7 @@ type
     size* = 0       ## in points (px on the web), or 0 for the style's size
     weight* = 0     ## 100 to 900, or 0 for the style's weight
   Theme* = object
-    name* = "standard"                        ## for switching to it: letters, digits, - and _
+    name* = "unstyled"                        ## for switching to it: letters, digits, - and _
     light*: Palette                           ## colors in light mode
     dark*: Palette                            ## colors in dark mode
     design*: Option[FontDesign]               ## the font design for everything, or none for the platform's

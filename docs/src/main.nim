@@ -3,8 +3,8 @@
 ##   app build web          the pages, into build/web, with app.js
 ##   app build apple        the Swift package, into build/apple
 ##   app screenshot <platform> <folder> [--<option>:<value> ...]
-from std/options import some
-from ui import Theme, themes, FontDesign
+from ui import Theme, themes
+from theme_standard import standard, mono
 from router import routePages
 from app import app, with
 from platform_web import web, spa
@@ -13,11 +13,11 @@ from screenshot import screenshots
 
 routePages("app")
 
-const mono = Theme(name: "mono", design: some(monospaced))
+const unstyled = Theme()  # the platform's own font and colors, and on the web the browser's
 
 app("Stack").with(
   router(),
-  themes(mono),
+  themes(mono, unstyled, default = standard),
   web(site = "https://k2on.github.io/stack/", kind = spa),
   apple(bundle = "dev.stack.docs"),
   screenshots())
