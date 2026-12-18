@@ -1,7 +1,9 @@
 ## image(source, label): an <img> of the source with the label as its alt text, at its own size, or smaller to fit
 ## its room: a source named as
 ## Apple names them, name@2x.png, has that many pixels to a point, which srcset tells the browser. With contentMode
-## fill it fills its room, as object-fit cover, the part kept by its alignment (object-position).
+## fill it fills its room, as object-fit cover, the part kept by its alignment (object-position). With dark, a
+## <picture> whose dark source the browser shows when the system is dark (prefers-color-scheme), laid out as the
+## <img> alone (display: contents).
 import std/strutils
 import ui
 import ../common
@@ -14,13 +16,19 @@ proc density(source: string): string =
   result = source[at + 1 ..< dot - 1]
   if not result.allCharsInSet(Digits): result = ""
 
+proc srcset(source: string): string =
+  let n = density(source)
+  escapeAttribute(source) & (if n == "": "" else: " " & n & "x")
+
 proc html*(view: View, render: Render): string =
   ## A source with a density is only in srcset: as src it would be a 1x candidate too, which a 1x screen chooses.
   let source = view.prop("source")
-  let n = density(source)
-  let at = if n == "": " src=\"" & escapeAttribute(source) & "\"" else: " srcset=\"" & escapeAttribute(source) & " " & n & "x\""
+  let at = if density(source) == "": " src=\"" & escapeAttribute(source) & "\"" else: " srcset=\"" & srcset(source) & "\""
   let fill = if view.prop("contentMode") == "fill": " fill fill-" & (if view.prop("alignment") == "": "center" else: view.prop("alignment")) else: ""
-  "<img" & at & " alt=\"" & escapeAttribute(view.prop("label")) & "\"" & attributes(view, "image" & fill) & ">"
+  result = "<img" & at & " alt=\"" & escapeAttribute(view.prop("label")) & "\"" & attributes(view, "image" & fill) & ">"
+  if view.prop("dark") != "":
+    result = "<picture style=\"display: contents\"><source media=\"(prefers-color-scheme: dark)\" srcset=\"" &
+             srcset(view.prop("dark")) & "\">" & result & "</picture>"
 
 const positions = [("topLeading", "left top"), ("top", "top"), ("topTrailing", "right top"), ("leading", "left"),
                    ("center", "center"), ("trailing", "right"), ("bottomLeading", "left bottom"), ("bottom", "bottom"),

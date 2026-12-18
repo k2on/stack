@@ -15,6 +15,18 @@ enum ImageSource {
     }
 }
 
+/// An image's source, or its dark one, if it has one, when the color scheme is dark.
+struct ColorSchemed<Content: View>: View {
+    let source: String
+    let dark: String
+    @ViewBuilder let content: (String) -> Content
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        content(scheme == .dark && !dark.isEmpty ? dark : source)
+    }
+}
+
 /// An image's place while it loads: nothing. A debug build counts the images loading, so the fact server's
 /// screenshots wait for them (see Screenshots).
 struct ImageLoading: View {

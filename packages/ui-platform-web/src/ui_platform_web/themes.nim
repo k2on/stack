@@ -26,8 +26,9 @@ proc typeVars(t: Theme): seq[string] =
 proc declarations(t, over: Theme): seq[string] =
   ## A theme's light colors, and the type that differs from what it is over: the platform's defaults for the
   ## default theme, the default theme for the others (whose variables it still sets on :root).
-  if t.colored or over.colored:
-    result.add "color-scheme: " & (if t.followsSystem: "light dark" elif t.isDark: "dark" else: "light")
+  # a theme with no colors of its own leaves the page the browser's (normal: light, as a page with no theme is)
+  if t.colored: result.add "color-scheme: " & (if t.followsSystem: "light dark" elif t.isDark: "dark" else: "light")
+  elif over.colored: result.add "color-scheme: normal"
   result.add colors(t.light, [over.light, over.dark])
   let under = typeVars(over)
   for i, v in typeVars(t):
