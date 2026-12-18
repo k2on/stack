@@ -31,6 +31,7 @@ type
     separator*: string
     secondarySurface*: string
     selection*: string
+    bar*: string
   TypeToken* = object
     ## How a text style looks; anything left out is the platform's default for the style.
     face* = ""      ## a font family, or "" for the system font
@@ -122,6 +123,7 @@ proc colorOf*(p: Palette, role: ColorRole): string =
   of separator: p.separator
   of secondarySurface: p.secondarySurface
   of selection: p.selection
+  of bar: p.bar
 
 proc check*(themes: Themes) =
   ## Raises ValueError for a theme name that isn't letters, digits, - and _, a repeated name, or a bad color.

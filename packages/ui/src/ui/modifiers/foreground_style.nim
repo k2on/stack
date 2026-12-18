@@ -10,6 +10,7 @@ propEnum:
     surface,           ## backgrounds
     separator,         ## lines between things: a sidebar's edge, under a toolbar
     secondarySurface,  ## a quieter background: a sidebar's
-    selection          ## what is chosen: a sidebar's row
+    selection,         ## what is chosen: a sidebar's row
+    bar                ## a bar's background: a toolbar's
 
 inherited modifier View.foregroundStyle(color: ColorRole)

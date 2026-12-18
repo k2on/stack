@@ -140,6 +140,7 @@ proc colorFallback*(role: string): string =
   of "separator": "color-mix(in srgb, CanvasText 15%, Canvas)"
   of "secondarySurface": "color-mix(in srgb, CanvasText 5%, Canvas)"
   of "selection": "color-mix(in srgb, CanvasText 12%, Canvas)"
+  of "bar": "Canvas"
   else: "CanvasText"
 
 proc styleVar*(part: string, state: State, property: string): string =

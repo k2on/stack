@@ -3,7 +3,7 @@
 
 /// Colors by role, which the theme fills in.
 enum ColorRole: Int {
-    case primary, secondary, accent, surface, separator, secondarySurface, selection
+    case primary, secondary, accent, surface, separator, secondarySurface, selection, bar
 }
 
 #if canImport(UIKit)
@@ -29,6 +29,7 @@ private extension PlatformColor {
         case .separator: return .separator
         case .secondarySurface: return .secondarySystemBackground
         case .selection: return .tertiarySystemFill
+        case .bar: return .systemBackground
         }
         #else
         switch role {
@@ -39,6 +40,7 @@ private extension PlatformColor {
         case .separator: return .separatorColor
         case .secondarySurface: return .underPageBackgroundColor
         case .selection: return .unemphasizedSelectedContentBackgroundColor
+        case .bar: return .windowBackgroundColor
         }
         #endif
     }
