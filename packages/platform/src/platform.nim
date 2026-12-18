@@ -31,9 +31,10 @@ type
 
   Platform* = object
     id*: string                         ## apple, web
-    name*: string                       ## Apple, the web
+    name*: string                       ## Apple, Web
     language*: string                   ## the code its views are written as: swift, html
     languageName*: string               ## as people read it: SwiftUI, HTML
+    systemImage*: string                ## its symbol, by its SF Symbols name: globe, apple.logo
     devices*: seq[Device]
     code*: proc (view: View, shape: Shape): string
       ## The view as the platform's code, as its views are drawn (a component's shape is its view's structure)

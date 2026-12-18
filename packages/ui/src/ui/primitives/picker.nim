@@ -20,5 +20,12 @@ runnableExamples:
     option("m", "Medium"),
     option("l", "Large")).pickerStyle(segmented)
 
-# One choice in a picker: the value it sets, and what it shows.
-primitive option(value: string, label: string)
+runnableExamples:
+  import ui
+  let view = picker("Platform", "example/platform", "web",
+    option("web", "Web", systemImage = "globe"),
+    option("apple", "Apple", systemImage = "apple.logo")).pickerStyle(segmented)
+
+# One choice in a picker: the value it sets, and what it shows: its label, and a symbol by its SF Symbols name, as
+# SwiftUI's Label, which each platform shows as it shows a choice's (a Mac's segmented control its label alone).
+primitive option(value: string, label: string, systemImage: Option[string])

@@ -4,7 +4,7 @@
 ## macOS, a menu takes the room it's given unless it has .fixedSize() (see pageStylesheet).
 import std/sequtils
 import ui
-import ../common
+import ../common, ../symbols
 
 var groups = 0
   ## Segmented pickers drawn so far, to name each one's radios a group of their own
@@ -22,7 +22,8 @@ proc html*(view: View, render: Render): string =
       # an option's own classes, as one a state of the page shows (router_platform_web's switches)
       radios.add "<label" & attributes(o) & "><input type=\"radio\" name=\"" & group & "\" value=\"" & escapeAttribute(o.prop("value")) &
         "\" data-selection=\"" & selection & "\"" & (if o.prop("value") == view.prop("value"): " checked" else: "") &
-        "><span>" & escapeHtml(o.prop("label")) & "</span></label>"
+        ">" & svg(o.prop("systemImage"), " class=\"systemImage\" aria-hidden=\"true\"") &
+        "<span>" & escapeHtml(o.prop("label")) & "</span></label>"
     return element("div", view, "<span>" & escapeHtml(view.prop("label")) & "</span><div role=\"radiogroup\" aria-label=\"" &
       escapeAttribute(view.prop("label")) & "\">" & radios & "</div>", "picker")
   var options = ""

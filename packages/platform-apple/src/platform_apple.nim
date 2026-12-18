@@ -19,6 +19,7 @@ const
     ## an iPhone on iOS 26, in Liquid Glass: an iPhone 17's screen, or whichever iPhone the simulator has booted
 
 let applePlatform* = Platform(id: "apple", name: "Apple", language: "swift", languageName: "SwiftUI",
+  systemImage: "apple.logo",
   devices: @[mac, iphone, mac26, iphone26],
   code: proc (view: View, shape: Shape): string = swiftView(shape, router_platform_apple.rules),
   driver: when declared(appleDriver): appleDriver else: nil)

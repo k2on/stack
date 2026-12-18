@@ -21,7 +21,7 @@ const browser* = Device(id: "browser", name: "Browser", size: (1000, 500), compa
 const phone* = Device(id: "phone", name: "Phone", size: (393, 852), compact: true, inputs: {touch})
   ## a phone's browser, an iPhone's screen
 
-let webPlatform* = Platform(id: "web", name: "the web", language: "html", languageName: "HTML", devices: @[browser, phone],
+let webPlatform* = Platform(id: "web", name: "Web", language: "html", languageName: "HTML", systemImage: "globe", devices: @[browser, phone],
   code: proc (view: View, shape: Shape): string = pretty(html(view, "/")),
   driver: when declared(webDriver): webDriver else: nil)
 
