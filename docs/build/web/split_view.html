@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="application-name" content="Stack">
+  <title>split_view · Stack</title>
+  <style>
+    body { margin: 0; color: var(--primary, CanvasText); background: var(--surface, Canvas); font-family: var(--design) }
+    a { color: var(--accent, LinkText) }
+    main { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh }
+    :is(.vstack, .frame, main) > :is(.picker:not(.fixedSize), .hstack:has(> .spacer), [class*='frame-winfinity'], :not(.fixedSize):has(.hstack > .spacer, .picker:not(.fixedSize), [class*='frame-winfinity'])) { align-self: stretch }
+    .hstack > :is(.picker:not(.fixedSize), .hstack:has(> .spacer), [class*='frame-winfinity'], :not(.fixedSize):has(.hstack > .spacer, .picker:not(.fixedSize), [class*='frame-winfinity'])) { flex-grow: 1 }
+    .hstack:has(> .picker:not(.fixedSize)) > .spacer { flex-grow: 0 }
+    .sidebar { display: flex; flex-direction: column; align-items: flex-start; padding: 0 1rem }
+    .sidebar [aria-current] { font-weight: 600 }
+    .vstack:has(.splitView), .hstack:has(.splitView) { flex-grow: 1; align-self: stretch }
+    .splitView { display: grid; grid-template-columns: auto var(--toggle-area, 3.5rem) 1fr; grid-template-rows: auto 1fr; align-self: stretch; flex-grow: 1; min-height: 0 }
+    .splitView > :first-child { grid-column: 2; grid-row: 1; justify-self: center; align-self: center; margin-block: 0.5rem; translate: calc(-1 * var(--toggle-area, 3.5rem)) 0; transition: translate 0.25s ease }
+    .splitView:has(> :first-child :checked) > :first-child { translate: 0 0 }
+    .splitView > .sidebarColumn { grid-column: 1; grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; transition: grid-template-columns 0.25s ease }
+    .splitView > .sidebarColumn > * { width: max-content; justify-self: unsafe end }
+    .splitView:has(> :first-child :checked) > .sidebarColumn { grid-template-columns: minmax(0, 0fr) }
+    .splitView:has(> :first-child :checked) > .sidebarColumn > * { visibility: hidden; transition: visibility 0s 0.25s }
+    .splitView > .detail { grid-column: 2 / -1; grid-row: 2; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center }
+    .splitView > .detail > [class*='frame-winfinity'] { width: 100% }
+    .splitView > .detail > [class*='hinfinity'] { flex-grow: 1; align-self: stretch }
+    .splitView > .detail:has(> .toolbar) { grid-row: 1 / span 2; justify-content: flex-start }
+    .splitView > .detail > .toolbar { width: 100% }
+    .splitView > .detail > .toolbar > .toolbarItems { padding-left: 0; transition: padding-left 0.25s ease }
+    .splitView:has(> :first-child :checked) > .detail > .toolbar > .toolbarItems { padding-left: var(--toggle-area, 3.5rem) }
+    .splitView > .sidebarColumn > .sidebarTitle { display: none }
+    .splitView > .detail > .back { display: none }
+    @media (max-width: 40rem) { .splitView { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; overflow-x: clip } }
+    @media (max-width: 40rem) { .splitView > :first-child { display: none } }
+    @media (max-width: 40rem) { .splitView > .sidebarColumn, .splitView:has(> :first-child :checked) > .sidebarColumn { grid-column: 1; grid-row: 1; display: block; translate: -30% 0; transition: translate 0.35s ease } }
+    @media (max-width: 40rem) { .splitView > .sidebarColumn > *, .splitView:has(> :first-child :checked) > .sidebarColumn > * { width: auto; justify-self: stretch; visibility: visible } }
+    @media (max-width: 40rem) { .splitView > .sidebarColumn > .sidebarTitle { display: block; font-size: 2rem; font-weight: 700; padding: 1rem 1rem 0.5rem } }
+    @media (max-width: 40rem) { .splitView > .detail, .splitView > .detail:has(> .toolbar) { grid-column: 1; grid-row: 1; position: relative; z-index: 1; justify-content: flex-start; background: var(--surface, Canvas); box-shadow: 0 0 1rem rgb(0 0 0 / 0.15); transition: translate 0.35s ease } }
+    @media (max-width: 40rem) { .splitView > .detail:not(:has(> .toolbar)) { padding-top: 2.5rem } }
+    @media (max-width: 40rem) { .splitView > .detail > .back { display: block; position: absolute; top: 0; left: 0; padding: 0.5rem 0.5rem; z-index: 1 } }
+    @media (max-width: 40rem) { .splitView > .detail > .back .toggle { border: none; background: none; color: var(--accent, LinkText); padding: 0 } }
+    @media (max-width: 40rem) { .splitView > .detail > .toolbar > .toolbarItems > .navigationTitle { visibility: hidden } }
+    @media (max-width: 40rem) { .splitView:has(> .detail > .back :checked) > .detail { translate: 100% 0; box-shadow: none } }
+    @media (max-width: 40rem) { .splitView:has(> .detail > .back :checked) > .sidebarColumn { translate: 0 0 } }
+    .codeBlock { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap }
+    .codeBlock code { font: inherit }
+    .codeBlock .syntax-constant { color: light-dark(#448c27, #95cb82) }
+    .codeBlock .syntax-comment { color: light-dark(#b3261e, #ff7b72) }
+    .codeBlock .syntax-definition { color: light-dark(#325cc0, #71ade7) }
+    .codeBlock .syntax-punctuation { color: light-dark(#777777, #8b949e) }
+    .hstack { display: flex; flex-direction: row; align-items: center }
+    .hstack.align-top { align-items: flex-start }
+    .hstack.align-bottom { align-items: flex-end }
+    .image { display: block; max-width: 100%; max-height: 100%; min-height: 0; height: auto; object-fit: contain }
+    .image.fill { flex: 1 1 auto; align-self: stretch; width: 100%; height: 100%; max-height: none; object-fit: cover }
+    .image.fill-topLeading { object-position: left top }
+    .image.fill-top { object-position: top }
+    .image.fill-topTrailing { object-position: right top }
+    .image.fill-leading { object-position: left }
+    .image.fill-center { object-position: center }
+    .image.fill-trailing { object-position: right }
+    .image.fill-bottomLeading { object-position: left bottom }
+    .image.fill-bottom { object-position: bottom }
+    .image.fill-bottomTrailing { object-position: right bottom }
+    .picker { display: inline-flex; gap: 0.5em; align-items: baseline }
+    .picker select { font: inherit; color: inherit }
+    .picker:not(.fixedSize) select { flex-grow: 1 }
+    .picker [role=radiogroup] { display: inline-flex; gap: 2px; padding: 2px; border-radius: 0.5em; background: color-mix(in srgb, currentColor 8%, transparent) }
+    .picker [role=radiogroup] label { position: relative; padding: 0.1em 0.75em; border-radius: 0.375em; cursor: pointer }
+    .picker [role=radiogroup] input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer }
+    .picker [role=radiogroup] label:has(input:checked) { background: Canvas; box-shadow: 0 1px 2px color-mix(in srgb, currentColor 25%, transparent) }
+    .picker [role=radiogroup] label:has(input:focus-visible) { outline: 2px solid AccentColor }
+    .section { display: flex; flex-direction: column; align-items: flex-start }
+    .section > .sectionHeader { margin: 0.75rem 0 0.25rem; font-size: 0.75em; font-weight: 600; color: var(--secondary, GrayText) }
+    .spacer { flex: 1; min-width: 0.5rem; min-height: 0.5rem }
+    .toggle { display: inline-flex; gap: 0.5em; align-items: center }
+    .vstack { display: flex; flex-direction: column; align-items: center }
+    .vstack.align-leading { align-items: flex-start }
+    .vstack.align-trailing { align-items: flex-end }
+    .font-title { font-size: var(--title-size, 1.75rem); font-weight: var(--title-weight, 400); font-family: var(--title-face, inherit); margin: 0 }
+    .foregroundStyle-accent { color: var(--accent, LinkText) }
+    .aspectRatio-2-1 { aspect-ratio: 2 / 1; height: auto; flex-grow: 0 }
+    .background-primary-4 { background: color-mix(in srgb, var(--primary, CanvasText) 4%, transparent) }
+    .border { position: relative }
+    .border::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 1px light-dark(rgba(60, 60, 67, 0.29), rgba(84, 84, 88, 0.6)) }
+    .border-top { position: relative }
+    .border-top::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 1px 0 light-dark(rgba(60, 60, 67, 0.29), rgba(84, 84, 88, 0.6)) }
+    :where(button.buttonStyle-borderless, a.buttonStyle-borderless, .buttonStyle-borderless button, .buttonStyle-borderless a) { all: unset; cursor: pointer }
+    .clipped { overflow: hidden }
+    .fixedSize { flex: none; align-self: auto }
+    .fixedSize select { flex: none }
+    .frame { display: flex; flex-direction: column; box-sizing: border-box; align-items: center; justify-content: center }
+    .frame-winfinity-hinfinity { display: flex; flex-direction: column; box-sizing: border-box; align-items: center; justify-content: center }
+    :is(.vstack, .frame, main) > .frame-winfinity-hinfinity { width: 100% }
+    .hstack > .frame-winfinity-hinfinity { flex-grow: 1 }
+    :is(.vstack, .frame, main) > .frame-winfinity-hinfinity { flex-grow: 1 }
+    .hstack > .frame-winfinity-hinfinity { align-self: stretch }
+    .frame-winfinity-hinfinity-topLeading { display: flex; flex-direction: column; box-sizing: border-box; align-items: flex-start; justify-content: flex-start }
+    :is(.vstack, .frame, main) > .frame-winfinity-hinfinity-topLeading { width: 100% }
+    .hstack > .frame-winfinity-hinfinity-topLeading { flex-grow: 1 }
+    :is(.vstack, .frame, main) > .frame-winfinity-hinfinity-topLeading { flex-grow: 1 }
+    .hstack > .frame-winfinity-hinfinity-topLeading { align-self: stretch }
+    .frame-w700-leading { display: flex; flex-direction: column; box-sizing: border-box; align-items: flex-start; justify-content: center; width: 43.75rem; max-width: 43.75rem; min-width: 0; flex-shrink: 1 }
+    :is(.vstack, .frame, main) > .frame-w700-leading { max-width: 100% }
+    .frame-winfinity-leading { display: flex; flex-direction: column; box-sizing: border-box; align-items: flex-start; justify-content: center }
+    :is(.vstack, .frame, main) > .frame-winfinity-leading { width: 100% }
+    .hstack > .frame-winfinity-leading { flex-grow: 1 }
+    .padding { padding: 1rem }
+    :where(.toggle.toggleStyle-button, .toggleStyle-button .toggle) { padding: 1px 6px; border: 1px solid ButtonBorder; border-radius: 4px; background: ButtonFace; color: ButtonText; cursor: pointer; line-height: normal }
+    :where(.toggle.toggleStyle-button, .toggleStyle-button .toggle):has(> input:checked) { background: color-mix(in srgb, ButtonFace, ButtonText 15%) }
+    :where(.toggle.toggleStyle-button, .toggleStyle-button .toggle):has(> input:focus-visible) { outline: 2px solid Highlight; outline-offset: 2px }
+    :where(.toggle.toggleStyle-button, .toggleStyle-button .toggle) > input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0 }
+    .toolbar { display: flex; flex-direction: column; align-self: stretch; flex-grow: 1; box-sizing: border-box }
+    .toolbar > .toolbarItems { display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem; padding: 0.5rem 1rem }
+    .toolbar > .toolbarItems > .navigationTitle { margin-right: auto; font-weight: 600 }
+
+    .theme-standard, .theme-mono { color: var(--primary); font-family: var(--design) }
+
+    :root:has(.theme-mono), .theme-mono {
+      --design: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    :is(:root:has(select[data-selection="docs/chosenTheme"] option[value="mono"]:checked) .switch-862389) { color: var(--primary); font-family: var(--design) }
+    :root:has(select[data-selection="docs/chosenTheme"] option[value="mono"]:checked), :is(:root:has(select[data-selection="docs/chosenTheme"] option[value="mono"]:checked) .switch-862389) {
+      --design: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    :root:not(:root:has(select[data-selection="docs/language"] option[value="nim"]:checked, select[data-selection="docs/language"] option[value="html"]:checked)) .when-62291 { display: none !important }
+    :root:not(:root:has(select[data-selection="docs/language"] option[value="nim"]:checked)) .when-113600 { display: none !important }
+    :root:not(:root:has(select[data-selection="docs/language"] option[value="html"]:checked)) .when-534065 { display: none !important }
+    :root:not(:root:has(select[data-selection="docs/language"] option[value="swift"]:checked)) .when-414537 { display: none !important }
+    :root:not(:root:has(select[data-selection="docs/language"] option[value="swift"]:checked):has(input[type=radio][data-selection="docs/device"][value="mac"]:checked)) .when-136956 { display: none !important }
+    :root:not(:root:has(select[data-selection="docs/language"] option[value="swift"]:checked):has(input[type=radio][data-selection="docs/device"][value="iphone"]:checked)) .when-386702 { display: none !important }
+    :is(:root:has(select[data-selection="docs/chosenTheme"] option[value="mono"]:checked) .switch-215676) { color: var(--primary); font-family: var(--design) }
+    :root:has(select[data-selection="docs/chosenTheme"] option[value="mono"]:checked), :is(:root:has(select[data-selection="docs/chosenTheme"] option[value="mono"]:checked) .switch-215676) {
+      --design: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="frame frame-winfinity-hinfinity switch-215676">
+      <div class="vstack">
+        <div class="splitView">
+          <label class="toggle toggleStyle-button">
+            <input type="checkbox" data-selection="router/sidebarVisibility" data-on="detailOnly" data-off="all">
+            <span>📑</span>
+          </label>
+          <div class="sidebarColumn">
+            <div class="sidebarTitle">Stack</div>
+            <nav class="sidebar">
+              <a href="index.html" class="buttonStyle-borderless foregroundStyle-accent"><span>Overview</span></a>
+              <section class="section">
+                <h3 class="sectionHeader">Primitives</h3>
+                <a href="button.html" class="buttonStyle-borderless foregroundStyle-accent"><span>button</span></a>
+                <a href="code_block.html" class="buttonStyle-borderless foregroundStyle-accent"><span>code_block</span></a>
+                <a href="hstack.html" class="buttonStyle-borderless foregroundStyle-accent"><span>hstack</span></a>
+                <a href="image.html" class="buttonStyle-borderless foregroundStyle-accent"><span>image</span></a>
+                <a href="picker.html" class="buttonStyle-borderless foregroundStyle-accent"><span>picker</span></a>
+                <a href="section.html" class="buttonStyle-borderless foregroundStyle-accent"><span>section</span></a>
+                <a href="spacer.html" class="buttonStyle-borderless foregroundStyle-accent"><span>spacer</span></a>
+                <a href="text.html" class="buttonStyle-borderless foregroundStyle-accent"><span>text</span></a>
+                <a href="toggle.html" class="buttonStyle-borderless foregroundStyle-accent"><span>toggle</span></a>
+                <a href="vstack.html" class="buttonStyle-borderless foregroundStyle-accent"><span>vstack</span></a>
+              </section>
+              <section class="section">
+                <h3 class="sectionHeader">Router</h3>
+                <a href="link.html" class="buttonStyle-borderless foregroundStyle-accent"><span>link</span></a>
+                <a href="sidebar.html" class="buttonStyle-borderless foregroundStyle-accent"><span>sidebar</span></a>
+                <a href="split_view.html" class="buttonStyle-borderless foregroundStyle-accent" aria-current="page"><span>split_view</span></a>
+              </section>
+            </nav>
+          </div>
+          <div class="detail">
+            <div class="back">
+              <label class="toggle toggleStyle-button">
+                <input type="checkbox" data-selection="router/compactColumn" data-on="sidebar" data-off="detail">
+                <span>‹ Stack</span>
+              </label>
+            </div>
+            <div class="toolbar">
+              <div class="toolbarItems">
+                <span class="navigationTitle">split_view</span>
+                <label class="picker">
+                  <span>Theme</span>
+                  <select data-selection="docs/chosenTheme">
+                    <option value="standard" selected>Standard</option>
+                    <option value="mono">Mono</option>
+                  </select>
+                </label>
+              </div>
+              <div class="frame frame-winfinity-hinfinity-topLeading">
+                <div class="frame frame-w700-leading">
+                  <div class="vstack align-leading">
+                    <h2 class="font-title">split_view</h2>
+                    <span>A sidebar beside the page: SwiftUI's NavigationSplitView on Apple platforms, a column beside the page on the web. The detail is placed as a window places its view, centered: frame it to put it elsewhere.</span>
+                    <label class="picker fixedSize">
+                      <span>Code</span>
+                      <select data-selection="docs/language">
+                        <option value="nim" selected>Nim</option>
+                        <option value="html">HTML</option>
+                        <option value="swift">SwiftUI</option>
+                      </select>
+                    </label>
+                    <div class="vstack align-leading border when-62291">
+                      <div class="frame frame-winfinity-hinfinity aspectRatio-2-1 clipped">
+                        <img srcset="https://raw.githubusercontent.com/k2on/stack/screenshots/browser/window-split_view-0@2x.png 2x" alt="The example as drawn on Browser" class="image fill fill-top">
+                      </div>
+                      <div class="frame frame-winfinity-leading background-primary-4 border-top when-113600">
+                        <pre class="codeBlock padding"><code>splitView<span class="syntax-punctuation">(</span>
+  sidebar<span class="syntax-punctuation">(</span>link<span class="syntax-punctuation">(</span><span class="syntax-constant">"/"</span><span class="syntax-punctuation">,</span> text<span class="syntax-punctuation">(</span><span class="syntax-constant">"Overview"</span><span class="syntax-punctuation">))),</span>
+  text<span class="syntax-punctuation">(</span><span class="syntax-constant">"The page"</span><span class="syntax-punctuation">))</span></code></pre>
+                      </div>
+                      <div class="frame frame-winfinity-leading background-primary-4 border-top when-534065">
+                        <pre class="codeBlock padding"><code><span class="syntax-punctuation">&lt;</span>div class<span class="syntax-punctuation">=</span><span class="syntax-constant">"splitView"</span><span class="syntax-punctuation">&gt;</span>
+  <span class="syntax-punctuation">&lt;</span>label class<span class="syntax-punctuation">=</span><span class="syntax-constant">"toggle toggleStyle-button"</span><span class="syntax-punctuation">&gt;</span>
+    <span class="syntax-punctuation">&lt;</span>input type<span class="syntax-punctuation">=</span><span class="syntax-constant">"checkbox"</span> data-selection<span class="syntax-punctuation">=</span><span class="syntax-constant">"router/sidebarVisibility"</span> data-on<span class="syntax-punctuation">=</span><span class="syntax-constant">"detailOnly"</span> data-off<span class="syntax-punctuation">=</span><span class="syntax-constant">"all"</span><span class="syntax-punctuation">&gt;</span>
+    <span class="syntax-punctuation">&lt;</span>span<span class="syntax-punctuation">&gt;</span>📑<span class="syntax-punctuation">&lt;/</span>span<span class="syntax-punctuation">&gt;</span>
+  <span class="syntax-punctuation">&lt;/</span>label<span class="syntax-punctuation">&gt;</span>
+  <span class="syntax-punctuation">&lt;</span>div class<span class="syntax-punctuation">=</span><span class="syntax-constant">"sidebarColumn"</span><span class="syntax-punctuation">&gt;</span>
+    <span class="syntax-punctuation">&lt;</span>nav class<span class="syntax-punctuation">=</span><span class="syntax-constant">"sidebar"</span><span class="syntax-punctuation">&gt;</span>
+      <span class="syntax-punctuation">&lt;</span>a href<span class="syntax-punctuation">=</span><span class="syntax-constant">"index.html"</span> class<span class="syntax-punctuation">=</span><span class="syntax-constant">"buttonStyle-borderless foregroundStyle-accent"</span> aria-current<span class="syntax-punctuation">=</span><span class="syntax-constant">"page"</span><span class="syntax-punctuation">&gt;&lt;</span>span<span class="syntax-punctuation">&gt;</span>Overview<span class="syntax-punctuation">&lt;/</span>span<span class="syntax-punctuation">&gt;&lt;/</span>a<span class="syntax-punctuation">&gt;</span>
+    <span class="syntax-punctuation">&lt;/</span>nav<span class="syntax-punctuation">&gt;</span>
+  <span class="syntax-punctuation">&lt;/</span>div<span class="syntax-punctuation">&gt;</span>
+  <span class="syntax-punctuation">&lt;</span>div class<span class="syntax-punctuation">=</span><span class="syntax-constant">"detail"</span><span class="syntax-punctuation">&gt;</span>
+    <span class="syntax-punctuation">&lt;</span>div class<span class="syntax-punctuation">=</span><span class="syntax-constant">"back"</span><span class="syntax-punctuation">&gt;</span>
+      <span class="syntax-punctuation">&lt;</span>label class<span class="syntax-punctuation">=</span><span class="syntax-constant">"toggle toggleStyle-button"</span><span class="syntax-punctuation">&gt;</span>
+        <span class="syntax-punctuation">&lt;</span>input type<span class="syntax-punctuation">=</span><span class="syntax-constant">"checkbox"</span> data-selection<span class="syntax-punctuation">=</span><span class="syntax-constant">"router/compactColumn"</span> data-on<span class="syntax-punctuation">=</span><span class="syntax-constant">"sidebar"</span> data-off<span class="syntax-punctuation">=</span><span class="syntax-constant">"detail"</span><span class="syntax-punctuation">&gt;</span>
+        <span class="syntax-punctuation">&lt;</span>span<span class="syntax-punctuation">&gt;</span>‹ Back<span class="syntax-punctuation">&lt;/</span>span<span class="syntax-punctuation">&gt;</span>
+      <span class="syntax-punctuation">&lt;/</span>label<span class="syntax-punctuation">&gt;</span>
+    <span class="syntax-punctuation">&lt;/</span>div<span class="syntax-punctuation">&gt;</span>
+    <span class="syntax-punctuation">&lt;</span>span<span class="syntax-punctuation">&gt;</span>The page<span class="syntax-punctuation">&lt;/</span>span<span class="syntax-punctuation">&gt;</span>
+  <span class="syntax-punctuation">&lt;/</span>div<span class="syntax-punctuation">&gt;</span>
+<span class="syntax-punctuation">&lt;/</span>div<span class="syntax-punctuation">&gt;</span></code></pre>
+                      </div>
+                    </div>
+                    <div class="vstack align-leading border when-414537">
+                      <div class="frame frame-winfinity-hinfinity aspectRatio-2-1 clipped when-136956">
+                        <img srcset="https://raw.githubusercontent.com/k2on/stack/screenshots/mac/window-split_view-0@2x.png 2x" alt="The example as drawn on Mac" class="image fill fill-top">
+                      </div>
+                      <div class="frame frame-winfinity-hinfinity aspectRatio-2-1 clipped when-386702">
+                        <img srcset="https://raw.githubusercontent.com/k2on/stack/screenshots/iphone/window-split_view-0@2x.png 2x" alt="The example as drawn on iPhone" class="image fill fill-top">
+                      </div>
+                      <div class="picker pickerStyle-segmented fixedSize">
+                        <span>Device</span>
+                        <div role="radiogroup" aria-label="Device">
+                          <label>
+                            <input type="radio" name="docs/device" value="mac" data-selection="docs/device" checked>
+                            <span>Mac</span>
+                          </label>
+                          <label>
+                            <input type="radio" name="docs/device" value="iphone" data-selection="docs/device">
+                            <span>iPhone</span>
+                          </label>
+                        </div>
+                      </div>
+                      <div class="frame frame-winfinity-leading background-primary-4 border-top">
+                        <pre class="codeBlock padding"><code>struct <span class="syntax-definition">Split_view0ExampleView</span><span class="syntax-punctuation">:</span> View <span class="syntax-punctuation">{</span>
+    let <span class="syntax-definition">model</span><span class="syntax-punctuation">:</span> Split_view0ExampleModel
+    @Environment<span class="syntax-punctuation">(</span>Core<span class="syntax-punctuation">.</span>self<span class="syntax-punctuation">)</span> private var <span class="syntax-definition">core</span>
+
+    var <span class="syntax-definition">body</span><span class="syntax-punctuation">:</span> some View <span class="syntax-punctuation">{</span>
+        NavigationSplitView<span class="syntax-punctuation">(</span>columnVisibility<span class="syntax-punctuation">:</span> core<span class="syntax-punctuation">.</span>columns<span class="syntax-punctuation">,</span> preferredCompactColumn<span class="syntax-punctuation">:</span> core<span class="syntax-punctuation">.</span>compactColumn<span class="syntax-punctuation">)</span> <span class="syntax-punctuation">{</span>
+            List<span class="syntax-punctuation">(</span>selection<span class="syntax-punctuation">:</span> core<span class="syntax-punctuation">.</span>route<span class="syntax-punctuation">)</span> <span class="syntax-punctuation">{</span>
+                NavigationLink<span class="syntax-punctuation">(</span>value<span class="syntax-punctuation">:</span> model<span class="syntax-punctuation">.</span>link<span class="syntax-punctuation">.</span>toValue<span class="syntax-punctuation">)</span> <span class="syntax-punctuation">{</span>
+                    Text<span class="syntax-punctuation">(</span>verbatim<span class="syntax-punctuation">:</span> <span class="syntax-constant">"Overview"</span><span class="syntax-punctuation">)</span>
+                <span class="syntax-punctuation">}</span>
+            <span class="syntax-punctuation">}</span>
+            <span class="syntax-punctuation">.</span>listStyle<span class="syntax-punctuation">(.</span>sidebar<span class="syntax-punctuation">)</span>
+            #if os<span class="syntax-punctuation">(</span>macOS<span class="syntax-punctuation">)</span>
+            <span class="syntax-punctuation">.</span>scrollContentBackground<span class="syntax-punctuation">(.</span>hidden<span class="syntax-punctuation">)</span>
+            #endif
+        <span class="syntax-punctuation">}</span> detail<span class="syntax-punctuation">:</span> <span class="syntax-punctuation">{</span>
+            Text<span class="syntax-punctuation">(</span>verbatim<span class="syntax-punctuation">:</span> <span class="syntax-constant">"The page"</span><span class="syntax-punctuation">)</span>
+        <span class="syntax-punctuation">}</span>
+    <span class="syntax-punctuation">}</span>
+<span class="syntax-punctuation">}</span></code></pre>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

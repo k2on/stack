@@ -30,4 +30,4 @@ template use*(a: App, p: Apple) =
     exportApp(a.router)
   elif not defined(js):
     a.command("build apple", "", "its Swift package, into " & p.dir, proc (args: seq[string]) =
-      writeApp(a.router, p.dir, a.router.themes, title = a.name, site = a.site, main = a.main))
+      writeApp(a.router, p.dir, a.themes, title = a.name, site = a.site, main = a.main))

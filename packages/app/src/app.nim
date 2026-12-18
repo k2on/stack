@@ -3,19 +3,21 @@
 ##   routePages("app")
 ##   app("Stack").with(
 ##     router(),
+##     themes(standard, mono),
 ##     web(site = "https://example.com/", kind = spa),
 ##     apple(),
 ##     screenshots())
 ##
-## Each part's package says what it adds (its `use`): the router, the app's pages; a platform, what the app is in
+## Each part's package says what it adds (its `use`): the router, the app's pages; themes, the app's, the first its
+## default and the others ones it can switch to, which every platform builds in; a platform, what the app is in
 ## each build: the web's, compiled with nim js, the app.js that runs the pages, and natively the command `build
 ## web`, its pages; Apple's, compiled as its core (-d:appleCore), the core, and natively `build apple`, its Swift
 ## package; screenshots, natively `screenshot <platform> <folder>`. So natively the app is its own command line:
 ##
 ##   nim r src/main.nim build web
 ##
-## The app's platforms, and the one this build is for, are its pages' to read too (platforms, current): which code
-## to show, what they draw themselves.
+## The app's platforms, and the one this build is for, and its themes, are its pages' to read too (platforms,
+## current, appThemes): which code to show, what they draw themselves, which themes to offer.
 import std/macros
 import ui, router, platform
 export ui, router, platform
@@ -33,11 +35,13 @@ type
     name*: string
     main*: string      ## its main file, which its platforms build (an Apple app's core is it, built with -d:appleCore)
     router*: Router
+    themes*: Themes    ## standard, unless its `with` names others
     site*: string      ## the URL of its site on the web, if it has one, which an Apple app's relative URLs are on
     commands*: seq[Command]
     starts*: seq[proc ()]  ## what runs once every part is in: the web's app, in JavaScript
 
 var
+  chosenThemes: Themes = standard
   appPlatforms: seq[Platform]
   currentPlatform: Platform
   named = false  # whether a platform has said this build is for it
@@ -48,7 +52,10 @@ proc platforms*(): seq[Platform] = appPlatforms
 proc current*(): Platform = currentPlatform
   ## The platform this build is for: the web's in JavaScript, Apple's in its core, and natively the first.
 
-proc app*(name: string): App = App(name: name)
+proc appThemes*(): Themes = chosenThemes
+  ## The app's themes: the default, then the others it can switch to.
+
+proc app*(name: string): App = App(name: name, themes: standard)
 
 proc register*(a: App, p: Platform, isCurrent: bool) =
   ## A platform of the app's; isCurrent, if this build is for it.
@@ -58,6 +65,14 @@ proc register*(a: App, p: Platform, isCurrent: bool) =
 
 proc use*(a: App, r: Router) = a.router = r
   ## The app's pages.
+
+proc themes*(default: Theme, others: varargs[Theme]): Themes = switchable(default, others)
+  ## The app's themes: default, and others it can switch to by name.
+
+proc use*(a: App, t: Themes) =
+  ## The app's themes.
+  a.themes = t
+  chosenThemes = t
 
 proc command*(a: App, name, args, about: string, run: proc (args: seq[string])) =
   ## A command of the app's, natively: `<app> name <args>`.

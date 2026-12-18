@@ -14,7 +14,8 @@ proc between(s, a, b: string, start = 0): (string, int) =
 
 proc menu(picker: string): string =
   ## A picker (see primitives/picker and option) as a Menu. Its label is the chosen option's label, from the
-  ## options written out (Text(verbatim: label).tag(value)); with options from the model, the picker's own label.
+  ## options written out (Text(verbatim: label).tag(value)); with options from the model, or any from a loop, the
+  ## picker's own label.
   let (title, _) = picker.between("Picker(", ", selection: core.selection(")
   let (args, _) = picker.between(", selection: core.selection(", ")) {")
   let value = args[args.find(", ") + 2 .. ^1]
@@ -26,7 +27,7 @@ proc menu(picker: string): string =
     let (tag, k) = picker.between(").tag(", ")", j)
     options.add tag & ": " & label
     at = k
-  let shown = if options.len == 0: title
+  let shown = if options.len == 0 or "ForEach(" in picker: title  # a loop's options are the model's
               else: "([" & options.join(", ") & "] as [String: String])[" & value & "] ?? " & value
   "Menu {\n" & (picker & "\n.pickerStyle(.inline)").indent(4) &
     "\n} label: {\n    Text(verbatim: " & shown & ")\n}"

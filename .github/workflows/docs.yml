@@ -43,7 +43,11 @@ jobs:
         run: |
           curl -fsSL "https://nim-lang.org/download/nim-$NIM_VERSION-linux_x64.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/nim-$NIM_VERSION/bin" >> "$GITHUB_PATH"
-      - run: nim docs
+      - name: Install the app command (packages/app)
+        run: |
+          nim c --hints:off -d:release -o:"$RUNNER_TEMP/bin/app" packages/app/src/app/cli.nim
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: app build web
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -51,7 +55,7 @@ jobs:
       # Apple workflow's publish job puts on the screenshots branch with the Apple devices'
       - name: Take a screenshot of each example on the web
         continue-on-error: true
-        run: nim r --hints:off docs/src/main.nim screenshot web screenshots --chrome:google-chrome
+        run: app screenshot web screenshots --chrome:google-chrome
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:

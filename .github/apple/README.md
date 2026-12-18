@@ -5,7 +5,7 @@ The Apple workflow's `apple` job runs on a self-hosted runner labelled `stack-ma
 or a fresh simulator's first boot, and builds incrementally. Its screen is Retina, so the Mac's screenshots are
 drawn at 2x. The job builds Nim from source the first time, into the runner's tool cache (`_work/_tool`), and runs
 Apple's driver (`packages/platform-apple`) with it, which builds the app, starts it on each device and takes the
-screenshots (`nim r docs/src/main.nim screenshot apple`).
+screenshots (`app screenshot apple`).
 
 The job is careful of the Mac being someone's own: the apps it runs are its own copies, `dev.stack.docs.ci`, with
 their fact servers on ports 8775 (macOS) and 8776 (the simulator, `STACK_SCREENSHOT_PORT` and the next), each drawn

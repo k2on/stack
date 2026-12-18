@@ -21,7 +21,7 @@ env:
   NIM_VERSION: 2.4.2
 
 jobs:
-  # The docs as a Swift package (nim apple writes its C for macOS, so this runs on Linux).
+  # The docs as a Swift package (app build apple writes its C for macOS, so this runs on Linux).
   package:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest
@@ -33,7 +33,11 @@ jobs:
         run: |
           curl -fsSL "https://nim-lang.org/download/nim-$NIM_VERSION-linux_x64.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/nim-$NIM_VERSION/bin" >> "$GITHUB_PATH"
-      - run: nim apple
+      - name: Install the app command (packages/app)
+        run: |
+          nim c --hints:off -d:release -o:"$RUNNER_TEMP/bin/app" packages/app/src/app/cli.nim
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: app build apple
       - uses: actions/upload-artifact@v4
         with:
           name: apple-package
@@ -42,7 +46,7 @@ jobs:
   # The app on the self-hosted Mac (the runner labelled stack-mac, a Mac someone works on: see
   # .github/apple/README.md), built and started by Apple's driver (platform_apple): on macOS, and in its simulator
   # on an iPhone, kept booted between runs, where the split view collapses to a stack. On each, a screenshot of each
-  # view the pages mark, in light, then the same in dark (`docs/src/main.nim screenshot`).
+  # view the pages mark, in light, then the same in dark (`app screenshot apple`).
   # The appearance is the app's own, and its fact server on a port of its own, so the Mac's appearance and any copy
   # of the app running there are left as they are.
   apple:
@@ -74,10 +78,15 @@ jobs:
             rm -rf "$nim" && mv "$RUNNER_TEMP/nim-$NIM_VERSION" "$nim"
           fi
           echo "$nim/bin" >> "$GITHUB_PATH"
+      - name: Install the app command (packages/app)
+        working-directory: repo
+        run: |
+          "$RUNNER_TOOL_CACHE/nim-$NIM_VERSION/bin/nim" c --hints:off -d:release -o:"$RUNNER_TEMP/bin/app" packages/app/src/app/cli.nim
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: On macOS and an iPhone, in light and dark, a screenshot of the window and of each example
         working-directory: repo
         run: |
-          nim r --hints:off docs/src/main.nim screenshot apple "$GITHUB_WORKSPACE/screenshots" \
+          app screenshot apple "$GITHUB_WORKSPACE/screenshots" \
             --package:"$GITHUB_WORKSPACE/apple" --work:"$RUNNER_TEMP/apps" --derivedData:"$DERIVED_DATA" \
             --bundle:dev.stack.docs.ci
       - uses: actions/upload-artifact@v4
