@@ -4,12 +4,12 @@
 ## on an iPhone, in the simulator, the iPhone it has booted, which stays booted, or its first, booted now. It needs
 ## Xcode. On a Mac whose screen is locked, a Mac app's screenshots are blank.
 ##
-## Its options, each with a default:
+## Its options (an app's platform_apple gives its own: see apple):
+##   name          the package's product, its executable; required
+##   bundle        the apps' bundle id; required
 ##   package       the Swift package's folder: build/apple
-##   work          where the apps are bundled, and the Mac app's log is: a folder in the system's temporary one
+##   work          where the apps are bundled, and the Mac app's log is: <the system's temporary folder>/<bundle>
 ##   derivedData   Xcode's, kept between builds, so they are incremental: build/derived-data
-##   bundle        the apps' bundle id: dev.stack.app
-##   name          the package's product, its executable: Stack
 import std/[json, os, osproc, strtabs, strutils, tables]
 import platform
 
@@ -41,11 +41,12 @@ proc booted(): string =
   run "xcrun simctl bootstatus " & result & " -b"
 
 proc appleDriver*(options: Table[string, string]): Driver =
+  for required in ["name", "bundle"]:
+    if options.getOrDefault(required) == "": quit "Apple's driver needs --" & required & ":<value>"
   let o = AppleOptions(package: absolutePath(options.getOrDefault("package", "build/apple")),
-                       work: absolutePath(options.getOrDefault("work", getTempDir() / "stack-apple")),
+                       work: absolutePath(options.getOrDefault("work", getTempDir() / options["bundle"])),
                        derivedData: absolutePath(options.getOrDefault("derivedData", "build/derived-data")),
-                       bundle: options.getOrDefault("bundle", "dev.stack.app"),
-                       name: options.getOrDefault("name", "Stack"))
+                       bundle: options["bundle"], name: options["name"])
   createDir(o.work)
   var app: Process
   var phone: string

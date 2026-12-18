@@ -42,3 +42,15 @@ proc device*(p: Platform, id: string): Device =
   for d in p.devices:
     if d.id == id: return d
   p.devices[0]
+
+proc withOptions*(p: Platform, defaults: openArray[(string, string)]): Platform =
+  ## The platform with its driver's options defaulting to these, an app's own (its name, its folders); options a
+  ## tool is given still win.
+  result = p
+  if p.driver != nil:
+    let defaults = toTable(defaults)
+    let driver = p.driver
+    result.driver = proc (options: Table[string, string]): Driver =
+      var all = defaults
+      for k, v in options: all[k] = v
+      driver(all)

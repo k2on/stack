@@ -5,7 +5,7 @@
 ##     router(),
 ##     themes(standard, mono),
 ##     web(site = "https://example.com/", kind = spa),
-##     apple(),
+##     apple(bundle = "com.example.app"),
 ##     screenshots())
 ##
 ## Each part's package says what it adds (its `use`): the router, the app's pages; themes, the app's, the first its

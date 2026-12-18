@@ -1,8 +1,8 @@
 ## The web's driver: a headless Chrome showing a built site, worked over the same protocol as any app (see
-## platform/protocol) by browser.mjs, which serves the site's folder itself. The site is built already (nim docs),
+## platform/protocol) by browser.mjs, which serves the site's folder itself. The site is built already (app build web),
 ## so there is nothing to build. It needs Node and Chrome, or another Chromium.
 ##
-## Its options, each with a default:
+## Its options, each with a default (an app's platform_web gives its own: see web):
 ##   site      the site's folder: build/web
 ##   chrome    the browser's executable: google-chrome
 import std/[os, osproc, tables]

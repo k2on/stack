@@ -35,7 +35,7 @@ type
 proc web*(site = "", kind = spa, dir = "build/web"): Web = Web(site: site, kind: kind, dir: dir)
 
 template use*(a: App, w: Web) =
-  a.register(webPlatform, defined(js))
+  a.register(webPlatform.withOptions({"site": w.dir}), defined(js))  # its driver serves this app's pages
   a.site = w.site
   when defined(js):
     a.starts.add proc () = start(a.router)

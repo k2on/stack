@@ -14,5 +14,5 @@ app("Stack").with(
   router(),
   themes(standard, mono),
   web(site = "https://k2on.github.io/stack/", kind = spa),
-  apple(),
+  apple(bundle = "dev.stack.docs"),
   screenshots())
