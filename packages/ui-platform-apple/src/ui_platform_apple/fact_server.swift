@@ -127,22 +127,45 @@ import UIKit
         #endif
     }
 
-    /// The view with the identifier scrolled into the window, if it's below its bottom: the window server has only
-    /// what's in the window to take (a Mac's; an iPhone's draws the whole hierarchy).
-    static func reveal(_ identifier: String) {
+    /// How far to scroll for a view from top to bottom (in the window) to be in the room between its bars, top to
+    /// bottom: down, its bottom a little above the room's, or up, its top a little under the room's; its top
+    /// first, if it's taller than the room; nothing if it's in it.
+    static func moved(_ minY: CGFloat, _ maxY: CGFloat, _ top: CGFloat, _ bottom: CGFloat) -> CGFloat {
+        if minY < top { return minY - top - 16 }
+        if maxY > bottom { return min(maxY - bottom + 16, minY - top - 16) }
+        return 0
+    }
+
+    /// The view with the identifier scrolled into the window, above or below it: the window server has only what's
+    /// in the window to take, on a Mac and an iPhone alike, and a page scrolled for one view stays so for the next.
+    @discardableResult static func reveal(_ identifier: String) -> Bool {
         #if os(macOS)
         guard let frame = frames[identifier],
               let window = NSApp.mainWindow ?? NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
-              let view = window.contentView, frame.maxY > view.bounds.height,
-              let root = window.contentView?.superview ?? window.contentView else { return }
+              let view = window.contentView,
+              let root = window.contentView?.superview ?? window.contentView else { return false }
         var views: [NSScrollView] = []
         func find(_ v: NSView) { for c in v.subviews { if let s = c as? NSScrollView { views.append(s) }; find(c) } }
         find(root)
-        guard let page = views.max(by: { $0.frame.width < $1.frame.width }) else { return }
+        guard let page = views.max(by: { $0.frame.width < $1.frame.width }) else { return false }
         let scrolled = page.contentView.bounds.origin.y + page.contentInsets.top
-        // its bottom a little above the window's, or its top just under the toolbar if it's taller than the room
-        let down = min(frame.maxY - view.bounds.height + 16, frame.minY - page.contentInsets.top - 16)
-        scroll(scrolled + max(0, down))
+        let by = moved(frame.minY, frame.maxY, page.contentInsets.top, view.bounds.height)
+        if by != 0 { scroll(max(0, scrolled + by)) }
+        return by != 0
+        #else
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let frame = frames[identifier], let window = windows.first(where: \.isKeyWindow) ?? windows.first
+        else { return false }
+        var views: [UIScrollView] = []
+        func find(_ v: UIView) { for c in v.subviews { if let s = c as? UIScrollView, !s.isHidden, s.window != nil { views.append(s) }; find(c) } }
+        find(window)
+        guard let page = views.max(by: { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height })
+        else { return false }
+        let scrolled = page.contentOffset.y + page.adjustedContentInset.top
+        let top = page.adjustedContentInset.top, bottom = window.bounds.height - page.adjustedContentInset.bottom
+        let by = moved(frame.minY, frame.maxY, top, bottom)
+        if by != 0 { scroll(max(0, scrolled + by)) }
+        return by != 0
         #endif
     }
 
@@ -264,9 +287,12 @@ import UIKit
                 if let points = url.queryItems?.first(where: { $0.name == "scroll" })?.value.flatMap({ Double($0) }) {
                     Screenshots.scroll(CGFloat(points))
                 }
-                if !identifier.isEmpty { Screenshots.reveal(identifier) }
+                // a view scrolled into the window for its screenshot, the page put back at its top after, so the
+                // next view's page isn't left scrolled (scrolling one back up as its images load can hang it)
+                let revealed = !identifier.isEmpty && Screenshots.reveal(identifier)
                 screenshot(identifier, scale: CGFloat(scale)) { settled in
                     var image = settled
+                    if revealed { Screenshots.scroll(0) }
                     #if os(macOS)
                     if let shot = image, !pointer.isEmpty { image = Screenshots.pointed(shot, identifier, pointer) }
                     #endif

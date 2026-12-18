@@ -1,5 +1,6 @@
 ## The SF Symbols names the web draws, each as an SVG of its own (not Apple's artwork): its viewBox and its
-## shapes, stroked in the text's color, a line 1.5 of its units wide. A name it doesn't know draws nothing.
+## shapes, stroked in the text's color, a line 1.5 of its units wide, or filled with it where a shape says so. A
+## name it doesn't know draws nothing.
 import std/strutils
 
 const symbols* = [
@@ -14,11 +15,11 @@ const symbols* = [
   # a globe: its outline, a meridian, the equator and two parallels
   ("globe", "0 0 18 18", "<circle cx=\"9\" cy=\"9\" r=\"7.75\"/><ellipse cx=\"9\" cy=\"9\" rx=\"3.25\" ry=\"7.75\"/>" &
                          "<path d=\"M1.25 9h15.5M2.5 5.25h13M2.5 12.75h13\"/>"),
-  # an apple: its body, with a bite out of its trailing side, and its leaf
+  # an apple: its body, with a bite out of its trailing side, and its leaf, filled, as Apple's symbol is
   ("apple.logo", "0 0 16 19",
     "<path d=\"M8 5.5C6.8 5.5 5.9 4.9 4.6 4.9 2.6 4.9 1 6.6 1 9.4 1 13 3.4 17.6 5.3 17.6 6.3 17.6 6.8 17 8 17 " &
     "9.2 17 9.6 17.6 10.7 17.6 12.3 17.6 13.8 15.1 14.5 13.4 13.1 12.8 12.2 11.5 12.2 10 12.2 8.6 13 7.5 14.1 6.8 " &
-    "13.3 5.6 12 4.9 10.8 4.9 9.7 4.9 9 5.5 8 5.5ZM8.2 4.2C8.2 2.6 9.4 1.2 11 1 11.1 2.7 9.8 4.1 8.2 4.2Z\"/>")]
+    "13.3 5.6 12 4.9 10.8 4.9 9.7 4.9 9 5.5 8 5.5ZM8.2 4.2C8.2 2.6 9.4 1.2 11 1 11.1 2.7 9.8 4.1 8.2 4.2Z\" fill=\"currentColor\" stroke=\"none\"/>")]
 
 proc symbol*(name: string): tuple[viewBox, shapes: string] =
   ## The symbol's viewBox and shapes, or "" for a name the web doesn't draw.

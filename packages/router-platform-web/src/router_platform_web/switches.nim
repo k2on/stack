@@ -59,7 +59,7 @@ proc controlsIn(v: View): seq[Control] =
     if a == "" or found.anyIt(it.attribute == a): return
     var c = Control(attribute: a)
     if x.kind == "picker":
-      let radios = x.modifiers.anyIt(it.name == "pickerStyle" and it.prop("style") == "segmented")
+      let radios = x.modifiers.anyIt(it.name == "pickerStyle" and it.prop("style") in ["segmented", "tabs"])
       for o in x.children:
         c.values.add o.prop("value")
         c.conditions.add(

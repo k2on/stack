@@ -69,7 +69,7 @@ proc page*(db: Db, component: string): View =
     text(p.name).font(title),
     text(p.doc),
     picker("Platform", platform, shown, option("nim", "Nim", systemImage = "chevron.left.forwardslash.chevron.right"),
-           for p in platforms(): option(p.language, p.name, systemImage = p.systemImage)).pickerStyle(segmented).labelsHidden().fixedSize(),
+           for p in platforms(): option(p.language, p.name, systemImage = p.systemImage)).pickerStyle(tabs).labelsHidden().fixedSize(),
     for e in p.examples:
       vstack(alignment = leading,
         if shown in ["nim", current().language] and not windowed(p.name):

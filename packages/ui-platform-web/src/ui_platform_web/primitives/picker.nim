@@ -1,5 +1,5 @@
 ## picker(label, selection, value, options): a labelled <select> with the option for value selected, or, with
-## .pickerStyle(segmented), a row of radio buttons, the value's checked. Its controls'
+## .pickerStyle(segmented) or (tabs), a row of radio buttons, the value's checked. Its controls'
 ## data-selection names what choosing sets, for the app to send the message (see router_platform_web's spa). As on
 ## macOS, a menu takes the room it's given unless it has .fixedSize() (see pageStylesheet).
 import std/sequtils
@@ -11,7 +11,7 @@ var groups = 0
 
 proc html*(view: View, render: Render): string =
   let selection = escapeAttribute(view.prop("selection"))
-  if view.modifiers.anyIt(it.name == "pickerStyle" and it.prop("style") == "segmented"):
+  if view.modifiers.anyIt(it.name == "pickerStyle" and it.prop("style") in ["segmented", "tabs"]):
     # the radios are one group, named by what they set and this picker's number: two pickers setting the same
     # thing (an example's device each) are two groups, each showing the value checked, not one whose single
     # checked radio leaves the other picker with none. CSS follows them (:checked)
