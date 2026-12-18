@@ -45,11 +45,11 @@ proc css*(): ClassCss = @[
   ("$", @["display: grid", "grid-template-columns: auto var(--toggle-area, 3.5rem) 1fr",
           "grid-template-rows: var(" & styleVar("toolbar", normal, "height") & ", auto) minmax(0, 1fr)",
           "align-self: stretch", "flex-grow: 1", "min-height: 0", "height: 100dvh"]),
-  # the toggle: over the sidebar's trailing end while it's shown, as a Mac's, and at the leading end once it's
+  # the toggle: above the page's toolbar (which, collapsed, is under it), over the sidebar's trailing end while it's shown, as a Mac's, and at the leading end once it's
   # collapsed, sliding between the two with it; its symbol alone, as a Mac's toolbar button, in the secondary color,
   # 15pt tall, on or off
   ("$ > :first-child", @["grid-column: 2", "grid-row: 1", "justify-self: center", "align-self: center",
-                         "position: relative", "z-index: 1", "border: none", "background: none", "padding: 4px",
+                         "position: relative", "z-index: 2", "border: none", "background: none", "padding: 4px",
                          "font-size: 15px", "line-height: 1", "color: var(--secondary, GrayText)", "cursor: default",
                          "margin-block: 0.5rem", "translate: calc(-1 * var(--toggle-area, 3.5rem)) 0",
                          motion("translate")]),
@@ -72,10 +72,11 @@ proc css*(): ClassCss = @[
   ("$ > .sidebarColumn > *", @["grid-row: 2", "width: max-content", "justify-self: unsafe end"]),
   ("$:has(> :first-child :checked) > .sidebarColumn", @["grid-template-columns: minmax(0, 0fr)"]),
   ("$:has(> :first-child :checked) > .sidebarColumn > *", @["visibility: hidden", "transition: visibility 0s " & duration]),
-  # the page, which scrolls on its own, as the sidebar does, the window staying put (as a Mac's)
+  # the page, which scrolls on its own, as the sidebar does, the window staying put (as a Mac's); it doesn't
+  # bounce at its ends, which would take its toolbar with it, away from the sidebar's button
   ("$ > .detail", @["grid-column: 2 / -1", "grid-row: 2", "min-width: 0", "min-height: 0", "display: flex",
                     "flex-direction: column", "align-items: center", "justify-content: safe center",
-                    "overflow-y: auto", "overscroll-behavior: contain"]),
+                    "overflow-y: auto", "overscroll-behavior: none"]),
   ("$ > .detail > [class*='frame-winfinity']", @["width: 100%"]),
   ("$ > .detail > [class*='hinfinity']", @["flex-grow: 1", "align-self: stretch"]),
   # a toolbar on the page, as SwiftUI puts one on a column: the page goes up to the button's row, so the toolbar's
