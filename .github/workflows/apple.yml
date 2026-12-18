@@ -52,8 +52,10 @@ jobs:
       STACK_PICTURES_PORT: 8775  # the Mac's; the iPhone's the next
       DERIVED_DATA: ${{ github.workspace }}/../derived-data  # kept between runs, so builds are incremental
     steps:
-      - name: Clear the last run's pictures
-        run: rm -rf pictures
+      # the workspace stays between runs: the last run's package, whose files the download would only add to, so a
+      # file it no longer has would be built with this one's, and its pictures
+      - name: Clear the last run's package and pictures
+        run: rm -rf apple pictures
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
