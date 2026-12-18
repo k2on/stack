@@ -1,4 +1,5 @@
 ## The single-page app, for the JS backend: included by router_platform_web, whose file and html it uses.
+import std/json
 import data
 
 type
@@ -128,6 +129,19 @@ proc start*(router: Router) =
     if m.isSome:
       let reply = core.source.answer(m.get)
       if reply.isSome: send(reply.get))
+
+  # facts from a tool, as a list of {"a": attribute, "v": value} ("e", the entity, 0 if not given): the web's side
+  # of the protocol every platform's app takes them by (see platform/protocol), sent by platform_web's browser.mjs
+  windowObject().addEventListener("stack:facts", proc (e: Event) =
+    var m: Msg
+    for f in parseJson($e.detail):
+      let v = f["v"]
+      let value = case v.kind
+        of JBool: value(v.getBool)
+        of JInt: value(int64(v.getInt))
+        else: value(v.getStr)
+      m.facts.add datom(Entity(f{"e"}.getInt(0)), f["a"].getStr, value)
+    dispatch(m))
 
   documentObject().addEventListener("click", proc (e: Event) =
     if e.defaultPrevented or not e.plainLeftClick: return

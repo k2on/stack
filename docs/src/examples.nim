@@ -5,6 +5,7 @@
 ## the same examples, so they stay working. app/[component].nim shows each on its page.
 import std/[algorithm, macros, os, strutils]
 import ui, ui_platform_web, ui_platform_apple, router, router_platform_web, router_platform_apple
+import platform_apple, platform_web
 
 type
   Example* = object
@@ -121,24 +122,37 @@ proc primitive*(name: string): PrimitiveDoc =
     if p.name == name: return p
   raise newException(KeyError, "no primitive " & name)
 
+let platforms* = @[web, apple]
+  ## The platforms whose code the docs show, in the picker's order.
+
+let here* = when defined(appleCore): apple else: web
+  ## The platform the docs are drawn on, whose examples they draw themselves.
+
+proc platformFor*(language: string): Platform =
+  ## The platform whose code is in the language; for Nim, this one.
+  for p in platforms:
+    if p.language == language: return p
+  here
+
 type Picture* = tuple[device, name, source: string]
-  ## A picture of an example as a platform draws it: the device's id and name, and the image's source.
+  ## A picture of an example as a device draws it: the device's id and name, and the image's source.
 
 const pictureBranch {.strdefine.} = "https://raw.githubusercontent.com/k2on/stack/pictures/"
-  ## Where the Apple devices' pictures are: a branch of their own, one commit, replaced by each Apple run.
-  ## -d:pictureBranch=<URL> takes them from elsewhere, as a preview of pictures not yet pushed.
+  ## Where most platforms' pictures are: a branch of their own, one commit, replaced by each run of the workflow
+  ## that takes them (see .github/workflows/apple.yml). -d:pictureBranch=<URL> takes them from elsewhere, as a
+  ## preview of pictures not yet pushed.
 
-const devices = [("mac", "Mac"), ("iphone", "iPhone")]
+proc home(p: Platform): string =
+  ## Where the platform's pictures are: the web's on the site, taken by the Docs workflow as it builds it (shots/),
+  ## the others' on the pictures branch.
+  if p.id == web.id: "shots/" else: pictureBranch
 
 proc pictures*(id, language: string): seq[Picture] =
-  ## The pictures of the example drawn by the platform whose code is shown: the web's for HTML, which the docs
-  ## build puts on the site, and each Apple device's for SwiftUI, which the Apple workflow takes after the site is up
-  ## and pushes to the repository's pictures branch (see .github/workflows/apple.yml), so until then they aren't
-  ## there. For Nim, this platform's own, for an example it doesn't draw in the page (see windowed).
-  let web: Picture = ("web", "the web", "shots/web/" & id & "@2x.png")
-  let platform = if language == "nim": (when defined(appleCore): "swift" else: "html") else: language
-  if platform == "html": return @[web]
-  for (device, name) in devices: result.add (device, name, pictureBranch & device & "/" & id & "@2x.png")
+  ## The pictures of the example on each device of the platform whose code is shown, or for Nim this one's, for an
+  ## example it doesn't draw in the page (see windowed). Those on the pictures branch are there once the workflow
+  ## that takes them has run after the site is up.
+  let p = platformFor(language)
+  for d in p.devices: result.add (d.id, d.name, home(p) & d.id & "/" & id & "@2x.png")
 
 proc picture*(id, language, device: string): Picture =
   ## The device's picture of the example, for the language's platform, or the first there is.

@@ -1,5 +1,6 @@
 // Facts for the running app from outside it, in debug builds: to navigate it and change its state from a script or
-// a terminal, as if someone had used it. Read into the generated Swift by core.nim; CoreView starts it.
+// a terminal, as if someone had used it. Read into the generated Swift by core.nim; CoreView starts it. Its requests
+// are the protocol every platform's app takes, which a tool's side of is platform/protocol.nim.
 //
 //   curl localhost:8765 -d '{"a": "router/location", "v": "/spacer"}'        one fact, of the app (entity 0)
 //   curl localhost:8765 -d '[{"e": 0, "a": "docs/chosenTheme", "v": "mono"}]' several, as one message
