@@ -12,7 +12,30 @@ proc documentObject(): JsRoot {.importjs: "(document@)".}
 proc pathname(): cstring {.importjs: "(location.pathname@)".}
 proc origin(): cstring {.importjs: "(location.origin@)".}
 proc pushState(url: cstring) {.importjs: "history.pushState(null, '', #)".}
-proc scrollTop() {.importjs: "window.scrollTo(0, 0@)".}
+proc shownScreen(path: cstring, pushed: bool) {.importjs: "stackShown(@)".}
+{.emit: """
+/* Where each screen was scrolled, as a phone's navigation stack keeps it: the list (a split view's sidebar on a
+   phone) one screen, each page another. What scrolls is the window (a phone's) and a split view's page (its own
+   column on a wider screen). A page newly opened starts at the top; the list, and a page gone back to, where it
+   was. The browser's own restoring is off: it would give the window's one place to whichever screen is shown. */
+history.scrollRestoration = 'manual';
+const stackScrolls = {};
+let stackKey = null;
+function stackScrollers() {
+  return [document.scrollingElement, ...document.querySelectorAll('.splitView > .detail')];
+}
+addEventListener('scroll', () => {
+  if (stackKey) stackScrolls[stackKey] = stackScrollers().map(e => e.scrollTop);
+}, { capture: true, passive: true });
+function stackShown(path, pushed) {
+  const list = document.querySelector('.splitView > .detail > .back :checked') != null;
+  const key = list ? 'list' : 'page ' + path;
+  if (key === stackKey) return;
+  stackKey = key;
+  const saved = pushed && !list ? undefined : stackScrolls[key];
+  stackScrollers().forEach((e, i) => { e.scrollTop = saved?.[i] ?? 0; });
+}
+""".}
 {.emit: """
 /* Updates a live node to match a new one, changing only what differs, so what's on the page stays (focus, a
    transition under way, a checkbox the reader just switched). The children are paired without the text that is only
@@ -107,15 +130,18 @@ proc screen(router: Router): proc (db: Db): Screen =
 
 proc shower(router: Router, base, shown: string): proc (screen: Screen) =
   ## How the shell shows a view model: the page's HTML, and for a new page its address (base is the site's
-  ## folder in it), starting at the top.
+  ## folder in it); each screen scrolled where it was, a page newly opened at the top.
   var shown = shown
   result = proc (screen: Screen) =
     setMain(cstring(screen.html))
     if screen.title != "": setTitle(cstring(screen.title))
+    var pushed = false
     if screen.path != shown:
-      if routePath(router, $pathname()) != some(screen.path): pushState(cstring(base & file(screen.path)))
-      scrollTop()
+      if routePath(router, $pathname()) != some(screen.path):
+        pushState(cstring(base & file(screen.path)))
+        pushed = true
       shown = screen.path
+    shownScreen(cstring(screen.path), pushed)
 
 proc start*(router: Router) =
   ## Runs the app: the page in the address bar, served as written, is already shown.

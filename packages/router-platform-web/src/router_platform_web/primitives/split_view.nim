@@ -61,7 +61,9 @@ proc css*(): ClassCss = @[
   # them on the pixel as it ends (Firefox did, by a pixel).
   # The column is the window's height, as a Mac's sidebar is, under the button too, its rows below the button's row
   # (a subgrid of the two); its background and edges a theme's (sidebar, see ui's PartStyle).
-  ("$ > .sidebarColumn", @["grid-column: 1", "grid-row: 1 / span 2", "display: grid",
+  # It's laid out at its content's width (max-content), which its eased track gives it: laid out at its column's
+  # width, the track would be that fraction again of it, its rows sliding twice as fast as its edge.
+  ("$ > .sidebarColumn", @["grid-column: 1", "grid-row: 1 / span 2", "display: grid", "width: max-content",
                            "grid-template-columns: minmax(0, 1fr)", "grid-template-rows: subgrid",
                            "overflow-x: hidden", "overflow-y: auto", "overscroll-behavior: contain",
                            motion("grid-template-columns")] &
@@ -108,8 +110,8 @@ proc css*(): ClassCss = @[
     "-webkit-backdrop-filter: var(" & styleVar("toolbar", scrolled, "blur") & ", none)"]),
   ("@keyframes stack-scrolled-title { to", @["opacity: 1"]),
   ("@supports (animation-timeline: scroll()) { $ > .detail > .toolbar > .toolbarItems, $ > .sidebarColumn > .sidebarBar",
-    @["animation: stack-scrolled-bar linear both, stack-scrolled-line steps(1, jump-start) both",
-      "animation-timeline: scroll(), scroll()", "animation-range: 0 0.5rem, 0 0.5rem"]),
+    @["animation: stack-scrolled-bar linear both, stack-scrolled-line steps(1, jump-end) both",
+      "animation-timeline: scroll(), scroll()", "animation-range: 0 0.5rem, 0 1px"]),
   ("$ > .detail > .back", @["display: none"]),
   # a phone's: one column, the page over the list. Both are in the one cell; the page has the window's background,
   # so it hides the list, and slides off to its trailing side to show it, the list coming in from a little before
@@ -122,7 +124,7 @@ proc css*(): ClassCss = @[
   ("@media (max-width: 40rem) { $", @["grid-template-columns: minmax(0, 1fr)", "grid-template-rows: auto",
                                       "overflow-x: clip", "height: auto", "min-height: 100dvh"]),
   ("@media (max-width: 40rem) { $ > .sidebarColumn, $ > .detail",
-    @["overflow-x: clip", "overflow-y: visible", "min-height: 100dvh", "box-sizing: border-box"]),
+    @["overflow-x: clip", "overflow-y: visible", "min-height: 100dvh", "box-sizing: border-box", "width: auto"]),
   ("@media (max-width: 40rem) { $:not(:has(> .detail > .back :checked)) > .sidebarColumn, " &
      "$:has(> .detail > .back :checked) > .detail", @["max-height: 100dvh", "overflow-y: clip"]),
   # the window's own background the list's while it's shown, so pulling past its ends shows the same
