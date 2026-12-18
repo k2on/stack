@@ -95,16 +95,20 @@ proc css*(): ClassCss = @[
   # a bar with what's under it scrolled, in its scrolled style (a theme's, toolbar, see ui's PartStyle), as a
   # phone's navigation bar turns to a material once its list or page is under it: by the scroll, without the app,
   # where a browser animates by it
+  # Its line comes in whole as soon as anything is under it (a step), not eased: from none, a border eases from
+  # 3px in the text's color, a dark line thinning as the page starts to scroll.
+  ("@keyframes stack-scrolled-line { to", @[
+    "border-block-end: var(" & styleVar("toolbar", scrolled, "border-bottom") & ", var(" &
+      styleVar("toolbar", normal, "border-bottom") & ", none))"]),
   ("@keyframes stack-scrolled-bar { to", @[
     "background: var(" & styleVar("toolbar", scrolled, "background") & ", var(" &
       styleVar("toolbar", normal, "background") & ", none))",
-    "border-block-end: var(" & styleVar("toolbar", scrolled, "border-bottom") & ", var(" &
-      styleVar("toolbar", normal, "border-bottom") & ", none))",
     "backdrop-filter: var(" & styleVar("toolbar", scrolled, "blur") & ", none)",
     "-webkit-backdrop-filter: var(" & styleVar("toolbar", scrolled, "blur") & ", none)"]),
   ("@keyframes stack-scrolled-title { to", @["opacity: 1"]),
   ("@supports (animation-timeline: scroll()) { $ > .detail > .toolbar > .toolbarItems, $ > .sidebarColumn > .sidebarBar",
-    @["animation: stack-scrolled-bar linear both", "animation-timeline: scroll()", "animation-range: 0 0.5rem"]),
+    @["animation: stack-scrolled-bar linear both, stack-scrolled-line steps(1, jump-start) both",
+      "animation-timeline: scroll(), scroll()", "animation-range: 0 0.5rem, 0 0.5rem"]),
   ("$ > .detail > .back", @["display: none"]),
   # a phone's: one column, the page over the list. Both are in the one cell; the page has the window's background,
   # so it hides the list, and slides off to its trailing side to show it, the list coming in from a little before
@@ -153,7 +157,7 @@ proc css*(): ClassCss = @[
                                                          "z-index: 2"]),
   # in the bar, centered in its height, as a phone's: its chevron as tall as the text's line, the text 17pt
   ("@media (max-width: 40rem) { $ > .detail > .back > .toggle",
-    @["display: flex", "align-items: center", "box-sizing: border-box", "margin-inline-start: 0.5rem",
+    @["display: inline-flex", "align-items: center", "box-sizing: border-box", "margin-inline-start: 0.5rem",
       "font-size: 17px", "height: var(" & styleVar("toolbar", normal, "height") & ", 2.75rem)"]),
   ("@media (max-width: 40rem) { $ > .detail > .back .systemImage", @["height: 1.25em"]),
   # the back button as a phone's, its label in the accent color with no button around it

@@ -17,9 +17,11 @@ proc scrollTop() {.importjs: "window.scrollTo(0, 0@)".}
 /* Updates a live node to match a new one, changing only what differs, so what's on the page stays (focus, a
    transition under way, a checkbox the reader just switched). The children are paired without the text that is only
    whitespace: the page as written is indented, the app's HTML isn't, and the indent paired with an element would
-   replace it, so the reader's first switch wouldn't animate. */
+   replace it, so the reader's first switch wouldn't animate. In preformatted text (a code block) every space is
+   the text's own, so none is left out there. */
 function morphKids(n) {
-  return [...n.childNodes].filter(c => c.nodeType !== Node.TEXT_NODE || c.data.trim() !== '');
+  const kept = n.closest?.('pre') != null;
+  return [...n.childNodes].filter(c => kept || c.nodeType !== Node.TEXT_NODE || c.data.trim() !== '');
 }
 function morphNode(a, b) {
   if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b.cloneNode(true)); return; }
