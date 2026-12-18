@@ -1,8 +1,8 @@
 name: Apple
 
-# After the Docs workflow, on the commit it built: the app on a Mac and an iPhone, screenshots of it and a
-# picture of each example, in light and dark, pushed to the pictures branch, whose light pictures of the examples'
-# boxes the site's pages already link to.
+# After the Docs workflow, on the commit it built: the app on a Mac and an iPhone, and a screenshot of each view its
+# pages mark (see the screenshot package), in light and dark, pushed to the screenshots branch, which the site's
+# pages already link to.
 on:
   workflow_run:
     workflows: [Docs]
@@ -40,22 +40,22 @@ jobs:
           path: build/apple
 
   # The app on the self-hosted Mac (the runner labelled stack-mac, a Mac someone works on: see
-  # .github/apple/README.md), built, started and pictured by Apple's driver (platform_apple): on macOS, and in its
-  # simulator on an iPhone, kept booted between runs, where the split view collapses to a stack. On each, a picture
-  # of its window as it starts and of each example, in light, then the same in dark (see docs/src/main.nim).
+  # .github/apple/README.md), built and started by Apple's driver (platform_apple): on macOS, and in its simulator
+  # on an iPhone, kept booted between runs, where the split view collapses to a stack. On each, a screenshot of each
+  # view the pages mark, in light, then the same in dark (`docs/src/main.nim screenshot`).
   # The appearance is the app's own, and its fact server on a port of its own, so the Mac's appearance and any copy
   # of the app running there are left as they are.
   apple:
     needs: package
     runs-on: [self-hosted, stack-mac]
     env:
-      STACK_PICTURES_PORT: 8775  # the Mac's; the iPhone's the next
+      STACK_SCREENSHOT_PORT: 8775  # the Mac's; the iPhone's the next
       DERIVED_DATA: ${{ github.workspace }}/../derived-data  # kept between runs, so builds are incremental
     steps:
       # the workspace stays between runs: the last run's package, whose files the download would only add to, so a
-      # file it no longer has would be built with this one's, and its pictures
-      - name: Clear the last run's package and pictures
-        run: rm -rf apple pictures
+      # file it no longer has would be built with this one's, and its screenshots
+      - name: Clear the last run's package and screenshots
+        run: rm -rf apple screenshots
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
@@ -74,21 +74,21 @@ jobs:
             rm -rf "$nim" && mv "$RUNNER_TEMP/nim-$NIM_VERSION" "$nim"
           fi
           echo "$nim/bin" >> "$GITHUB_PATH"
-      - name: On macOS and an iPhone, in light and dark, a picture of the window and of each example
+      - name: On macOS and an iPhone, in light and dark, a screenshot of the window and of each example
         working-directory: repo
         run: |
-          nim r --hints:off docs/src/main.nim pictures apple "$GITHUB_WORKSPACE/pictures" \
+          nim r --hints:off docs/src/main.nim screenshot apple "$GITHUB_WORKSPACE/screenshots" \
             --package:"$GITHUB_WORKSPACE/apple" --work:"$RUNNER_TEMP/apps" --derivedData:"$DERIVED_DATA" \
             --bundle:dev.stack.docs.ci
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: example-pictures
-          path: pictures
+          name: screenshots
+          path: screenshots
 
-  # The pictures, as the pictures branch: one commit, with no history, replacing the last, so the repository
-  # doesn't grow. It starts from the branch's pictures, so a device whose job failed keeps its last ones. Only for
-  # the default branch, and only if Docs hasn't since built a newer commit, whose own run will push its pictures.
+  # The screenshots, as the screenshots branch: one commit, with no history, replacing the last, so the repository
+  # doesn't grow. It starts from the branch's screenshots, so a device whose job failed keeps its last ones. Only for
+  # the default branch, and only if Docs hasn't since built a newer commit, whose own run will push its screenshots.
   publish:
     needs: apple
     if: >-
@@ -107,22 +107,22 @@ jobs:
         uses: actions/checkout@v5
         continue-on-error: true  # the first run, before there is a branch
         with:
-          ref: pictures
-          path: pictures
+          ref: screenshots
+          path: screenshots
       - if: steps.newest.outputs.newest == 'true'
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
-          name: example-pictures
-          path: pictures
+          name: screenshots
+          path: screenshots
       - if: steps.newest.outputs.newest == 'true'
-        name: Push the pictures branch
-        working-directory: pictures
+        name: Push the screenshots branch
+        working-directory: screenshots
         run: |
-          rm -rf .git ipad  # the iPad's, from before it was dropped
-          if [ -z "$(find . -name '*.png' -print -quit)" ]; then echo "no pictures"; exit 0; fi
-          git init -q -b pictures
+          rm -rf .git
+          if [ -z "$(find . -name '*.png' -print -quit)" ]; then echo "no screenshots"; exit 0; fi
+          git init -q -b screenshots
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "Pictures of the docs' examples at ${{ github.event.workflow_run.head_sha }}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pictures
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" screenshots

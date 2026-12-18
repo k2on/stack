@@ -5,15 +5,15 @@
 //   curl localhost:8765 -d '{"a": "router/location", "v": "/spacer"}'        one fact, of the app (entity 0)
 //   curl localhost:8765 -d '[{"e": 0, "a": "docs/chosenTheme", "v": "mono"}]' several, as one message
 //   curl localhost:8765                                                      the path shown
-//   curl -o p.png localhost:8765/snapshot/example?scale=2 -d '...'          a picture of a view, after the facts
+//   curl -o p.png localhost:8765/screenshot/example?scale=2 -d '...'        a screenshot of a view, after the facts
 //                                                                            (its pixels to a point in X-Scale)
-//   curl -o p.png localhost:8765/snapshot                                    of the whole window
+//   curl -o p.png localhost:8765/screenshot                                  of the whole window
 //   curl localhost:8765/appearance/dark                                      the app dark (or light, or system),
 //                                                                            the system's own left as it is
 //
-// A picture is of a view with an accessibility identifier (see .identified), drawn by the app itself, so it needs
-// no screen, and is taken once the view's images have loaded and two pictures 0.1s apart are the same, as when an
-// animation is over: a script can send a page's facts and have its picture in one request.
+// A screenshot is of a view with an accessibility identifier (see .identified), drawn by the app itself, so it
+// needs no screen, and is taken once the view's images have loaded and two screenshots 0.1s apart are the same, as
+// when an animation is over: a script can send a page's facts and have its screenshot in one request.
 //
 // It listens on localhost only, on port 8765 or STACK_FACTS_PORT (SIMCTL_CHILD_STACK_FACTS_PORT for a simulator,
 // which shares the Mac's localhost). Release builds have none of it.
@@ -26,13 +26,13 @@ import AppKit
 import UIKit
 #endif
 
-/// What the fact server's pictures need of the views: where those with an identifier are in their window, and how
+/// What the fact server's screenshots need of the views: where those with an identifier are in their window, and how
 /// many images are loading (see .identified and ImageLoading).
-@MainActor enum Snapshots {
+@MainActor enum Screenshots {
     static var frames: [String: CGRect] = [:]
     static var loading = 0
 
-    /// A picture of the view with the identifier, as PNG, and its pixels to a point: scale's on iOS, and on a Mac
+    /// A screenshot of the view with the identifier, as PNG, and its pixels to a point: scale's on iOS, and on a Mac
     /// its screen's.
     /// nil when the view isn't in a window.
     /// The app drawn dark, light, or as the system is ("system"), without changing the system's.
@@ -57,15 +57,15 @@ import UIKit
         #endif
     }
 
-    /// With no identifier, the picture is of the whole window.
-    static func picture(_ identifier: String, scale: CGFloat) -> (png: Data, scale: CGFloat)? {
+    /// With no identifier, the screenshot is of the whole window.
+    static func screenshot(_ identifier: String, scale: CGFloat) -> (png: Data, scale: CGFloat)? {
         let frame = identifier.isEmpty ? nil : frames[identifier]
         if !identifier.isEmpty {
             guard let frame, frame.width > 0, frame.height > 0 else { return nil }
         }
         #if os(macOS)
         // the window as the window server has it: AppKit's own drawing (cacheDisplay) leaves out SwiftUI's text. An
-        // app may picture its own windows without asking; the SDK hides the function, which is still there.
+        // app may screenshot its own windows without asking; the SDK hides the function, which is still there.
         guard let window = NSApp.mainWindow ?? NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
               let view = window.contentView, let screen = window.screen ?? NSScreen.main,
               let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
@@ -149,28 +149,28 @@ import UIKit
                     return
                 }
                 let answered = answer(Data(body.prefix(length)), core)
-                // GET or POST /snapshot/<identifier>?scale=<n>: after the facts, a picture of the view; /snapshot,
-                // of the whole window
+                // GET or POST /screenshot/<identifier>?scale=<n>: after the facts, a screenshot of the view;
+                // /screenshot, of the whole window
                 let target = head.split(separator: "\r\n").first?.split(separator: " ").dropFirst().first ?? "/"
                 // /appearance/<dark|light|system>: the app's own
                 if target.hasPrefix("/appearance/") {
-                    let ok = Snapshots.appearance(String(target.dropFirst("/appearance/".count)))
+                    let ok = Screenshots.appearance(String(target.dropFirst("/appearance/".count)))
                     respond(connection, ok ? "200 OK" : "400 Bad Request", "text/plain; charset=utf-8",
                             Data((ok ? answered.text : "expected /appearance/dark, light or system\n").utf8))
                     return
                 }
                 guard let url = URLComponents(string: String(target)),
-                      url.path == "/snapshot" || url.path.hasPrefix("/snapshot/"), answered.status.hasPrefix("200") else {
+                      url.path == "/screenshot" || url.path.hasPrefix("/screenshot/"), answered.status.hasPrefix("200") else {
                     respond(connection, answered.status, "text/plain; charset=utf-8", Data(answered.text.utf8))
                     return
                 }
-                let identifier = String(url.path.dropFirst("/snapshot".count).drop { $0 == "/" })
+                let identifier = String(url.path.dropFirst("/screenshot".count).drop { $0 == "/" })
                 let scale = url.queryItems?.first { $0.name == "scale" }?.value.flatMap { Double($0) } ?? 2
-                Snapshots.bringToFront()
-                snapshot(identifier, scale: CGFloat(scale)) { picture in
-                    if let picture {
-                        respond(connection, "200 OK", "image/png", picture.png,
-                                ["X-Scale: \(Int(picture.scale.rounded()))"])
+                Screenshots.bringToFront()
+                screenshot(identifier, scale: CGFloat(scale)) { image in
+                    if let image {
+                        respond(connection, "200 OK", "image/png", image.png,
+                                ["X-Scale: \(Int(image.scale.rounded()))"])
                     }
                     else { respond(connection, "404 Not Found", "text/plain; charset=utf-8",
                                    Data((identifier.isEmpty ? "no window\n" : "no view \(identifier) in a window\n").utf8)) }
@@ -206,19 +206,19 @@ import UIKit
         return .int(n.intValue)
     }
 
-    /// The picture of the view once it's settled: its images loaded and two pictures 0.1s apart the same, or
+    /// The screenshot of the view once it's settled: its images loaded and two screenshots 0.1s apart the same, or
     /// what there is after 10s. Its scale is in the answer's X-Scale.
-    private static func snapshot(_ identifier: String, scale: CGFloat, tries: Int = 0, last: Data? = nil,
+    private static func screenshot(_ identifier: String, scale: CGFloat, tries: Int = 0, last: Data? = nil,
                                  done: @escaping ((png: Data, scale: CGFloat)?) -> Void) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             MainActor.assumeIsolated {
-                let picture = Snapshots.loading > 0 ? nil : Snapshots.picture(identifier, scale: scale)
-                if let picture, picture.png == last {
-                    done(picture)
+                let image = Screenshots.loading > 0 ? nil : Screenshots.screenshot(identifier, scale: scale)
+                if let image, image.png == last {
+                    done(image)
                 } else if tries >= 100 {
-                    done(picture ?? Snapshots.picture(identifier, scale: scale))
+                    done(image ?? Screenshots.screenshot(identifier, scale: scale))
                 } else {
-                    snapshot(identifier, scale: scale, tries: tries + 1, last: picture?.png, done: done)
+                    screenshot(identifier, scale: scale, tries: tries + 1, last: image?.png, done: done)
                 }
             }
         }

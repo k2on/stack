@@ -7,7 +7,7 @@ when not defined(js) and not defined(appleCore):
   import platform_web/driver
 
 const browser* = Device(id: "browser", name: "Browser", size: (1000, 500), compact: false, inputs: {cursor, keyboard})
-  ## a desktop browser's window, 2:1 as the docs' pictures are
+  ## a desktop browser's window, 2:1 as the docs' screenshots are
 
 let web* = Platform(id: "web", name: "the web", language: "html", languageName: "HTML", devices: @[browser],
   code: proc (view: View, shape: Shape): string = pretty(html(view, "/")),

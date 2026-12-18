@@ -1,8 +1,8 @@
 // The web's fact server (see platform/protocol): a headless Chrome showing a site, worked over HTTP as the Apple app
 // is, for platform_web's driver. Facts go to the page as a stack:facts event, which the site's app applies
-// (router_platform_web's start), so a page is shown as the app shows it, without loading another; a picture is the
-// view's box, found by its accessibility identifier's class, or the whole viewport, once the page's fonts and
-// images have loaded. It serves the site's folder itself.
+// (router_platform_web's start), so a page is shown as the app shows it, without loading another. A screenshot is
+// of a view's box, found by its class, accessibilityIdentifier-<identifier>, or of the whole viewport, once the
+// page's fonts and images have loaded. It serves the site's folder itself.
 //
 //   node browser.mjs <chrome> <site folder> <port> <width> <height>
 import { spawn } from 'node:child_process';
@@ -99,8 +99,8 @@ createServer(async (req, res) => {
       await send('Emulation.setEmulatedMedia',
         { features: [{ name: 'prefers-color-scheme', value: name === 'system' ? '' : name }] });
       res.end(await apply(''));
-    } else if (url.pathname === '/snapshot' || url.pathname.startsWith('/snapshot/')) {
-      const identifier = url.pathname.slice('/snapshot'.length).replace(/^\//, '');
+    } else if (url.pathname === '/screenshot' || url.pathname.startsWith('/screenshot/')) {
+      const identifier = url.pathname.slice('/screenshot'.length).replace(/^\//, '');
       const asked = +(url.searchParams.get('scale') ?? 2);
       if (asked !== scale) { scale = asked; await metrics(); }
       await apply(body);

@@ -5,7 +5,7 @@
 ## the same examples, so they stay working. app/[component].nim shows each on its page.
 ##
 ## The platforms the docs show are main.nim's, given to `docs`: each one's code for each example, and where its
-## pictures of them are.
+## screenshots of them are.
 import std/[algorithm, macros, os, strutils, tables]
 import ui, router, platform
 
@@ -102,7 +102,7 @@ proc path*(p: PrimitiveDoc): string = "/" & p.name
 const windows = ["sidebar", "split_view"]
   ## The primitives whose examples are a window's whole view. Drawn in a docs page, one would be a split view in the
   ## docs' own, whose sidebar shares its facts: each is drawn in a window of its own instead, its page
-  ## /window-<id> (app/[window].nim), and its box shows that window's picture, on every platform, as shadcn's docs
+  ## /window-<id> (app/[window].nim), and its box shows that window's screenshot, on every platform, as shadcn's docs
   ## show a sidebar.
 
 proc windowed*(name: string): bool = name in windows
@@ -120,14 +120,14 @@ var
   here*: Platform
     ## The platform the docs are drawn on, whose examples they draw themselves.
   homes: Table[string, string]
-    ## Where each platform's pictures are, by its id.
+    ## Where each platform's screenshots are, by its id.
 
-proc docs*(shown: openArray[tuple[platform: Platform, pictures: string]], drawnOn: Platform) =
-  ## The docs' platforms, each with where its pictures are, a folder of a folder for each device (the site's, or a
+proc docs*(shown: openArray[tuple[platform: Platform, screenshots: string]], drawnOn: Platform) =
+  ## The docs' platforms, each with where its screenshots are, a folder of a folder for each device (the site's, or a
   ## URL); drawnOn, the one these docs are drawn on. Each example's code in each one's language is written now.
-  for (p, pictures) in shown:
+  for (p, screenshots) in shown:
     platforms.add p
-    homes[p.id] = pictures
+    homes[p.id] = screenshots
   here = drawnOn
   for doc in primitives.mitems:
     for e in doc.examples.mitems:
@@ -139,18 +139,20 @@ proc platformFor*(language: string): Platform =
     if p.language == language: return p
   here
 
-type Picture* = tuple[device, name, source: string]
-  ## A picture of an example as a device draws it: the device's id and name, and the image's source.
+type ExampleScreenshot* = tuple[device, name, source: string]
+  ## A screenshot of an example as a device draws it: the device's id and name, and the image's source.
 
-proc pictures*(id, language: string): seq[Picture] =
-  ## The pictures of the example on each device of the platform whose code is shown, or for Nim this one's, for an
-  ## example it doesn't draw in the page (see windowed).
+proc screenshots*(id, language: string): seq[ExampleScreenshot] =
+  ## The screenshots of the example on each device of the platform whose code is shown, or for Nim this one's, for an
+  ## example it doesn't draw in the page (see windowed): its box's, named by its id, or a windowed one's window's,
+  ## named after its page, /window-<id> (see screenshots).
   let p = platformFor(language)
-  for d in p.devices: result.add (d.id, d.name, homes.getOrDefault(p.id) & d.id & "/" & id & "@2x.png")
+  let name = if windowed(id[0 ..< id.rfind('-')]): "window-" & id else: id
+  for d in p.devices: result.add (d.id, d.name, homes.getOrDefault(p.id) & d.id & "/" & name & "@2x.png")
 
-proc picture*(id, language, device: string): Picture =
-  ## The device's picture of the example, for the language's platform, or the first there is.
-  let all = pictures(id, language)
+proc screenshot*(id, language, device: string): ExampleScreenshot =
+  ## The device's screenshot of the example, for the language's platform, or the first there is.
+  let all = screenshots(id, language)
   for p in all:
     if p.device == device: return p
   if all.len > 0: all[0] else: ("", "", "")

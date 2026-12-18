@@ -4,10 +4,10 @@
 ##
 ##   POST /                        facts, {"a": attribute, "v": value} or a list of them, applied as one message to
 ##                                 the app (entity 0, or "e"); its answer is the path shown. GET, the path alone.
-##   POST /snapshot/<identifier>   after the facts, if any, a picture, as PNG, of the view with the accessibility
-##        ?scale=2                 identifier, once it has settled: its images loaded, no animation running. Its
-##                                 pixels to a point are in X-Scale, which may not be the scale asked for (a Mac
-##                                 draws at its screen's). /snapshot is of the whole window or screen.
+##   POST /screenshot/<identifier> after the facts, if any, a screenshot, as PNG, of the view with the
+##        ?scale=2                 accessibility identifier, once it has settled: its images loaded, no animation
+##                                 running. Its pixels to a point are in X-Scale, which may not be the scale asked
+##                                 for (a Mac draws at its screen's). /screenshot is of the whole window or screen.
 ##   GET /appearance/<name>        the app drawn dark, light or as the system is (system)
 ##
 ## Here a tool's side of it.
@@ -18,7 +18,8 @@ type
   App* = object
     ## A running app, by its fact server's address.
     url*: string
-  Picture* = tuple[png: string, scale: int]
+  Image* = tuple[png: string, scale: int]
+    ## A screenshot, as PNG, and its pixels to a point
 
 proc app*(port: int): App = App(url: "http://localhost:" & $port)
 
@@ -57,8 +58,9 @@ proc appearance*(app: App, name: string) =
   let r = app.request("/appearance/" & name)
   if not r.code.is2xx: raise newException(IOError, r.body)
 
-proc snapshot*(app: App, identifier = "", facts: openArray[Fact] = [], scale = 2): Picture =
-  ## A picture of the view with the identifier, or the whole window, after the facts. An empty png if there is none.
-  let r = app.request("/snapshot" & (if identifier == "": "" else: "/" & identifier) & "?scale=" & $scale, facts)
+proc screenshot*(app: App, identifier = "", facts: openArray[Fact] = [], scale = 2): Image =
+  ## A screenshot of the view with the identifier, or the whole window, after the facts; an empty png if there is
+  ## no such view.
+  let r = app.request("/screenshot" & (if identifier == "": "" else: "/" & identifier) & "?scale=" & $scale, facts)
   if not r.code.is2xx: return ("", 0)
   (r.body, (if r.headers.hasKey("X-Scale"): parseInt(r.headers["X-Scale"]) else: scale))

@@ -40,7 +40,7 @@ proc swiftModifier(mods: openArray[SwiftModifier], name: string, props: Props, c
   for m in mods:
     if m.name == name:
       let code = m.swift(props, children)
-      return if code != "": code else: "." & name & "(" & props.mapIt(it[1]).join(", ") & ")"
+      return if code == nothing: "" elif code != "": code else: "." & name & "(" & props.mapIt(it[1]).join(", ") & ")"
   raise newException(ValueError, "no Swift for the modifier " & name)
 
 # ---- components ----
