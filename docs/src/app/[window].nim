@@ -9,5 +9,6 @@ proc staticParams*(): seq[string] =
 
 proc page*(window: string): View =
   ## The example alone, as a window's whole view, without the docs' sidebar around it (see the layout), so a split
-  ## view's is the only one: CI takes its picture, which the example's box on its primitive's page shows.
-  example(window["window-".len .. ^1])
+  ## view's is the only one: its window's screenshot (see the screenshot package) is what the example's box on its
+  ## primitive's page shows.
+  example(window["window-".len .. ^1]).screenshot()

@@ -27,6 +27,8 @@ proc class*(m: Modifier): string =
   ## padding(); "" for one whose values are "", the default theme. A frame's says which value is which, as either
   ## size may be left out: frame-w700-leading, frame-winfinity-hinfinity-topLeading.
   if m.name == "navigationTitle": return ""  # any text; it's shown by the toolbar around it
+  if m.name == "screenshot":  # an identifier, or for the whole window nothing (see modifiers/screenshot)
+    return if m.prop("name") == "": "" else: "accessibilityIdentifier-" & m.prop("name")
   if m.name == "frame":
     result = "frame"
     for (k, v) in m.props:

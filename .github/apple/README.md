@@ -1,15 +1,18 @@
 # The Mac that runs the Apple workflow
 
-The Apple workflow's `apple` job runs on a self-hosted runner labelled `stack-mac`: a Mac with Xcode, `jq`, ImageMagick (`magick`), and an
-iPhone simulator, which the job keeps booted between runs, so it doesn't wait for a hosted runner or a fresh
-simulator's first boot, and builds incrementally. Its screen is Retina, so the Mac's pictures are drawn at 2x.
+The Apple workflow's `apple` job runs on a self-hosted runner labelled `stack-mac`: a Mac with Xcode, ImageMagick
+(`magick`), and an iPhone simulator, which the job keeps booted between runs, so it doesn't wait for a hosted runner
+or a fresh simulator's first boot, and builds incrementally. Its screen is Retina, so the Mac's screenshots are
+drawn at 2x. The job builds Nim from source the first time, into the runner's tool cache (`_work/_tool`), and runs
+Apple's driver (`packages/platform-apple`) with it, which builds the app, starts it on each device and takes the
+screenshots (`nim r docs/src/main.nim screenshot apple`).
 
 The job is careful of the Mac being someone's own: the apps it runs are its own copies, `dev.stack.docs.ci`, with
-their fact servers on ports 8775 (macOS) and 8776 (the simulator), each drawn dark or light by the app itself
-(the fact server's `/appearance`), never by switching the Mac's or the simulator's appearance, and stopped by
-process when the job ends. It does bring its window to the front while it takes the Mac's pictures, as only a
-key window's controls are drawn as they are, and the Mac's pictures need its screen unlocked: with it locked, the
-window server draws no window.
+their fact servers on ports 8775 (macOS) and 8776 (the simulator, `STACK_SCREENSHOT_PORT` and the next), each drawn
+dark or light by the app itself (the fact server's `/appearance`), never by switching the Mac's or the simulator's
+appearance, and stopped by process when the job ends. It does bring its window to the front while it takes the Mac's
+screenshots, as only a key window's controls are drawn as they are, and the Mac's screenshots need its screen
+unlocked: with it locked, the window server draws no window.
 
 ## Setting it up
 
@@ -21,7 +24,7 @@ window server draws no window.
       --token "$(gh api -X POST repos/k2on/stack/actions/runners/registration-token -q .token)"
     ./svc.sh install
     # in the login session itself: svc.sh's agent creates a session of its own (SessionCreate), whose apps have no
-    # windows, so the Mac's pictures find none
+    # windows, so the Mac's screenshots find none
     /usr/libexec/PlistBuddy -c "Delete :SessionCreate" ~/Library/LaunchAgents/actions.runner.k2on-stack.*.plist
     ./svc.sh start
 

@@ -49,7 +49,7 @@ proc writePackage*(dir, name, library, main: string) =
   ## platform to show in its window; an executable, <name>, that does (swift run, on a Mac); and NimCore, the app's
   ## Nim core as C, which Swift builds for whatever it targets. main is the app's Nim file, built with -d:appleCore
   ## so it exports its core (exportCore), and with any flags in STACK_CORE_FLAGS, split at spaces, as
-  ## -d:pictureBranch=http://localhost:8792/ for a preview.
+  ## -d:screenshotBranch=http://localhost:8792/ for a preview.
   let core = dir / "Sources" / "NimCore"
   removeDir(core)
   createDir(core / "include")

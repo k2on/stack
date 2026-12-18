@@ -46,6 +46,10 @@ proc swiftModifierCall*(swift: proc (props: Props): string {.nimcall.}): SwiftMo
 proc swiftModifierCall*(swift: proc (props: Props, children: seq[string]): string {.nimcall.}): SwiftModifierCall =
   swift
 
+const nothing* = "<nothing>"
+  ## What a modifier's swift gives for no Swift at all, as an annotation for tools (ui's screenshot of a window):
+  ## "" is SwiftUI's own of the same name.
+
 proc prop*(props: Props, name: string, default = "\"\""): string =
   ## The Swift expression for a prop, or default if it wasn't given.
   for (k, v) in props:

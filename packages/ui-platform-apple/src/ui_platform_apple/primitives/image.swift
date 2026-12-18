@@ -16,13 +16,13 @@ enum ImageSource {
 }
 
 /// An image's place while it loads: nothing. A debug build counts the images loading, so the fact server's
-/// pictures wait for them (see Snapshots).
+/// screenshots wait for them (see Screenshots).
 struct ImageLoading: View {
     var body: some View {
         #if DEBUG
         Color.clear.frame(width: 0, height: 0)
-            .onAppear { Snapshots.loading += 1 }
-            .onDisappear { Snapshots.loading -= 1 }
+            .onAppear { Screenshots.loading += 1 }
+            .onDisappear { Screenshots.loading -= 1 }
         #else
         Color.clear.frame(width: 0, height: 0)
         #endif

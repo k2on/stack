@@ -33,8 +33,8 @@ jobs:
           name: stack-explorer
           path: devtools/extension
 
-  # The site, with the web's picture of each example, which the Apple app shows for the HTML. Its pages link to the
-  # Apple devices' pictures, which the Apple workflow takes after this one and pushes to the pictures branch.
+  # The site, with the web's screenshot of each example, which the Apple app shows for the HTML. Its pages link to the
+  # Apple devices' screenshots, which the Apple workflow takes after this one and pushes to the screenshots branch.
   build:
     runs-on: ubuntu-latest
     steps:
@@ -47,11 +47,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Take a picture of each example on the web
+      # the web's driver, a headless Chrome showing the site (platform_web), into screenshots/browser
+      - name: Take a screenshot of each example on the web
         continue-on-error: true
-        run: |
-          python3 -m http.server 8000 --directory build/docs >/dev/null 2>&1 &
-          node .github/docs/shots.mjs google-chrome http://127.0.0.1:8000/ build/examples.txt build/docs/shots/web
+        run: nim r --hints:off docs/src/main.nim screenshot web build/docs/screenshots --chrome:google-chrome
       - if: github.ref_name == github.event.repository.default_branch
         uses: actions/upload-pages-artifact@v4
         with:

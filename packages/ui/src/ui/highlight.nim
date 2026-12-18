@@ -42,9 +42,13 @@ proc quoted(code: string, i: int): int =
     inc j
   min(j + 1, code.len)
 
+proc definer(word: string, swift: bool): bool =
+  ## Whether the word defines a name, the next one. (A proc, not a seq chosen by an if: nim js compiles
+  ## `if swift: @swiftDefining else: @nimDefining` to undefined.)
+  if swift: word in swiftDefining else: word in nimDefining
+
 proc program(code: string, swift: bool): seq[Token] =
   ## Nim's or Swift's: their comments, strings, numbers, definitions and punctuation.
-  let defining = if swift: @swiftDefining else: @nimDefining
   var defines = false  # the last word defines a name, the next one
   var i = 0
   while i < code.len:
@@ -64,7 +68,7 @@ proc program(code: string, swift: bool): seq[Token] =
       while j < code.len and code[j] in IdentChars: inc j
       let word = code[i ..< j]
       if defines: kind = definition
-      defines = word in defining
+      defines = definer(word, swift)
     elif c in marks: kind = punctuation
     result.add(kind, code[i ..< j])
     i = j
