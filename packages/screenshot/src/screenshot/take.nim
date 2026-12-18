@@ -46,12 +46,13 @@ proc take*(app: App, screenshots: openArray[Screenshot], folder, suffix: string)
          " at ", image.scale, "x)"
 
 proc take*(p: Platform, driver: Driver, screenshots: openArray[Screenshot], folder: string, port = 8775,
-           appearances = @["light", "dark"], build = true): int =
+           appearances = @["light", "dark"], build = true, devices: seq[string] = @[]): int =
   ## On each of the platform's devices, built and started by the driver: each screenshot in each appearance, into
   ## folder/<device id>; how many it found no view for. The views' are taken in one run of the app; each window's in
   ## one of its own, the app started with its facts, as it would be opened at them (a window's toolbar is the one
   ## it opens with). Each run's fact server is on a port of its own, port, then the next, so the last one's,
-  ## closing, is never in the way.
+  ## closing, is never in the way. With devices, by their ids, only those: each on a machine that has it (an OS's
+  ## version is its machine's).
   var next = port
   proc run(device: Device, shots: openArray[Screenshot], facts: seq[Fact]): int =
     driver.launch(device, next, facts)
@@ -65,6 +66,7 @@ proc take*(p: Platform, driver: Driver, screenshots: openArray[Screenshot], fold
     finally:
       driver.stop(device)
   for device in p.devices:
+    if devices.len > 0 and device.id notin devices: continue
     echo "On ", device.name
     if build: driver.build(device)
     var views: seq[Screenshot]

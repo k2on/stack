@@ -53,7 +53,7 @@ proc appleDriver*(options: Table[string, string]): Driver =
   let macApp = o.work / "mac" / o.name & ".app"
   let phoneApp = o.work / "ios" / o.name & ".app"
   result.build = proc (d: Device) =
-    if d.id == "mac":
+    if not d.compact:
       run "swift build", o.package
       createDir(macApp / "Contents" / "MacOS")
       copyFileWithPermissions(o.package / ".build" / "debug" / o.name, macApp / "Contents" / "MacOS" / o.name)
@@ -80,7 +80,7 @@ proc appleDriver*(options: Table[string, string]): Driver =
         "<key>UILaunchScreen</key><dict/>\n"))
       run "codesign --force -s - " & quoteShell(phoneApp)
   result.launch = proc (d: Device, port: int, facts: seq[Fact]) =
-    if d.id == "mac":
+    if not d.compact:
       # this copy alone, by its process, its output in mac.log
       app = startProcess("/bin/sh", args = ["-c", "exec \"$0\" > \"$1\" 2>&1", macApp / "Contents" / "MacOS" / o.name,
                          o.work / "mac.log"],
@@ -91,7 +91,7 @@ proc appleDriver*(options: Table[string, string]): Driver =
       run "xcrun simctl launch --terminate-running-process " & phone & " " & o.bundle,
           env = environment([("SIMCTL_CHILD_STACK_FACTS_PORT", $port), ("SIMCTL_CHILD_STACK_FACTS", json(facts))])
   result.stop = proc (d: Device) =
-    if d.id == "mac":
+    if not d.compact:
       if app != nil:
         app.terminate()
         discard app.waitForExit()

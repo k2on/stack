@@ -3,7 +3,7 @@
 ## (see screenshot/take). As part of an app (see app), screenshots(), natively the command
 ##   screenshot <platform> <folder> [--<option>:<value> ...]
 ## which takes them into <folder>/<device>, the app built and started by the platform's driver with the options its
-## package names. The app's first run's fact server is on STACK_SCREENSHOT_PORT (8775), each next run's on the next
+## package names; --devices:<id>,<id> takes only those devices'. The app's first run's fact server is on STACK_SCREENSHOT_PORT (8775), each next run's on the next
 ## port (see screenshot/take).
 ##
 ## A view's screenshot is taken with its page's detail alone (a split view's sidebar beside it, on a wide screen,
@@ -11,7 +11,7 @@
 ## sidebar shown.
 import data, ui, router, platform, app
 when not defined(js) and not defined(appleCore):
-  import std/[os, parseopt, strutils, tables]
+  import std/[os, parseopt, sequtils, strutils, tables]
   import screenshot/take
   export take
 
@@ -57,8 +57,9 @@ when not defined(js) and not defined(appleCore):
     if words.len != 2: quit "usage: screenshot <platform> <folder> [--<option>:<value> ...]"
     for p in platforms:
       if p.id == words[0]:
+        let devices = options.getOrDefault("devices").split(',').filterIt(it != "")
         let missing = take(p, p.driver(options), marked(router), words[1],
-                           parseInt(getEnv("STACK_SCREENSHOT_PORT", "8775")), appearances)
+                           parseInt(getEnv("STACK_SCREENSHOT_PORT", "8775")), appearances, devices = devices)
         if missing > 0: quit $missing & " screenshots not taken"
         return
     quit "no platform " & words[0]

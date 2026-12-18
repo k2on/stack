@@ -10,8 +10,11 @@ schema "docs":
 
 const screenshotBranch {.strdefine.} = "https://raw.githubusercontent.com/k2on/stack/screenshots/"
   ## Where the screenshots of the examples are, a folder for each device: a branch of their own, one commit,
-  ## replaced by each run of the Apple workflow, with the web's from the Docs run before it.
+  ## replaced by each run of the Apple workflow, with the web's.
   ## -d:screenshotBranch=<URL> takes them from elsewhere, as a preview of screenshots not yet pushed.
+const screenshot26Branch {.strdefine.} = screenshotBranch.replace("/screenshots/", "/screenshots-26/")
+  ## macOS 26's and iOS 26's (the devices mac-26 and iphone-26), a branch of their own, pushed by the Apple
+  ## workflow's job on a Mac that has them; with -d:screenshotBranch, the same place as the others'.
 
 type ExampleScreenshot = tuple[device, name, source, dark: string, compact: bool]
   ## A screenshot of an example as a device draws it: the device's id and name, and the image's source, in light
@@ -30,7 +33,7 @@ proc screenshots(id, language: string): seq[ExampleScreenshot] =
   let p = platformFor(language)
   let name = if windowed(id[0 ..< id.rfind('-')]): "window-" & id else: id
   for d in p.devices:
-    let at = screenshotBranch & d.id & "/" & name
+    let at = (if d.id.endsWith("-26"): screenshot26Branch else: screenshotBranch) & d.id & "/" & name
     result.add (d.id, d.name, at & "@2x.png", at & "-dark@2x.png", d.compact)
 
 proc screenshot(id, language, device: string): ExampleScreenshot =

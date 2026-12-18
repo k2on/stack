@@ -35,3 +35,9 @@ unlocked: with it locked, the window server draws no window.
 The repository is public. A workflow that ran on `pull_request` would run a fork's code on this Mac, so none of
 the workflows that reach it do: Docs runs on push, and Apple after Docs. Keep it that way, and keep "Require
 approval for all outside collaborators" on, under Settings, Actions.
+
+## macOS 26
+
+This Mac takes the `mac` and `iphone` devices' screenshots, as its macOS and Xcode draw them. The workflow's
+`apple-26` job takes `mac-26` and `iphone-26`'s, in Liquid Glass, on GitHub's own `macos-26` runner, with Xcode 26,
+and pushes them to a branch of their own, `screenshots-26`, so neither Mac waits for the other.
