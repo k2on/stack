@@ -129,7 +129,8 @@ proc css*(): ClassCss = @[
   ("@media (max-width: 40rem) { $ > .sidebarColumn, $ > .detail",
     @["overflow-x: clip", "overflow-y: visible", "min-height: 100dvh", "box-sizing: border-box"]),
   ("@media (max-width: 40rem) { $:not(:has(> .detail > .back :checked)) > .sidebarColumn, " &
-     "$:has(> .detail > .back :checked) > .detail", @["max-height: 100dvh", "overflow-y: clip"]),
+     "$:has(> .detail > .back :checked) > .detail", @["max-height: 100dvh", "overflow-y: hidden",
+     "position: sticky", "top: 0", "align-self: start"]),
   # the window's own background the list's while it's shown, so pulling past its ends shows the same
   ("@media (max-width: 40rem) { :root:has($ > .detail > .back :checked)",
     @["background: var(" & styleVar("sidebar", normal, "background") & ", Canvas)"]),

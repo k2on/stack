@@ -31,9 +31,17 @@ function stackShown(path, pushed) {
   const list = document.querySelector('.splitView > .detail > .back :checked') != null;
   const key = list ? 'list' : 'page ' + path;
   if (key === stackKey) return;
+  const left = stackKey;
   stackKey = key;
   const saved = pushed && !list ? undefined : stackScrolls[key];
   stackScrollers().forEach((e, i) => { e.scrollTop = saved?.[i] ?? 0; });
+  // on a phone the screen left, under or sliding off, is a screen tall (see split_view), scrolled where it was in
+  // the window, as a phone's stays as the next slides over it
+  const back = document.querySelector('.splitView > .detail > .back');
+  if (left && back && getComputedStyle(back).display !== 'none') {
+    const hidden = document.querySelector(list ? '.splitView > .detail' : '.splitView > .sidebarColumn');
+    if (hidden) hidden.scrollTop = stackScrolls[left]?.[0] ?? 0;
+  }
 }
 """.}
 {.emit: """
