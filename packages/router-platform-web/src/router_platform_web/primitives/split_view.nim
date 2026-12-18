@@ -74,12 +74,12 @@ proc css*(): ClassCss = @[
   # bar is beside the button, as in a Mac's title bar, and after it once the sidebar is collapsed
   ("$ > .detail:has(> .toolbar)", @["grid-row: 1 / span 2", "justify-content: flex-start"]),
   ("$ > .detail > .toolbar", @["width: 100%"]),
-  # its leading padding a theme's (toolbar, see ui's PartStyle), after the button's area once the sidebar is
-  # collapsed
+  # its leading padding a theme's (toolbar, see ui's PartStyle); once the sidebar is collapsed, the button's area,
+  # which leaves as much room after the button as before it, as a Mac's title beside its sidebar button
   ("$ > .detail > .toolbar > .toolbarItems", @["padding-left: var(" & styleVar("toolbar", normal, "padding-leading") &
                                                 ", 0px)", motion("padding-left")]),
   ("$:has(> :first-child :checked) > .detail > .toolbar > .toolbarItems",
-    @["padding-left: calc(var(--toggle-area, 3.5rem) + var(" & styleVar("toolbar", normal, "padding-leading") & ", 0px))"]),
+    @["padding-left: var(--toggle-area, 3.5rem)"]),
   # what only a phone shows
   ("$ > .sidebarColumn > .sidebarTitle", @["display: none"]),
   ("$ > .detail > .back", @["display: none"]),
