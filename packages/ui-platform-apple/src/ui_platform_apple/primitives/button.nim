@@ -11,5 +11,7 @@ proc swift*(props: Props, children: string): string =
                else:
                  # from the model, where "" is none
                  "\n    if !" & selection & ".isEmpty { core.update(.set(" & selection & ", " & props.prop("value") & ")) }\n"
-  let tag = if action == "": "" else: "\n.tag(" & props.prop("value") & ")"
+  # its frame under its value too, where a screenshot's pointer can go (see Screenshots)
+  let tag = if action == "": "" else: "\n.tag(" & props.prop("value") & ")\n.framed(\"tag:\" + String(describing: " &
+                                      props.prop("value") & "))"
   "Button {" & action & "} label: {\n" & children & "\n}" & tag

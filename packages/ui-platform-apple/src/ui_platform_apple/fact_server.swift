@@ -68,6 +68,37 @@ import UIKit
     }
     #endif
 
+    #if os(macOS)
+    /// The screenshot with the arrow pointer drawn over the button tagged with the value (a link to its path), as
+    /// where the mouse rests; as it is without one. A Mac's sidebar draws no hover of its own.
+    static func pointed(_ image: (png: Data, scale: CGFloat), _ identifier: String, _ value: String) -> (png: Data, scale: CGFloat) {
+        guard let target = frames["tag:" + value],
+              let source = NSBitmapImageRep(data: image.png)?.cgImage,
+              let arrow = NSCursor.arrow.image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let context = CGContext(data: nil, width: source.width, height: source.height, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            print("FactServer: no pointer over \(value)")
+            return image
+        }
+        // the screenshot's top left in SwiftUI's global space, the window's from its top left, and its pixels a point
+        let shot = identifier.isEmpty ? nil : frames[identifier]
+        let origin = shot?.origin ?? .zero
+        let s = image.scale
+        let at = CGPoint(x: target.minX + min(target.width / 3, 40) - origin.x, y: target.midY - origin.y)
+        let cursor = NSCursor.arrow
+        let size = cursor.image.size
+        context.draw(source, in: CGRect(x: 0, y: 0, width: source.width, height: source.height))
+        // the context's space from its bottom left, in pixels; the arrow's hot spot at the point
+        context.draw(arrow, in: CGRect(x: (at.x - cursor.hotSpot.x) * s,
+                                       y: CGFloat(source.height) - (at.y - cursor.hotSpot.y + size.height) * s,
+                                       width: size.width * s, height: size.height * s))
+        guard let drawn = context.makeImage(),
+              let png = NSBitmapImageRep(cgImage: drawn).representation(using: .png, properties: [:]) else { return image }
+        return (png, image.scale)
+    }
+    #endif
+
     /// With no identifier, the screenshot is of the whole window.
     static func screenshot(_ identifier: String, scale: CGFloat) -> (png: Data, scale: CGFloat)? {
         let frame = identifier.isEmpty ? nil : frames[identifier]
@@ -164,7 +195,7 @@ import UIKit
                 }
                 let answered = answer(Data(body.prefix(length)), core)
                 // GET or POST /screenshot/<identifier>?scale=<n>: after the facts, a screenshot of the view;
-                // /screenshot, of the whole window
+                // /screenshot, of the whole window; &pointer=<path>, on a Mac, with the pointer over its link
                 let target = head.split(separator: "\r\n").first?.split(separator: " ").dropFirst().first ?? "/"
                 // /appearance/<dark|light|system>: the app's own
                 if target.hasPrefix("/appearance/") {
@@ -181,7 +212,12 @@ import UIKit
                 let identifier = String(url.path.dropFirst("/screenshot".count).drop { $0 == "/" })
                 let scale = url.queryItems?.first { $0.name == "scale" }?.value.flatMap { Double($0) } ?? 2
                 Screenshots.bringToFront()
-                screenshot(identifier, scale: CGFloat(scale)) { image in
+                let pointer = url.queryItems?.first { $0.name == "pointer" }?.value ?? ""
+                screenshot(identifier, scale: CGFloat(scale)) { settled in
+                    var image = settled
+                    #if os(macOS)
+                    if let shot = image, !pointer.isEmpty { image = Screenshots.pointed(shot, identifier, pointer) }
+                    #endif
                     if let image {
                         respond(connection, "200 OK", "image/png", image.png,
                                 ["X-Scale: \(Int(image.scale.rounded()))"])

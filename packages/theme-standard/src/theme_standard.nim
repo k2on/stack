@@ -24,17 +24,41 @@ const
     style("sidebar.row", Style(foreground: some(paint(primary)), radius: some(6.0), padding: some(insets(4, 8)),
                                height: some(28.0), size: some(13.0), weight: some(400))),
     style("sidebar.row", Style(background: some(paint(selection))), selected),
-    style("sidebar.row", Style(background: some(paint(selection, 0.5))), hovered),
     style("section.header", Style(foreground: some(paint(secondary)), size: some(11.0), weight: some(600),
                                   padding: some(insets(0, 8)))),
     style("toolbar", Style(height: some(52.0), background: some(paint(bar)), border: some(paint(separator)),
                            borders: {bottom},
                            padding: some(insets(0, 16)))),
-    style("toolbar.title", Style(size: some(15.0), weight: some(700)))]
+    style("toolbar.title", Style(size: some(15.0), weight: some(700))),
+    style("split_view", Style(duration: some(0.25), curve: some(ease)))]
     ## A Mac window's parts, in points
 
-const standard* = Theme(name: "standard", light: light, dark: dark, design: some(sansSerif), styles: mac)
-  ## The system's sans-serif font (system-ui on the web), in light and dark, with a Mac window's look.
+  # an iPhone's, measured from its grouped list: a grey background, its rows raised on cards
+  # (a page's background white, or black in dark; the list's, under its cards, grey)
+  phoneLight = Palette(secondarySurface: "#f2f2f7", raised: "#ffffff", separator: "#dcdcdd")
+  phoneDark = Palette(surface: "#000000", secondarySurface: "#000000", raised: "#1c1c1e", separator: "#38383a")
 
-const mono* = Theme(name: "mono", light: light, dark: dark, design: some(monospaced), styles: mac)
+  phone = @[
+    style("sidebar", Style(background: some(paint(secondarySurface)), padding: some((0.0, 20.0, 20.0, 20.0)))),
+    style("sidebar.title", Style(size: some(34.0), weight: some(700), padding: some((8.0, 20.0, 8.0, 20.0)))),
+    style("list.group", Style(background: some(paint(raised)), radius: some(10.0))),
+    style("list.separator", Style(background: some(paint(separator)), height: some(0.5),
+                                  padding: some((0.0, 20.0, 0.0, 0.0)))),
+    style("sidebar.row", Style(foreground: some(paint(primary)), padding: some((0.0, 20.0, 0.0, 20.0)),
+                               height: some(44.0), size: some(17.0), weight: some(400))),
+    # a phone's list shows no selection
+    style("sidebar.row", Style(weight: some(400)), selected),
+    style("sidebar.row.accessory", Style(foreground: some(paint(secondary, 0.6)), width: some(7.0))),
+    style("section.header", Style(foreground: some(paint(secondary)), size: some(13.0), weight: some(400),
+                                  uppercase: some(true), padding: some((24.0, 20.0, 6.0, 20.0)))),
+    style("split_view", Style(duration: some(0.35), curve: some(ease)))]
+    ## An iPhone's list, in points
+
+const standard* = Theme(name: "standard", light: light, dark: dark, design: some(sansSerif), styles: mac,
+                        compact: Variant(light: phoneLight, dark: phoneDark, styles: phone))
+  ## The system's sans-serif font (system-ui on the web), in light and dark, with a Mac window's look, and an
+  ## iPhone's in a compact window.
+
+const mono* = Theme(name: "mono", light: light, dark: dark, design: some(monospaced), styles: mac,
+                    compact: Variant(light: phoneLight, dark: phoneDark, styles: phone))
   ## The standard theme in the system's monospaced font.

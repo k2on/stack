@@ -32,6 +32,7 @@ type
     secondarySurface*: string
     selection*: string
     bar*: string
+    raised*: string
   TypeToken* = object
     ## How a text style looks; anything left out is the platform's default for the style.
     face* = ""      ## a font family, or "" for the system font
@@ -40,6 +41,9 @@ type
   State* = enum
     ## What a part of a view is doing, which its style may follow.
     normal, selected, hovered, pressed, disabled
+  Curve* = enum
+    ## How a part's animation moves through its time.
+    ease, linear, easeIn, easeOut, easeInOut
   Paint* = object
     ## A color: one of the theme's roles, so it follows the palette and light and dark mode, or a #rrggbb.
     role*: Option[ColorRole]
@@ -61,21 +65,40 @@ type
     height*: Option[float]       ## at least
     size*: Option[float]         ## its text's
     weight*: Option[int]         ## its text's, 100 to 900
+    uppercase*: Option[bool]     ## its text in capitals
+    duration*: Option[float]     ## how long its animations take, in seconds; none without, the platform's own on a
+                                 ## native one
+    curve*: Option[Curve]        ## how they move
   PartStyle* = object
     ## A style for a part of a view, by its name, in a state. Each platform that draws its views names the parts
     ## it draws them with, in its docs:
-    ##   sidebar          a split view's sidebar column     sidebar.row     a row of it, a link: normal, selected
-    ##   section.header   a section's header                                (the page shown's), hovered
-    ##   toolbar          a toolbar's bar                    toolbar.title   its title
+    ##   sidebar                a split view's sidebar column    sidebar.title   its title, where it shows one (a
+    ##   sidebar.row            a row of it, a link: normal,                     phone's)
+    ##                          selected (the page shown's),     list.group      a group of rows, as a card: its
+    ##                          hovered                                          background and corners
+    ##   sidebar.row.accessory  a row's chevron, at its end      list.separator  the line between rows: its
+    ##   section.header         a section's header                               background, height and inset
+    ##   toolbar                a toolbar's bar                                  (padding's leading)
+    ##   toolbar.title          its title
+    ##   split_view             how its sidebar collapses and, compact, how its page slides over its list: their
+    ##                          duration and curve
     part*: string
     state*: State
     style*: Style
+  Variant* = object
+    ## How a theme differs in a compact window (SwiftUI's compact size class: a phone's, a narrow one): its colors
+    ## that differ, each left "" the regular one, and styles that replace the regular ones, part by part and state
+    ## by state, each property one leaves out the platform's own.
+    light*: Palette
+    dark*: Palette
+    styles*: seq[PartStyle]
   Theme* = object
     name* = "unstyled"                        ## for switching to it: letters, digits, - and _
     light*: Palette                           ## colors in light mode
     dark*: Palette                            ## colors in dark mode
     design*: Option[FontDesign]               ## the font design for everything, or none for the platform's
     styles*: seq[PartStyle]                   ## how its parts look where a platform draws them itself
+    compact*: Variant                         ## how it differs in a compact window
     typography*: seq[(TextStyle, TypeToken)]  ## text styles that differ from the platform's
   Themes* = object
     ## The themes an app is built with: the default, and others it can switch to by name.
@@ -92,8 +115,10 @@ proc all*(themes: Themes): seq[Theme] = @[themes.default] & themes.options
 proc adapts*(theme: Theme): bool = theme.light != theme.dark
   ## Whether it changes with light and dark mode.
 
-proc colored*(theme: Theme): bool = theme.light != Palette() or theme.dark != Palette()
+proc colored*(theme: Theme): bool =
   ## Whether it sets any color.
+  not (theme.light == Palette() and theme.dark == Palette() and theme.compact.light == Palette() and
+       theme.compact.dark == Palette())
 
 proc followsSystem*(theme: Theme): bool = theme.adapts or theme.light.surface == ""
   ## Whether it is light or dark with the system, rather than always one of them.
@@ -124,6 +149,7 @@ proc colorOf*(p: Palette, role: ColorRole): string =
   of secondarySurface: p.secondarySurface
   of selection: p.selection
   of bar: p.bar
+  of raised: p.raised
 
 proc check*(themes: Themes) =
   ## Raises ValueError for a theme name that isn't letters, digits, - and _, a repeated name, or a bad color.
@@ -133,10 +159,10 @@ proc check*(themes: Themes) =
     for c in t.name:
       if c notin {'a'..'z', 'A'..'Z', '0'..'9', '-', '_'}: raise newException(ValueError, "a theme name is letters, digits, - and _: " & t.name)
     names.add t.name
-    for p in [t.light, t.dark]:
+    for p in [t.light, t.dark, t.compact.light, t.compact.dark]:
       for role in ColorRole:
         if p.colorOf(role) != "": discard rgb(p.colorOf(role))
-    for s in t.styles:
+    for s in t.styles & t.compact.styles:
       for paint in [s.style.background, s.style.foreground, s.style.border]:
         if paint.isSome and paint.get.role.isNone: discard rgb(paint.get.hex)
 
@@ -157,6 +183,11 @@ proc styleOf*(theme: Theme, part: string, state: State): Option[Style] =
   ## The theme's style for the part in the state, if it has one.
   for s in theme.styles:
     if s.part == part and s.state == state: return some(s.style)
+
+proc compactColor*(theme: Theme, role: ColorRole, dark: bool): string =
+  ## The theme's color for the role in a compact window: the compact one, or the regular one.
+  let c = (if dark: theme.compact.dark else: theme.compact.light).colorOf(role)
+  if c != "": c else: (if dark: theme.dark else: theme.light).colorOf(role)
 
 proc typeToken*(theme: Theme, style: TextStyle): TypeToken =
   for (s, t) in theme.typography:

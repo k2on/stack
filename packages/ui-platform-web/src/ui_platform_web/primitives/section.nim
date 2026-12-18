@@ -12,4 +12,4 @@ proc css*(): Css = @[("", @["display: flex", "flex-direction: column", "align-it
                      (" > .sectionHeader", @["margin: 0.75rem 0 0.25rem"] & styled("section.header", normal, [
                        ("font-size", "size", "0.75em"), ("font-weight", "weight", "600"),
                        ("color", "color", "var(--secondary, " & colorFallback("secondary") & ")"),
-                       ("padding", "padding", "0")]))]
+                       ("padding", "padding", "0"), ("text-transform", "case", "none")]))]

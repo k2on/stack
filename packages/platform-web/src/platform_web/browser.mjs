@@ -6,14 +6,15 @@
 // data-path), so it is drawn hovered, and an arrow is drawn where it is, as headless Chrome draws none. It serves
 // the site's folder itself.
 //
-//   node browser.mjs <chrome> <site folder> <port> <width> <height>
+//   node browser.mjs <chrome> <site folder> <port> <width> <height> [touch|cursor]
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 
-const [chrome, folder, port, width, height] = process.argv.slice(2);
+const [chrome, folder, port, width, height, input = 'cursor'] = process.argv.slice(2);
+const mobile = input === 'touch';  // a phone's browser: its viewport, touch, and no pointer to hover
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png',
                 '.svg': 'image/svg+xml', '.json': 'application/json' };
@@ -68,11 +69,15 @@ const settled = () => evaluate(`(async () => {
   await document.fonts.ready;
   await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  // transitions over, as a compact split view's slide (an endless one, at most 2s on)
+  await Promise.race([Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))),
+                      new Promise(r => setTimeout(r, 2000))]);
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 })()`);
 
 let scale = 2;
 const metrics = () => send('Emulation.setDeviceMetricsOverride',
-  { width: +width, height: +height, deviceScaleFactor: scale, mobile: false });
+  { width: +width, height: +height, deviceScaleFactor: scale, mobile });
 await send('Runtime.enable');
 await metrics();
 await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
@@ -106,7 +111,7 @@ createServer(async (req, res) => {
       const asked = +(url.searchParams.get('scale') ?? 2);
       if (asked !== scale) { scale = asked; await metrics(); }
       await apply(body);
-      const pointer = url.searchParams.get('pointer') ?? '';
+      const pointer = mobile ? '' : url.searchParams.get('pointer') ?? '';  // nothing hovers on a phone
       const at = pointer === '' ? null : await evaluate(`(() => {
         const link = document.querySelector('a[data-path="' + CSS.escape(${JSON.stringify(pointer)}) + '"]');
         if (!link) return null;

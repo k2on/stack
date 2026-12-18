@@ -18,8 +18,10 @@ when not defined(js) and not defined(appleCore):
 
 const browser* = Device(id: "browser", name: "Browser", size: (1000, 500), compact: false, inputs: {cursor, keyboard})
   ## a desktop browser's window, 2:1 as the docs' screenshots are
+const phone* = Device(id: "phone", name: "Phone", size: (393, 852), compact: true, inputs: {touch})
+  ## a phone's browser, an iPhone's screen
 
-let webPlatform* = Platform(id: "web", name: "the web", language: "html", languageName: "HTML", devices: @[browser],
+let webPlatform* = Platform(id: "web", name: "the web", language: "html", languageName: "HTML", devices: @[browser, phone],
   code: proc (view: View, shape: Shape): string = pretty(html(view, "/")),
   driver: when declared(webDriver): webDriver else: nil)
 

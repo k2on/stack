@@ -16,7 +16,8 @@ proc webDriver*(options: Table[string, string]): Driver =
   var bridge: Process
   result.build = proc (d: Device) = discard
   result.launch = proc (d: Device, port: int, facts: seq[Fact]) =
-    bridge = startProcess("node", args = [script, chrome, site, $port, $d.size.width, $d.size.height],
+    bridge = startProcess("node", args = [script, chrome, site, $port, $d.size.width, $d.size.height,
+                                                 (if touch in d.inputs: "touch" else: "cursor")],
                           options = {poUsePath, poParentStreams})
     if facts.len > 0:  # a page applies them as it would anyone's, so as soon as it is up
       let page = app(port)

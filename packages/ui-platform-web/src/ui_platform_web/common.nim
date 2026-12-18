@@ -143,6 +143,9 @@ proc colorFallback*(role: string): string =
   of "bar": "Canvas"
   else: "CanvasText"
 
+const compactWidth* = "(max-width: 40rem)"
+  ## A compact window, as SwiftUI's compact size class: a phone's, or a narrow one.
+
 proc styleVar*(part: string, state: State, property: string): string =
   ## The CSS variable a theme's style for the part in the state sets a property in: --sidebar-row-selected-background.
   "--" & part.replace('.', '-') & (if state == normal: "" else: "-" & $state) & "-" & property

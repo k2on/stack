@@ -11,6 +11,7 @@ propEnum:
     separator,         ## lines between things: a sidebar's edge, under a toolbar
     secondarySurface,  ## a quieter background: a sidebar's
     selection,         ## what is chosen: a sidebar's row
-    bar                ## a bar's background: a toolbar's
+    bar,               ## a bar's background: a toolbar's
+    raised             ## a background raised above another: a grouped list's rows
 
 inherited modifier View.foregroundStyle(color: ColorRole)

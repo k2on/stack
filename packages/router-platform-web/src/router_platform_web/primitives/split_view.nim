@@ -27,6 +27,11 @@ proc html*(source: string, db: Db): Rule =
       render(view.children[0]) & "</div><div class=\"detail\"><div class=\"back\">" & render(back) & "</div>" &
       render(view.children[1]) & "</div>", "splitView")))
 
+# its animations a theme's (split_view, see ui's PartStyle), none without one; a compact theme's in a phone's layout
+const duration = "var(" & styleVar("split_view", normal, "duration") & ", 0s)"
+proc motion(property: string): string =
+  "transition: " & property & " " & duration & " var(" & styleVar("split_view", normal, "curve") & ", ease)"
+
 proc css*(): ClassCss = @[
   # a stack with a split view in it takes all the room it has, as SwiftUI's does, a split view being as big as it
   # can be: so a split view in a page's stack, as an example's window is, fills the page
@@ -42,7 +47,7 @@ proc css*(): ClassCss = @[
   ("$ > :first-child", @["grid-column: 2", "grid-row: 1", "justify-self: center", "align-self: center",
                          "position: relative", "z-index: 1",
                          "margin-block: 0.5rem", "translate: calc(-1 * var(--toggle-area, 3.5rem)) 0",
-                         "transition: translate 0.25s ease"]),
+                         motion("translate")]),
   ("$:has(> :first-child :checked) > :first-child", @["translate: 0 0"]),
   # the sidebar, its rows' width: collapsing takes its column from its width to none (a 0fr track, which eases
   # between the two), so the page follows it in step and nothing in it is squeezed. The rows keep their width at the
@@ -53,14 +58,14 @@ proc css*(): ClassCss = @[
   # (a subgrid of the two); its background and edges a theme's (sidebar, see ui's PartStyle).
   ("$ > .sidebarColumn", @["grid-column: 1", "grid-row: 1 / span 2", "display: grid",
                            "grid-template-columns: minmax(0, 1fr)", "grid-template-rows: subgrid",
-                           "overflow: hidden", "transition: grid-template-columns 0.25s ease"] &
+                           "overflow: hidden", motion("grid-template-columns")] &
                           styled("sidebar", normal, [("background", "background", "none"),
                             ("border-block-start", "border-top", "none"), ("border-block-end", "border-bottom", "none"),
                             ("border-inline-start", "border-leading", "none"),
                             ("border-inline-end", "border-trailing", "none")])),
   ("$ > .sidebarColumn > *", @["grid-row: 2", "width: max-content", "justify-self: unsafe end"]),
   ("$:has(> :first-child :checked) > .sidebarColumn", @["grid-template-columns: minmax(0, 0fr)"]),
-  ("$:has(> :first-child :checked) > .sidebarColumn > *", @["visibility: hidden", "transition: visibility 0s 0.25s"]),
+  ("$:has(> :first-child :checked) > .sidebarColumn > *", @["visibility: hidden", "transition: visibility 0s " & duration]),
   ("$ > .detail", @["grid-column: 2 / -1", "grid-row: 2", "min-width: 0", "display: flex",
                     "flex-direction: column", "align-items: center", "justify-content: center"]),
   ("$ > .detail > [class*='frame-winfinity']", @["width: 100%"]),
@@ -69,8 +74,12 @@ proc css*(): ClassCss = @[
   # bar is beside the button, as in a Mac's title bar, and after it once the sidebar is collapsed
   ("$ > .detail:has(> .toolbar)", @["grid-row: 1 / span 2", "justify-content: flex-start"]),
   ("$ > .detail > .toolbar", @["width: 100%"]),
-  ("$ > .detail > .toolbar > .toolbarItems", @["padding-left: 0", "transition: padding-left 0.25s ease"]),
-  ("$:has(> :first-child :checked) > .detail > .toolbar > .toolbarItems", @["padding-left: var(--toggle-area, 3.5rem)"]),
+  # its leading padding a theme's (toolbar, see ui's PartStyle), after the button's area once the sidebar is
+  # collapsed
+  ("$ > .detail > .toolbar > .toolbarItems", @["padding-left: var(" & styleVar("toolbar", normal, "padding-leading") &
+                                                ", 0px)", motion("padding-left")]),
+  ("$:has(> :first-child :checked) > .detail > .toolbar > .toolbarItems",
+    @["padding-left: calc(var(--toggle-area, 3.5rem) + var(" & styleVar("toolbar", normal, "padding-leading") & ", 0px))"]),
   # what only a phone shows
   ("$ > .sidebarColumn > .sidebarTitle", @["display: none"]),
   ("$ > .detail > .back", @["display: none"]),
@@ -83,15 +92,16 @@ proc css*(): ClassCss = @[
                                       "overflow-x: clip"]),
   ("@media (max-width: 40rem) { $ > :first-child", @["display: none"]),
   ("@media (max-width: 40rem) { $ > .sidebarColumn, $:has(> :first-child :checked) > .sidebarColumn",
-    @["grid-column: 1", "grid-row: 1", "display: block", "translate: -30% 0", "transition: translate 0.35s ease"]),
+    @["grid-column: 1", "grid-row: 1", "display: block", "translate: -30% 0", motion("translate")]),
   ("@media (max-width: 40rem) { $ > .sidebarColumn > *, $:has(> :first-child :checked) > .sidebarColumn > *",
     @["width: auto", "justify-self: stretch", "visibility: visible"]),
   ("@media (max-width: 40rem) { $ > .sidebarColumn > .sidebarTitle",
-    @["display: block", "font-size: 2rem", "font-weight: 700", "padding: 1rem 1rem 0.5rem"]),
+    @["display: block"] & styled("sidebar.title", normal, [("font-size", "size", "2rem"),
+      ("font-weight", "weight", "700"), ("padding", "padding", "1rem 1rem 0.5rem")])),
   ("@media (max-width: 40rem) { $ > .detail, $ > .detail:has(> .toolbar)",
     @["grid-column: 1", "grid-row: 1", "position: relative", "z-index: 1", "justify-content: flex-start",
       "background: var(--surface, Canvas)", "box-shadow: 0 0 1rem rgb(0 0 0 / 0.15)",
-      "transition: translate 0.35s ease"]),
+      motion("translate")]),
   ("@media (max-width: 40rem) { $ > .detail:not(:has(> .toolbar))", @["padding-top: 2.5rem"]),
   ("@media (max-width: 40rem) { $ > .detail > .back", @["display: block", "position: absolute", "top: 0",
                                                          "left: 0", "padding: 0.5rem 0.5rem", "z-index: 1"]),
