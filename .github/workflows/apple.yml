@@ -130,6 +130,9 @@ jobs:
           curl -fsSL "https://nim-lang.org/download/nim-$NIM_VERSION.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
           (cd "$RUNNER_TEMP/nim-$NIM_VERSION" && sh build.sh > /dev/null)
           mv "$RUNNER_TEMP/nim-$NIM_VERSION" "$RUNNER_TEMP/nim"
+      # a Mac's screenshot at its screen's scale, 1x on this one, is resized to 2x with ImageMagick
+      - name: Install ImageMagick
+        run: brew install imagemagick
       - name: Install the app command (packages/app)
         working-directory: repo
         run: |

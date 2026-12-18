@@ -16,15 +16,3 @@ extension Core {
                 set: { self.update(.set("router/compactColumn", $0 == .sidebar ? "sidebar" : "detail")) })
     }
 }
-
-/// A split view's page: as it is where it fits, and in a ScrollView where it's taller than its column, as a web
-/// page scrolls, so a reader reaches all of it.
-struct ScrollingPage<Content: View>: View {
-    @ViewBuilder let content: Content
-    var body: some View {
-        ViewThatFits(in: .vertical) {
-            content
-            ScrollView { content }
-        }
-    }
-}
