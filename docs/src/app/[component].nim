@@ -1,5 +1,5 @@
 import std/strutils
-import data, ui
+import data, ui, app
 import ../examples
 
 schema "docs":
@@ -7,6 +7,35 @@ schema "docs":
   ## Which code the examples show: nim, html or swift. The picker on the page sets it.
   device: string    ## whose screenshot of an example shows, for another platform's code; the picker under it sets it
 
+
+const screenshotBranch {.strdefine.} = "https://raw.githubusercontent.com/k2on/stack/screenshots/"
+  ## Where the screenshots of the examples are, a folder for each device: a branch of their own, one commit,
+  ## replaced by each run of the Apple workflow, with the web's from the Docs run before it.
+  ## -d:screenshotBranch=<URL> takes them from elsewhere, as a preview of screenshots not yet pushed.
+
+type ExampleScreenshot = tuple[device, name, source: string]
+  ## A screenshot of an example as a device draws it: the device's id and name, and the image's source.
+
+proc platformFor(language: string): Platform =
+  ## The app's platform whose code is in the language; for Nim, the one these docs are drawn on.
+  for p in platforms():
+    if p.language == language: return p
+  current()
+
+proc screenshots(id, language: string): seq[ExampleScreenshot] =
+  ## The screenshots of the example on each device of the platform whose code is shown, or for Nim this one's: its
+  ## box's, named by its id, or a windowed one's window's, named after its page, /window-<id> (see the screenshot
+  ## package).
+  let p = platformFor(language)
+  let name = if windowed(id[0 ..< id.rfind('-')]): "window-" & id else: id
+  for d in p.devices: result.add (d.id, d.name, screenshotBranch & d.id & "/" & name & "@2x.png")
+
+proc screenshot(id, language, device: string): ExampleScreenshot =
+  ## The device's screenshot of the example, for the language's platform, or the first there is.
+  let all = screenshots(id, language)
+  for s in all:
+    if s.device == device: return s
+  if all.len > 0: all[0] else: ("", "", "")
 
 proc staticParams*(): seq[string] =
   ## A page for each of ui's primitives, at /name.
@@ -28,10 +57,10 @@ proc page*(db: Db, component: string): View =
     text(p.name).font(title),
     text(p.doc),
     picker("Code", language, shown, option("nim", "Nim"),
-           for p in platforms: option(p.language, p.languageName)).fixedSize(),
+           for p in platforms(): option(p.language, p.languageName)).fixedSize(),
     for e in p.examples:
       vstack(alignment = leading,
-        if shown in ["nim", here.language] and not windowed(p.name):
+        if shown in ["nim", current().language] and not windowed(p.name):
           vstack(example(e.id).padding())
             .frame(maxWidth = infinity, maxHeight = infinity)
             .aspectRatio(2, 1)
@@ -43,7 +72,7 @@ proc page*(db: Db, component: string): View =
             .frame(maxWidth = infinity, maxHeight = infinity)
             .aspectRatio(2, 1)
             .clipped(),
-        if shown != "nim" and screenshots(e.id, shown).len > 1 and (shown != here.language or windowed(p.name)):
+        if shown != "nim" and screenshots(e.id, shown).len > 1 and (shown != current().language or windowed(p.name)):
           picker("Device", device, screenshot(e.id, shown, chosen).device,
             for d in screenshots(e.id, shown): option(d.device, d.name)).pickerStyle(segmented).fixedSize(),
         codeBlock(e.lines(shown).join("\n"), shown)

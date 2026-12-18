@@ -86,9 +86,10 @@ jobs:
           name: screenshots
           path: screenshots
 
-  # The screenshots, as the screenshots branch: one commit, with no history, replacing the last, so the repository
-  # doesn't grow. It starts from the branch's screenshots, so a device whose job failed keeps its last ones. Only for
-  # the default branch, and only if Docs hasn't since built a newer commit, whose own run will push its screenshots.
+  # The screenshots, the Apple devices' and the web's from the Docs run, as the screenshots branch: one commit, with
+  # no history, replacing the last, so the repository doesn't grow. It starts from the branch's screenshots, so a
+  # device whose job failed keeps its last ones. Only for the default branch, and only if Docs hasn't since built a
+  # newer commit, whose own run will push its screenshots.
   publish:
     needs: apple
     if: >-
@@ -115,6 +116,15 @@ jobs:
         with:
           name: screenshots
           path: screenshots
+      # the web's, from the Docs run this one follows
+      - if: steps.newest.outputs.newest == 'true'
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: web-screenshots
+          path: screenshots
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
       - if: steps.newest.outputs.newest == 'true'
         name: Push the screenshots branch
         working-directory: screenshots
@@ -124,5 +134,5 @@ jobs:
           git init -q -b screenshots
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "Pictures of the docs' examples at ${{ github.event.workflow_run.head_sha }}"
+            commit -q -m "Screenshots of the docs' examples at ${{ github.event.workflow_run.head_sha }}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" screenshots

@@ -2,7 +2,8 @@
 ## a `page*(): View` proc. A `[param].nim` is a dynamic page at /<value> for each value its `staticParams*():
 ## seq[string]` gives, with `page*(param: string): View` showing one (or `page*(db: Db, param: string)`). And
 ## layout.nim, if there is one, has `layout*(db: Db, page: View): View`, which wraps every page (a header, a
-## sidebar, the theme in use). Two macros turn the folder into typed routes:
+## sidebar, the theme in use), and may have `themes`, the app's, which the router carries. Two macros turn the
+## folder into typed routes:
 ##
 ##   routes.nim:  routeEnum("app")   the `Route` enum, its paths and toProp, so pages can link to a Route
 ##   main.nim:    routePages("app")  imports the pages and the layout, and defines view(Route, Db) and router()
@@ -28,6 +29,7 @@ type
   Router* = object
     pages*: seq[Page]
     layout*: Layout  ## nil for none
+    themes*: Themes  ## the app's theme or themes, the layout's `themes` if it has them, else standard
     # for platforms that draw each page natively (router_platform_apple), from routePages:
     screen*: proc (db: Db): string
       ## the screen as data's binary format: the path shown, a splitView's columns shown, the layout's model, if
@@ -40,7 +42,8 @@ type
 proc page*(path: string, view: proc (db: Db): View): Page = Page(path: path, view: view)
 proc page*(path: string, view: View): Page = Page(path: path, view: proc (db: Db): View = view)
   ## A page that is the same whatever the data.
-proc router*(pages: openArray[Page], layout: Layout = nil): Router = Router(pages: @pages, layout: layout)
+proc router*(pages: openArray[Page], layout: Layout = nil, themes: Themes = standard): Router =
+  Router(pages: @pages, layout: layout, themes: themes)
 
 proc show*(router: Router, page: Page, db: Db): View =
   ## The page as the data has it, in the layout, with the data at the page's path if it is at none, as a page
@@ -235,6 +238,7 @@ macro routePages*(dir: untyped): untyped =
   # the screen, for platforms that draw each page natively: the layout's model, the page's index, its model
   var pageTypes: seq[string]
   code.add "  result = router(pages" & (if hasLayout: ", appLayout.layout" else: "") & ")\n" &
+           (if hasLayout: "  when compiles(appLayout.themes): result.themes = appLayout.themes\n" else: "") &
            "  result.screen = proc (db: Db): string =\n" &
            "    let at = current(db)\n    result.putString(at)\n    result.putString(columns(db))\n    result.putString(compact(db))\n" &
            (if hasLayout: "    result.putBinary(appLayout.layoutModel(db))\n" else: "")

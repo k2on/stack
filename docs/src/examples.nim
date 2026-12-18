@@ -4,10 +4,9 @@
 ## it is drawn natively on every platform. An example ends with `let view = ...`, the view it shows. nim doc runs
 ## the same examples, so they stay working. app/[component].nim shows each on its page.
 ##
-## The platforms the docs show are main.nim's, given to `docs`: each one's code for each example, and where its
-## screenshots of them are.
+## Each example's code in a platform's language is the platform's, one of the app's (see main.nim).
 import std/[algorithm, macros, os, strutils, tables]
-import ui, router, platform
+import ui, router, app
 
 type
   Example* = object
@@ -15,7 +14,6 @@ type
     code*: seq[string]       ## its lines, without imports, with the view rather than let view =
     view: proc (): View      ## its component
     shape: Shape             ## its component's structure, which a platform may write its code from
-    written: Table[string, seq[string]]  ## its code in each platform's language (see docs)
   PrimitiveDoc* = object
     name*: string
     group*: string           ## the sidebar's group it is in: Primitives, ui's, or Router, the router's
@@ -46,7 +44,7 @@ proc parse(source: string): tuple[doc: string, examples: seq[seq[string]]] =
 
 macro examplesIn(groups: static openArray[(string, string)]): untyped =
   ## For every primitive in each group's folder (relative to this file): a component for each of its examples,
-  ## nameNExample; `var primitives*`, their docs, with each example's code, its component and its shape, in the
+  ## nameNExample; `let primitives*`, their docs, with each example's code, its component and its shape, in the
   ## group's order; and the example component.
   var files: seq[(string, string)]
   for (group, dir) in groups:
@@ -77,7 +75,7 @@ macro examplesIn(groups: static openArray[(string, string)]): untyped =
       newColonExpr(ident"doc", newLit(doc)),
       newColonExpr(ident"examples", prefix(exampleList, "@")))
   branches.add nnkElse.newTree(newCall(ident"text", newLit("")))
-  result.add nnkVarSection.newTree(newIdentDefs(postfix(ident"primitives", "*"), newEmptyNode(), prefix(docs, "@")))
+  result.add newLetStmt(postfix(ident"primitives", "*"), prefix(docs, "@"))
   # proc example*(id: string): View {.component.} = vstack(case id of "text-0": text0Example() ...), as a
   # component gives one view
   result.add newProc(postfix(ident"example", "*"), [ident"View", newIdentDefs(ident"id", ident"string")],
@@ -93,9 +91,16 @@ proc inGroup*(group: string): seq[PrimitiveDoc] =
   for p in primitives:
     if p.group == group: result.add p
 
+var written: Table[(string, string), seq[string]]
+  ## Each example's code in each platform's language, by the example's id and the language, once it is asked for.
+
 proc lines*(e: Example, language: string): seq[string] =
-  ## The example's code in a language: Nim, or a platform's (see docs).
-  e.written.getOrDefault(language, e.code)
+  ## The example's code in a language: Nim, or one of the app's platforms', as the platform writes it.
+  if (e.id, language) notin written:
+    written[(e.id, language)] = e.code
+    for p in platforms():
+      if p.language == language: written[(e.id, language)] = codeLines(p.code(e.view(), e.shape))
+  written[(e.id, language)]
 
 proc path*(p: PrimitiveDoc): string = "/" & p.name
 
@@ -113,46 +118,3 @@ proc primitive*(name: string): PrimitiveDoc =
   for p in primitives:
     if p.name == name: return p
   raise newException(KeyError, "no primitive " & name)
-
-var
-  platforms*: seq[Platform]
-    ## The platforms whose code the docs show, in the picker's order (see docs).
-  here*: Platform
-    ## The platform the docs are drawn on, whose examples they draw themselves.
-  homes: Table[string, string]
-    ## Where each platform's screenshots are, by its id.
-
-proc docs*(shown: openArray[tuple[platform: Platform, screenshots: string]], drawnOn: Platform) =
-  ## The docs' platforms, each with where its screenshots are, a folder of a folder for each device (the site's, or a
-  ## URL); drawnOn, the one these docs are drawn on. Each example's code in each one's language is written now.
-  for (p, screenshots) in shown:
-    platforms.add p
-    homes[p.id] = screenshots
-  here = drawnOn
-  for doc in primitives.mitems:
-    for e in doc.examples.mitems:
-      for p in platforms: e.written[p.language] = codeLines(p.code(e.view(), e.shape))
-
-proc platformFor*(language: string): Platform =
-  ## The platform whose code is in the language; for Nim, this one.
-  for p in platforms:
-    if p.language == language: return p
-  here
-
-type ExampleScreenshot* = tuple[device, name, source: string]
-  ## A screenshot of an example as a device draws it: the device's id and name, and the image's source.
-
-proc screenshots*(id, language: string): seq[ExampleScreenshot] =
-  ## The screenshots of the example on each device of the platform whose code is shown, or for Nim this one's, for an
-  ## example it doesn't draw in the page (see windowed): its box's, named by its id, or a windowed one's window's,
-  ## named after its page, /window-<id> (see screenshots).
-  let p = platformFor(language)
-  let name = if windowed(id[0 ..< id.rfind('-')]): "window-" & id else: id
-  for d in p.devices: result.add (d.id, d.name, homes.getOrDefault(p.id) & d.id & "/" & name & "@2x.png")
-
-proc screenshot*(id, language, device: string): ExampleScreenshot =
-  ## The device's screenshot of the example, for the language's platform, or the first there is.
-  let all = screenshots(id, language)
-  for p in all:
-    if p.device == device: return p
-  if all.len > 0: all[0] else: ("", "", "")

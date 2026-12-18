@@ -3,7 +3,7 @@
 ## so there is nothing to build. It needs Node and Chrome, or another Chromium.
 ##
 ## Its options, each with a default:
-##   site      the site's folder: build/docs
+##   site      the site's folder: build/web
 ##   chrome    the browser's executable: google-chrome
 import std/[os, osproc, tables]
 import platform
@@ -11,7 +11,7 @@ import platform
 const script = currentSourcePath().parentDir / "browser.mjs"
 
 proc webDriver*(options: Table[string, string]): Driver =
-  let site = absolutePath(options.getOrDefault("site", "build/docs"))
+  let site = absolutePath(options.getOrDefault("site", "build/web"))
   let chrome = options.getOrDefault("chrome", "google-chrome")
   var bridge: Process
   result.build = proc (d: Device) = discard
