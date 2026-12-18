@@ -137,4 +137,19 @@ proc colorFallback*(role: string): string =
   of "secondary": "GrayText"
   of "accent": "LinkText"
   of "surface": "Canvas"
+  of "separator": "color-mix(in srgb, CanvasText 15%, Canvas)"
+  of "secondarySurface": "color-mix(in srgb, CanvasText 5%, Canvas)"
+  of "selection": "color-mix(in srgb, CanvasText 12%, Canvas)"
   else: "CanvasText"
+
+proc styleVar*(part: string, state: State, property: string): string =
+  ## The CSS variable a theme's style for the part in the state sets a property in: --sidebar-row-selected-background.
+  "--" & part.replace('.', '-') & (if state == normal: "" else: "-" & $state) & "-" & property
+
+proc styled*(part: string, state: State, declarations: openArray[(string, string, string)]): seq[string] =
+  ## Declarations of a part's CSS that its theme's style sets (see themes), each (CSS property, the style's
+  ## property, the web's own value): "background: var(--sidebar-background, none)". In a state but normal, the
+  ## normal style's value where the state's has none.
+  for (css, property, own) in declarations:
+    let fallback = if state == normal: own else: "var(" & styleVar(part, normal, property) & ", " & own & ")"
+    result.add css & ": var(" & styleVar(part, state, property) & ", " & fallback & ")"

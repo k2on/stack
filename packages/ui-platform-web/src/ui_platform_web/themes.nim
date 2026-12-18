@@ -23,6 +23,41 @@ proc typeVars(t: Theme): seq[string] =
     # initial leaves the variable unset, so text keeps the font around it
     result.add "--" & $style & "-face: " & (if tok.face != "": "\"" & tok.face & "\"" else: "initial")
 
+proc px(n: float): string =
+  (if n == float(int(n)): $int(n) else: $n) & "px"
+
+proc paintCss(p: Paint): string =
+  result = if p.role.isSome: "var(--" & $p.role.get & ", " & colorFallback($p.role.get) & ")" else: p.hex
+  if p.opacity.isSome: result = "color-mix(in srgb, " & result & " " & $int(p.opacity.get * 100) & "%, transparent)"
+
+proc styleVars(t: Theme): seq[(string, string)] =
+  ## A theme's styles as CSS variables, which the parts' CSS reads (see common's styled).
+  for s in t.styles:
+    let st = s.style
+    template add(property, value: string) = result.add (styleVar(s.part, s.state, property), value)
+    if st.background.isSome: add("background", paintCss(st.background.get))
+    if st.foreground.isSome: add("color", paintCss(st.foreground.get))
+    if st.border.isSome:
+      let line = px(st.borderWidth.get(1.0)) & " solid " & paintCss(st.border.get)
+      for edge in [Edges.top, Edges.bottom, Edges.leading, Edges.trailing]:
+        if st.borders.card == 0 or edge in st.borders: add("border-" & $edge, line)
+    if st.radius.isSome: add("radius", px(st.radius.get))
+    if st.padding.isSome:
+      let p = st.padding.get
+      add("padding", px(p.top) & " " & px(p.trailing) & " " & px(p.bottom) & " " & px(p.leading))
+    if st.width.isSome: add("width", px(st.width.get))
+    if st.height.isSome: add("height", px(st.height.get))
+    if st.size.isSome: add("size", px(st.size.get))
+    if st.weight.isSome: add("weight", $st.weight.get)
+
+proc styleDeclarations(t, over: Theme): seq[string] =
+  ## The theme's style variables, and initial for one the theme it is over sets that it doesn't, so the part's
+  ## own value shows.
+  let mine = styleVars(t)
+  for (name, value) in mine: result.add name & ": " & value
+  for (name, _) in styleVars(over):
+    if not mine.anyIt(it[0] == name): result.add name & ": initial"
+
 proc declarations(t, over: Theme): seq[string] =
   ## A theme's light colors, and the type that differs from what it is over: the platform's defaults for the
   ## default theme, the default theme for the others (whose variables it still sets on :root).
@@ -33,6 +68,7 @@ proc declarations(t, over: Theme): seq[string] =
   let under = typeVars(over)
   for i, v in typeVars(t):
     if v != under[i]: result.add v
+  result.add styleDeclarations(t, over)
 
 proc stylesheet*(themes: Themes): string =
   ## The themes as CSS variables: the default's on :root, and each one's for an element showing it (its

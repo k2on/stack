@@ -2,7 +2,9 @@
 // is, for platform_web's driver. Facts go to the page as a stack:facts event, which the site's app applies
 // (router_platform_web's start), so a page is shown as the app shows it, without loading another. A screenshot is
 // of a view's box, found by its class, accessibilityIdentifier-<identifier>, or of the whole viewport, once the
-// page's fonts and images have loaded. It serves the site's folder itself.
+// page's fonts and images have loaded. With ?pointer=<path>, the mouse is over the link to the path (its
+// data-path), so it is drawn hovered, and an arrow is drawn where it is, as headless Chrome draws none. It serves
+// the site's folder itself.
 //
 //   node browser.mjs <chrome> <site folder> <port> <width> <height>
 import { spawn } from 'node:child_process';
@@ -104,6 +106,24 @@ createServer(async (req, res) => {
       const asked = +(url.searchParams.get('scale') ?? 2);
       if (asked !== scale) { scale = asked; await metrics(); }
       await apply(body);
+      const pointer = url.searchParams.get('pointer') ?? '';
+      const at = pointer === '' ? null : await evaluate(`(() => {
+        const link = document.querySelector('a[data-path="' + CSS.escape(${JSON.stringify(pointer)}) + '"]');
+        if (!link) return null;
+        const r = link.getBoundingClientRect();
+        return { x: Math.round(r.x + Math.min(r.width / 3, 40)), y: Math.round(r.y + r.height / 2) };
+      })()`);
+      if (at) {
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
+        await evaluate(`(() => {
+          const arrow = document.createElement('div');
+          arrow.id = 'stack-pointer';
+          arrow.style.cssText = 'position: fixed; left: ${at.x}px; top: ${at.y}px; z-index: 2147483647; pointer-events: none';
+          arrow.innerHTML = '<svg width="14" height="21" viewBox="0 0 14 21"><path d="M1 1 L1 16 L4.6 12.6 L7.2 18.8 L9.6 17.8 L7 11.8 L12 11.8 Z" fill="black" stroke="white" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+          document.body.append(arrow);
+        })()`);
+        await settled();
+      }
       const box = await evaluate(`(() => {
         if (${JSON.stringify(identifier)} === '') return { x: 0, y: 0, width: innerWidth, height: innerHeight };
         const e = document.querySelector('.' + CSS.escape('accessibilityIdentifier-' + ${JSON.stringify(identifier)}));
@@ -118,6 +138,10 @@ createServer(async (req, res) => {
       }
       const { data } = await send('Page.captureScreenshot',
         { format: 'png', clip: { ...box, scale: 1 }, captureBeyondViewport: true });
+      if (at) {  // the pointer away again, off the page
+        await evaluate(`document.getElementById('stack-pointer')?.remove()`);
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: +height + 100 });
+      }
       res.writeHead(200, { 'Content-Type': 'image/png', 'X-Scale': String(scale) });
       res.end(Buffer.from(data, 'base64'));
     } else {

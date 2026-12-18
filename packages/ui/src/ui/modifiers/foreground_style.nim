@@ -6,7 +6,10 @@ propEnum:
   type ColorRole* = enum
     primary,    ## text and icons
     secondary,  ## quieter text
-    accent,     ## links, controls and highlights
-    surface     ## backgrounds
+    accent,            ## links, controls and highlights
+    surface,           ## backgrounds
+    separator,         ## lines between things: a sidebar's edge, under a toolbar
+    secondarySurface,  ## a quieter background: a sidebar's
+    selection          ## what is chosen: a sidebar's row
 
 inherited modifier View.foregroundStyle(color: ColorRole)

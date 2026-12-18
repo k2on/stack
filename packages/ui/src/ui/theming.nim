@@ -18,7 +18,7 @@
 ## dark switch through prefers-color-scheme and themes through a theme-name class, with no re-render. In
 ## SwiftUI colors resolve per light or dark mode as they draw, and switching theme rebuilds the root once.
 import std/options
-import modifiers/[font, font_design, foreground_style]
+import modifiers/[font, font_design, foreground_style, padding]
 export options
 
 type
@@ -28,16 +28,53 @@ type
     secondary*: string
     accent*: string
     surface*: string
+    separator*: string
+    secondarySurface*: string
+    selection*: string
   TypeToken* = object
     ## How a text style looks; anything left out is the platform's default for the style.
     face* = ""      ## a font family, or "" for the system font
     size* = 0       ## in points (px on the web), or 0 for the style's size
     weight* = 0     ## 100 to 900, or 0 for the style's weight
+  State* = enum
+    ## What a part of a view is doing, which its style may follow.
+    normal, selected, hovered, pressed, disabled
+  Paint* = object
+    ## A color: one of the theme's roles, so it follows the palette and light and dark mode, or a #rrggbb.
+    role*: Option[ColorRole]
+    hex*: string
+    opacity*: Option[float]  ## 0 to 1; opaque by default
+  Style* = object
+    ## How a part of a view looks on a platform that draws its views itself (the web; a GUI or a terminal of our
+    ## own), each property left out the platform's own. One that draws natively (SwiftUI) has its own look, and
+    ## takes none of it. A platform draws what it can: a terminal, say, its colors and padding, in cells. Lengths
+    ## are in points (px on the web).
+    background*: Option[Paint]
+    foreground*: Option[Paint]   ## its text
+    border*: Option[Paint]
+    borderWidth*: Option[float]  ## 1 by default
+    borders*: set[Edges]         ## the edges with the border: top, bottom, leading, trailing; none for all
+    radius*: Option[float]       ## of its corners
+    padding*: Option[tuple[top, leading, bottom, trailing: float]]
+    width*: Option[float]        ## at least
+    height*: Option[float]       ## at least
+    size*: Option[float]         ## its text's
+    weight*: Option[int]         ## its text's, 100 to 900
+  PartStyle* = object
+    ## A style for a part of a view, by its name, in a state. Each platform that draws its views names the parts
+    ## it draws them with, in its docs:
+    ##   sidebar          a split view's sidebar column     sidebar.row     a row of it, a link: normal, selected
+    ##   section.header   a section's header                                (the page shown's), hovered
+    ##   toolbar          a toolbar's bar                    toolbar.title   its title
+    part*: string
+    state*: State
+    style*: Style
   Theme* = object
     name* = "unstyled"                        ## for switching to it: letters, digits, - and _
     light*: Palette                           ## colors in light mode
     dark*: Palette                            ## colors in dark mode
     design*: Option[FontDesign]               ## the font design for everything, or none for the platform's
+    styles*: seq[PartStyle]                   ## how its parts look where a platform draws them itself
     typography*: seq[(TextStyle, TypeToken)]  ## text styles that differ from the platform's
   Themes* = object
     ## The themes an app is built with: the default, and others it can switch to by name.
@@ -76,6 +113,16 @@ proc isDark*(theme: Theme): bool =
   let c = rgb(theme.light.surface)
   (c shr 16 and 255) * 299 + (c shr 8 and 255) * 587 + (c and 255) * 114 < 128_000
 
+proc colorOf*(p: Palette, role: ColorRole): string =
+  case role
+  of primary: p.primary
+  of secondary: p.secondary
+  of accent: p.accent
+  of surface: p.surface
+  of separator: p.separator
+  of secondarySurface: p.secondarySurface
+  of selection: p.selection
+
 proc check*(themes: Themes) =
   ## Raises ValueError for a theme name that isn't letters, digits, - and _, a repeated name, or a bad color.
   var names: seq[string]
@@ -85,17 +132,30 @@ proc check*(themes: Themes) =
       if c notin {'a'..'z', 'A'..'Z', '0'..'9', '-', '_'}: raise newException(ValueError, "a theme name is letters, digits, - and _: " & t.name)
     names.add t.name
     for p in [t.light, t.dark]:
-      for hex in [p.primary, p.secondary, p.accent, p.surface]:
-        if hex != "": discard rgb(hex)
+      for role in ColorRole:
+        if p.colorOf(role) != "": discard rgb(p.colorOf(role))
+    for s in t.styles:
+      for paint in [s.style.background, s.style.foreground, s.style.border]:
+        if paint.isSome and paint.get.role.isNone: discard rgb(paint.get.hex)
+
+proc paint*(role: ColorRole): Paint = Paint(role: some(role))
+  ## The theme's color for the role.
+proc paint*(role: ColorRole, opacity: float): Paint = Paint(role: some(role), opacity: some(opacity))
+  ## The theme's color for the role, see-through: 0.5 is half.
+proc paint*(hex: string): Paint = Paint(hex: hex)
+  ## A #rrggbb color.
+
+proc insets*(vertical, horizontal: float): tuple[top, leading, bottom, trailing: float] =
+  (vertical, horizontal, vertical, horizontal)
+
+proc style*(part: string, style: Style, state = normal): PartStyle = PartStyle(part: part, state: state, style: style)
+  ## The part's style in the state: style("sidebar.row", Style(radius: some(6.0)), selected).
+
+proc styleOf*(theme: Theme, part: string, state: State): Option[Style] =
+  ## The theme's style for the part in the state, if it has one.
+  for s in theme.styles:
+    if s.part == part and s.state == state: return some(s.style)
 
 proc typeToken*(theme: Theme, style: TextStyle): TypeToken =
   for (s, t) in theme.typography:
     if s == style: return t
-
-proc colorOf*(p: Palette, role: ColorRole): string =
-  case role
-  of primary: p.primary
-  of secondary: p.secondary
-  of accent: p.accent
-  of surface: p.surface
-

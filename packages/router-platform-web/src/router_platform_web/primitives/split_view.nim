@@ -33,11 +33,14 @@ proc css*(): ClassCss = @[
   (".vstack:has($), .hstack:has($)", @["flex-grow: 1", "align-self: stretch"]),
   # three columns: the sidebar, the button's (--toggle-area), the page. The page starts after the sidebar, below the
   # button's row, so with the sidebar collapsed it has the whole width.
-  ("$", @["display: grid", "grid-template-columns: auto var(--toggle-area, 3.5rem) 1fr", "grid-template-rows: auto 1fr",
+  # the button's row as tall as a theme's toolbar (see ui's PartStyle), so the two line up
+  ("$", @["display: grid", "grid-template-columns: auto var(--toggle-area, 3.5rem) 1fr",
+          "grid-template-rows: var(" & styleVar("toolbar", normal, "height") & ", auto) 1fr",
           "align-self: stretch", "flex-grow: 1", "min-height: 0"]),
   # the toggle: over the sidebar's trailing end while it's shown, as a Mac's, and at the leading end once it's
   # collapsed, sliding between the two with it
   ("$ > :first-child", @["grid-column: 2", "grid-row: 1", "justify-self: center", "align-self: center",
+                         "position: relative", "z-index: 1",
                          "margin-block: 0.5rem", "translate: calc(-1 * var(--toggle-area, 3.5rem)) 0",
                          "transition: translate 0.25s ease"]),
   ("$:has(> :first-child :checked) > :first-child", @["translate: 0 0"]),
@@ -46,9 +49,16 @@ proc css*(): ClassCss = @[
   # column's trailing end, so they slide out whole past its leading one, which clips them: they move by layout, not
   # a transform, as the page does, so no browser draws them on a layer of their own for the slide and then settles
   # them on the pixel as it ends (Firefox did, by a pixel).
-  ("$ > .sidebarColumn", @["grid-column: 1", "grid-row: 2", "display: grid", "grid-template-columns: minmax(0, 1fr)",
-                           "overflow: hidden", "transition: grid-template-columns 0.25s ease"]),
-  ("$ > .sidebarColumn > *", @["width: max-content", "justify-self: unsafe end"]),
+  # The column is the window's height, as a Mac's sidebar is, under the button too, its rows below the button's row
+  # (a subgrid of the two); its background and edges a theme's (sidebar, see ui's PartStyle).
+  ("$ > .sidebarColumn", @["grid-column: 1", "grid-row: 1 / span 2", "display: grid",
+                           "grid-template-columns: minmax(0, 1fr)", "grid-template-rows: subgrid",
+                           "overflow: hidden", "transition: grid-template-columns 0.25s ease"] &
+                          styled("sidebar", normal, [("background", "background", "none"),
+                            ("border-block-start", "border-top", "none"), ("border-block-end", "border-bottom", "none"),
+                            ("border-inline-start", "border-leading", "none"),
+                            ("border-inline-end", "border-trailing", "none")])),
+  ("$ > .sidebarColumn > *", @["grid-row: 2", "width: max-content", "justify-self: unsafe end"]),
   ("$:has(> :first-child :checked) > .sidebarColumn", @["grid-template-columns: minmax(0, 0fr)"]),
   ("$:has(> :first-child :checked) > .sidebarColumn > *", @["visibility: hidden", "transition: visibility 0s 0.25s"]),
   ("$ > .detail", @["grid-column: 2 / -1", "grid-row: 2", "min-width: 0", "display: flex",

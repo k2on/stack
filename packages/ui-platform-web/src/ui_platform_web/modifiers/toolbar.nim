@@ -1,6 +1,7 @@
 ## .toolbar(items...): a bar above the view with the title of what it shows (navigationTitle) at the leading end
 ## and the items at the trailing end, the two taking the room they're given, as a Mac's title bar and window do
-## (see render).
+## (see render). A theme styles the bar (toolbar) and the title (toolbar.title), see ui's PartStyle.
+import ui
 import ../common
 
 proc css*(): Css = @[]
@@ -9,5 +10,9 @@ proc cssFor*(value: string): ClassCss =
   @[("$", @["display: flex", "flex-direction: column", "align-self: stretch", "flex-grow: 1",
             "box-sizing: border-box"]),
     ("$ > .toolbarItems", @["display: flex", "justify-content: flex-end", "align-items: center", "gap: 0.5rem",
-                            "padding: 0.5rem 1rem"]),
-    ("$ > .toolbarItems > .navigationTitle", @["margin-right: auto", "font-weight: 600"])]
+                            "box-sizing: border-box"] &
+                           styled("toolbar", normal, [("padding", "padding", "0.5rem 1rem"),
+                             ("min-height", "height", "auto"), ("background", "background", "none"),
+                             ("border-block-start", "border-top", "none"), ("border-block-end", "border-bottom", "none")])),
+    ("$ > .toolbarItems > .navigationTitle", @["margin-right: auto"] &
+       styled("toolbar.title", normal, [("font-size", "size", "inherit"), ("font-weight", "weight", "600")]))]

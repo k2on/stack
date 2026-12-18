@@ -8,13 +8,14 @@
 ##        ?scale=2                 accessibility identifier, once it has settled: its images loaded, no animation
 ##                                 running. Its pixels to a point are in X-Scale, which may not be the scale asked
 ##                                 for (a Mac draws at its screen's). /screenshot is of the whole window or screen.
+##        &pointer=/path           and the pointer over the link to the path, drawn (the web's)
 ##   GET /appearance/<name>        the app drawn dark, light or as the system is (system)
 ##
 ## An app can also be started with facts, applied before it draws anything (a driver's launch): in the Apple app
 ## from STACK_FACTS, the same JSON.
 ##
 ## Here a tool's side of it.
-import std/[httpclient, json, os, strutils, times]
+import std/[httpclient, json, os, strutils, times, uri]
 import ../platform
 export Fact
 
@@ -65,9 +66,10 @@ proc appearance*(app: App, name: string) =
   let r = app.request("/appearance/" & name)
   if not r.code.is2xx: raise newException(IOError, r.body)
 
-proc screenshot*(app: App, identifier = "", facts: openArray[Fact] = [], scale = 2): Image =
-  ## A screenshot of the view with the identifier, or the whole window, after the facts; an empty png if there is
-  ## no such view.
-  let r = app.request("/screenshot" & (if identifier == "": "" else: "/" & identifier) & "?scale=" & $scale, facts)
+proc screenshot*(app: App, identifier = "", facts: openArray[Fact] = [], scale = 2, pointer = ""): Image =
+  ## A screenshot of the view with the identifier, or the whole window, after the facts, with the pointer over
+  ## the link to the path pointer names, if any, where a pointer hovers; an empty png if there is no such view.
+  let r = app.request("/screenshot" & (if identifier == "": "" else: "/" & identifier) & "?scale=" & $scale &
+                      (if pointer == "": "" else: "&pointer=" & encodeUrl(pointer)), facts)
   if not r.code.is2xx: return ("", 0)
   (r.body, (if r.headers.hasKey("X-Scale"): parseInt(r.headers["X-Scale"]) else: scale))

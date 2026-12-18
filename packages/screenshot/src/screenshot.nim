@@ -19,27 +19,28 @@ when not defined(js) and not defined(appleCore):
     ## A page's window's screenshot's name: its path's, index for /.
     if path == "/": "index" else: path[1 .. ^1].replace('/', '-')
 
-  proc collect(view: View, names: var seq[string], whole: var bool, at: var string) =
+  proc collect(view: View, names: var seq[string], whole: var bool, at, pointer: var string) =
     ## The view's screenshot marks and those of everything in it: the views' names, and whether one is the window's,
-    ## and the path the app is at for it.
+    ## the path the app is at for it, and the link the pointer is over.
     for m in view.modifiers:
       if m.name == "screenshot":
-        if m.prop("name") == "": (whole, at) = (true, m.prop("path")) else: names.add m.prop("name")
-      for child in m.children: collect(child, names, whole, at)
-    for child in view.children: collect(child, names, whole, at)
+        if m.prop("name") == "": (whole, at, pointer) = (true, m.prop("path"), m.prop("pointer"))
+        else: names.add m.prop("name")
+      for child in m.children: collect(child, names, whole, at, pointer)
+    for child in view.children: collect(child, names, whole, at, pointer)
 
   proc marked*(router: Router): seq[Screenshot] =
     ## Every marked view in the app's pages, as each page starts, and the window of each page marked as a whole.
     for page in router.pages:
       var names: seq[string]
       var whole = false  # the window's
-      var at = ""
-      collect(router.show(page, Db()), names, whole, at)
+      var at, pointer = ""
+      collect(router.show(page, Db()), names, whole, at, pointer)
       if whole:
         # at another path, the page drawn all the same (router/window)
         let path = if at == "": @[(toProp(location), page.path)]
                    else: @[(toProp(location), at), (toProp(window), page.path)]
-        result.add Screenshot(name: named(page.path), facts: path &
+        result.add Screenshot(name: named(page.path), pointer: pointer, facts: path &
                               @[(toProp(compactColumn), "sidebar"), (toProp(sidebarVisibility), "all")])
       for name in names:
         result.add Screenshot(name: name, identifier: name, facts: @[(toProp(location), page.path),

@@ -14,6 +14,7 @@ type Screenshot* = object
   name*: string          ## its file's
   identifier*: string    ## the view it is of, by its identifier; "" for the whole window
   facts*: seq[Fact]      ## sent first, as one message
+  pointer*: string       ## the path of the link the pointer is over, drawn; "" for none
 
 proc size(png: string): tuple[width, height: int] =
   ## From the PNG's header: its width and height, big-endian, at bytes 16 and 20.
@@ -34,7 +35,7 @@ proc take*(app: App, screenshots: openArray[Screenshot], folder, suffix: string)
   ## The screenshots, from the running app, into the folder; how many it found no view for.
   createDir(folder)
   for s in screenshots:
-    let image = app.screenshot(s.identifier, s.facts)
+    let image = app.screenshot(s.identifier, s.facts, pointer = s.pointer)
     if image.png == "":
       echo "no screenshot of ", s.name, suffix
       inc result
