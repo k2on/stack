@@ -42,7 +42,7 @@ jobs:
   # The app on the self-hosted Mac (the runner labelled stack-mac, a Mac someone works on: see
   # .github/apple/README.md), built, started and pictured by Apple's driver (platform_apple): on macOS, and in its
   # simulator on an iPhone, kept booted between runs, where the split view collapses to a stack. On each, a picture
-  # of its window as it starts and of each example, in light, then the same in dark (see docs/src/pictures.nim).
+  # of its window as it starts and of each example, in light, then the same in dark (see docs/src/main.nim).
   # The appearance is the app's own, and its fact server on a port of its own, so the Mac's appearance and any copy
   # of the app running there are left as they are.
   apple:
@@ -77,8 +77,9 @@ jobs:
       - name: On macOS and an iPhone, in light and dark, a picture of the window and of each example
         working-directory: repo
         run: |
-          nim r --hints:off docs/src/pictures.nim apple "$GITHUB_WORKSPACE/apple" "$GITHUB_WORKSPACE/pictures" \
-            "$RUNNER_TEMP/apps" "$DERIVED_DATA"
+          nim r --hints:off docs/src/main.nim pictures apple "$GITHUB_WORKSPACE/pictures" \
+            --package:"$GITHUB_WORKSPACE/apple" --work:"$RUNNER_TEMP/apps" --derivedData:"$DERIVED_DATA" \
+            --bundle:dev.stack.docs.ci
       - uses: actions/upload-artifact@v4
         if: always()
         with:

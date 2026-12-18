@@ -50,7 +50,7 @@ jobs:
       # the web's driver, a headless Chrome showing the site (platform_web), into shots/browser
       - name: Take a picture of each example on the web
         continue-on-error: true
-        run: nim r --hints:off docs/src/pictures.nim web build/docs build/docs/shots google-chrome
+        run: nim r --hints:off docs/src/main.nim pictures web build/docs/shots --chrome:google-chrome
       - if: github.ref_name == github.event.repository.default_branch
         uses: actions/upload-pages-artifact@v4
         with:

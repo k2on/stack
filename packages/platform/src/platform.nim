@@ -1,8 +1,13 @@
 ## What a platform is, for the tools and pages that work with every one without naming any: the code its views are
-## written as, and the devices an app runs on there, each with its size and how a person works it. Each platform's
-## own package says what it is (platform_apple, platform_web) as plain data, which compiles to JavaScript too, so a
-## page can list them. How a tool reaches a running app is in platform/protocol, and how it builds and starts one,
-## each platform's driver, is in platform/driver.
+## written as, and the devices an app runs on there, each with its size and how a person works it, as plain data;
+## how a view is written as its code; and, for a tool, how to build and start an app on its devices (its driver).
+## Each platform's own package says what it is (platform_apple's apple, platform_web's web), which compiles to
+## JavaScript too, so a page can list them, and has no driver there or in an app. How a tool reaches a running app
+## is platform/protocol; platform/pictures takes pictures of one on each device.
+import std/tables
+import ui
+export tables
+
 type
   Input* = enum
     ## How a person works a device: a cursor (a mouse or trackpad, which hovers), touch, a keyboard.
@@ -15,12 +20,22 @@ type
     compact*: bool                      ## a split view there is one column at a time, as on a phone
     inputs*: set[Input]
 
+  Driver* = object
+    ## How a tool builds and starts an app on the platform's devices.
+    build*: proc (device: Device)              ## builds the app for the device
+    launch*: proc (device: Device, port: int)  ## starts it, its fact server on the port (see platform/protocol)
+    stop*: proc (device: Device)               ## stops what launch started
+
   Platform* = object
     id*: string                         ## apple, web
     name*: string                       ## Apple, the web
     language*: string                   ## the code its views are written as: swift, html
     languageName*: string               ## as people read it: SwiftUI, HTML
     devices*: seq[Device]
+    code*: proc (view: View, shape: Shape): string
+      ## The view as the platform's code, as its views are drawn (a component's shape is its view's structure)
+    driver*: proc (options: Table[string, string]): Driver
+      ## Its driver, with the options its package names; nil in JavaScript and in an app
 
 proc device*(p: Platform, id: string): Device =
   ## The platform's device with the id, or its first.

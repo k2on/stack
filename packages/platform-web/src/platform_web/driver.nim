@@ -1,22 +1,22 @@
 ## The web's driver: a headless Chrome showing a built site, worked over the same protocol as any app (see
 ## platform/protocol) by browser.mjs, which serves the site's folder itself. The site is built already (nim docs),
 ## so there is nothing to build. It needs Node and Chrome, or another Chromium.
-import std/[os, osproc]
-import ../platform_web
-import platform/driver
-export driver
-
-type WebOptions* = object
-  site*: string       ## the site's folder
-  chrome*: string     ## the browser's executable
+##
+## Its options, each with a default:
+##   site      the site's folder: build/docs
+##   chrome    the browser's executable: google-chrome
+import std/[os, osproc, tables]
+import platform
 
 const script = currentSourcePath().parentDir / "browser.mjs"
 
-proc webDriver*(o: WebOptions): Driver =
+proc webDriver*(options: Table[string, string]): Driver =
+  let site = absolutePath(options.getOrDefault("site", "build/docs"))
+  let chrome = options.getOrDefault("chrome", "google-chrome")
   var bridge: Process
   result.build = proc (d: Device) = discard
   result.launch = proc (d: Device, port: int) =
-    bridge = startProcess("node", args = [script, o.chrome, o.site, $port, $d.size.width, $d.size.height],
+    bridge = startProcess("node", args = [script, chrome, site, $port, $d.size.width, $d.size.height],
                           options = {poUsePath, poParentStreams})
   result.stop = proc (d: Device) =
     if bridge != nil:

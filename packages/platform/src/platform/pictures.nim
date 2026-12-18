@@ -1,7 +1,7 @@
 ## Pictures of an app on each of a platform's devices, the same way on every platform: the driver builds and starts
 ## the app, and for each shot the app is sent its facts and draws them itself (see platform/protocol). What the facts
 ## are, and so what a shot shows, is the caller's: nothing here knows any app's attributes (the docs' pictures
-## of their examples are shots of pages, with the router's facts: docs/src/pictures.nim).
+## of their examples are shots of pages, with the router's facts: docs/src/main.nim).
 ##
 ## Into the folder, for each device, in <device id>/, with -<appearance> after the name in any but light:
 ##   <name>@2x.png        the shot, at 2 pixels to a point (a picture drawn at another scale, as a Mac's at its
@@ -10,7 +10,7 @@
 ##   full/<name>.png      the whole window or screen as the shot was taken, as drawn
 ## Pictures are cropped and resized with ImageMagick (magick, or convert in its version 6), only when they need it.
 import std/[os, osproc, strutils]
-import ../platform, protocol, driver
+import ../platform, protocol
 export protocol.Fact
 
 type

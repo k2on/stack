@@ -3,17 +3,18 @@
 ## is, and starts it with its fact server on a port (see platform/protocol): on the Mac, as a process of the tool's;
 ## on an iPhone, in the simulator, the iPhone it has booted, which stays booted, or its first, booted now. It needs
 ## Xcode. On a Mac whose screen is locked, a Mac app's pictures are blank.
-import std/[json, os, osproc, strtabs, strutils]
-import ../platform_apple
-import platform/driver
-export driver
+##
+## Its options, each with a default:
+##   package       the Swift package's folder: build/apple
+##   work          where the apps are bundled, and the Mac app's log is: a folder in the system's temporary one
+##   derivedData   Xcode's, kept between builds, so they are incremental: build/derived-data
+##   bundle        the apps' bundle id: dev.stack.app
+##   name          the package's product, its executable: Stack
+import std/[json, os, osproc, strtabs, strutils, tables]
+import platform
 
-type AppleOptions* = object
-  package*: string         ## the Swift package's folder
-  work*: string            ## where the apps are bundled, and the Mac app's log is
-  derivedData*: string     ## Xcode's, kept between builds, so they are incremental
-  bundle*: string          ## the apps' bundle id: dev.stack.docs.ci
-  name*: string            ## the package's product: Stack
+type AppleOptions = object
+  package, work, derivedData, bundle, name: string
 
 proc run(command: string, folder = "", env: StringTableRef = nil) =
   let (output, code) = execCmdEx(command, workingDir = folder, env = env)
@@ -39,13 +40,19 @@ proc booted(): string =
     run "xcrun simctl boot " & result
   run "xcrun simctl bootstatus " & result & " -b"
 
-proc appleDriver*(o: AppleOptions): Driver =
+proc appleDriver*(options: Table[string, string]): Driver =
+  let o = AppleOptions(package: absolutePath(options.getOrDefault("package", "build/apple")),
+                       work: absolutePath(options.getOrDefault("work", getTempDir() / "stack-apple")),
+                       derivedData: absolutePath(options.getOrDefault("derivedData", "build/derived-data")),
+                       bundle: options.getOrDefault("bundle", "dev.stack.app"),
+                       name: options.getOrDefault("name", "Stack"))
+  createDir(o.work)
   var app: Process
   var phone: string
   let macApp = o.work / "mac" / o.name & ".app"
   let phoneApp = o.work / "ios" / o.name & ".app"
   result.build = proc (d: Device) =
-    if d.id == mac.id:
+    if d.id == "mac":
       run "swift build", o.package
       createDir(macApp / "Contents" / "MacOS")
       copyFileWithPermissions(o.package / ".build" / "debug" / o.name, macApp / "Contents" / "MacOS" / o.name)
@@ -72,7 +79,7 @@ proc appleDriver*(o: AppleOptions): Driver =
         "<key>UILaunchScreen</key><dict/>\n"))
       run "codesign --force -s - " & quoteShell(phoneApp)
   result.launch = proc (d: Device, port: int) =
-    if d.id == mac.id:
+    if d.id == "mac":
       # this copy alone, by its process, its output in mac.log
       app = startProcess("/bin/sh", args = ["-c", "exec \"$0\" > \"$1\" 2>&1", macApp / "Contents" / "MacOS" / o.name,
                          o.work / "mac.log"], env = environment([("STACK_FACTS_PORT", $port)]))
@@ -82,7 +89,7 @@ proc appleDriver*(o: AppleOptions): Driver =
       run "xcrun simctl launch --terminate-running-process " & phone & " " & o.bundle,
           env = environment([("SIMCTL_CHILD_STACK_FACTS_PORT", $port)])
   result.stop = proc (d: Device) =
-    if d.id == mac.id:
+    if d.id == "mac":
       if app != nil:
         app.terminate()
         discard app.waitForExit()
