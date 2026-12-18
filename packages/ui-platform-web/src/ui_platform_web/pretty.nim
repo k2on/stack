@@ -38,7 +38,9 @@ proc parse(html: string, i: var int, tag: string): seq[Node] =
         if c in {'a'..'z', 'A'..'Z', '0'..'9'}: name.add c
         else: break
       i = j + 1
-      if name.toLowerAscii in voidTags: result.add Node(tag: name, open: open, kids: @[], void: true)
+      # a void element, or one closed in its own tag (<path d="..."/>, an SVG's)
+      if name.toLowerAscii in voidTags or open.endsWith("/>"):
+        result.add Node(tag: name, open: open, kids: @[], void: true)
       else: result.add Node(tag: name, open: open, kids: parse(html, i, name))
 
 proc isInline(n: Node): bool =
