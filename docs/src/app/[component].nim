@@ -1,10 +1,10 @@
 import std/strutils
-import data, ui, platform, app
+import data, ui, app
+import platform as appPlatform  # under another name: the schema's platform is the attribute
 import ../examples
 
 schema "docs":
-  language: string  ## the language the code is shown in; the picker sets it
-  ## Which code the examples show: nim, html or swift. The picker on the page sets it.
+  platform: string  ## whose code the examples show, by its language: nim, html or swift; the picker sets it
   device: string    ## whose screenshot of an example shows, for another platform's code; the picker under it sets it
 
 
@@ -60,13 +60,13 @@ proc page*(db: Db, component: string): View =
   ## its screenshot to be taken (see the screenshot package), so every screenshot is the box's shape. Under a
   ## screenshot of a platform with more than one device (Apple's: a Mac, an iPhone) is a picker of them.
   let p = primitive(component)
-  let shown = db.latest(language, "nim")
+  let shown = db.latest(platform, "nim")
   let chosen = db.latest(device, "")
   vstack(alignment = leading,
     text(p.name).font(title),
     text(p.doc),
-    picker("Code", language, shown, option("nim", "Nim"),
-           for p in platforms(): option(p.language, p.languageName)).fixedSize(),
+    picker("Platform", platform, shown, option("nim", "Nim"),
+           for p in platforms(): option(p.language, p.languageName)).pickerStyle(segmented).labelsHidden().fixedSize(),
     for e in p.examples:
       vstack(alignment = leading,
         if shown in ["nim", current().language] and not windowed(p.name):
