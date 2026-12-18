@@ -11,9 +11,8 @@ proc html*(source: string, db: Db): Rule =
   ("sidebar", Html(proc (view: View, render: Render): string =
     element("nav", view, view.children.mapIt(render(it)).join(""), "sidebar")))
 
-const chevron = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 14'%3E" &
-  "%3Cpath d='M1.5 1.5l5 5.5-5 5.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' " &
-  "stroke-linejoin='round'/%3E%3C/svg%3E\") center / contain no-repeat"
+# a row's accessory, the web's chevron.right (see ui_platform_web's symbols), painted in its color through it
+const chevron = dataUrl("chevron.right") & " center / contain no-repeat"
 
 const row = @[("background", "background", "var(" & styleVar("list.group", normal, "background") & ", none)"),
              ("color", "color", "var(--accent, LinkText)"),

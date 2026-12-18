@@ -16,11 +16,13 @@ proc html*(source: string, db: Db): Rule =
   ("splitView", Html(proc (view: View, render: Render): string =
     # a toggle that collapses the sidebar, as ui draws any, then the sidebar and the page. CSS follows the toggle,
     # so it works without the app too; with it, the toggle sets the columns shown in the data.
-    let collapse = toggle(text("📑"), selection = toProp(sidebarVisibility), value = columns(db), on = "detailOnly",
+    let collapse = toggle(systemImage("sidebar.left", label = "Sidebar"), selection = toProp(sidebarVisibility),
+                          value = columns(db), on = "detailOnly",
                           off = "all").toggleStyle(ToggleStyle.button)
     # on a phone: the list's title, and the back button over the page that shows it
     let title = navigationTitle(view.children[0])
-    let back = toggle(text("‹ " & (if title == "": "Back" else: title)), selection = toProp(compactColumn),
+    let back = toggle(hstack(spacing = 4, systemImage("chevron.left"), text(if title == "": "Back" else: title)),
+                      selection = toProp(compactColumn),
                       value = compact(db), on = "sidebar", off = "detail").toggleStyle(ToggleStyle.button)
     element("div", view, render(collapse) & "<div class=\"sidebarColumn\">" &
       (if title == "": "" else: "<div class=\"sidebarTitle\">" & escapeHtml(title) & "</div>") &
@@ -43,9 +45,11 @@ proc css*(): ClassCss = @[
           "grid-template-rows: var(" & styleVar("toolbar", normal, "height") & ", auto) 1fr",
           "align-self: stretch", "flex-grow: 1", "min-height: 0"]),
   # the toggle: over the sidebar's trailing end while it's shown, as a Mac's, and at the leading end once it's
-  # collapsed, sliding between the two with it
+  # collapsed, sliding between the two with it; its symbol alone, as a Mac's toolbar button, in the secondary color,
+  # 15pt tall, on or off
   ("$ > :first-child", @["grid-column: 2", "grid-row: 1", "justify-self: center", "align-self: center",
-                         "position: relative", "z-index: 1",
+                         "position: relative", "z-index: 1", "border: none", "background: none", "padding: 4px",
+                         "font-size: 15px", "line-height: 1", "color: var(--secondary, GrayText)", "cursor: default",
                          "margin-block: 0.5rem", "translate: calc(-1 * var(--toggle-area, 3.5rem)) 0",
                          motion("translate")]),
   ("$:has(> :first-child :checked) > :first-child", @["translate: 0 0"]),

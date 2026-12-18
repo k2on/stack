@@ -4,8 +4,8 @@
 ## (font-title), so it needs only its CSS.
 import std/strutils
 import ui
-import ui_platform_web/[common, pretty, themes]
-export common, pretty.pretty, themes.stylesheet
+import ui_platform_web/[common, pretty, symbols, themes]
+export common, pretty.pretty, symbols, themes.stylesheet
 
 importFolder("ui_platform_web/primitives")
 importFolder("ui_platform_web/modifiers")
