@@ -61,9 +61,10 @@ proc css*(): ClassCss = @[
   # them on the pixel as it ends (Firefox did, by a pixel).
   # The column is the window's height, as a Mac's sidebar is, under the button too, its rows below the button's row
   # (a subgrid of the two); its background and edges a theme's (sidebar, see ui's PartStyle).
-  # It's laid out at its content's width (max-content), which its eased track gives it: laid out at its column's
-  # width, the track would be that fraction again of it, its rows sliding twice as fast as its edge.
-  ("$ > .sidebarColumn", @["grid-column: 1", "grid-row: 1 / span 2", "display: grid", "width: max-content",
+  # Its rows, at its leading edge, slide by their own width (a translate), eased as the track is, so they keep to
+  # its trailing edge in every browser: placed at the track's end instead, they slid by the track's fraction of a
+  # column itself shrinking, twice as fast as its edge.
+  ("$ > .sidebarColumn", @["grid-column: 1", "grid-row: 1 / span 2", "display: grid",
                            "grid-template-columns: minmax(0, 1fr)", "grid-template-rows: subgrid",
                            "overflow-x: hidden", "overflow-y: auto", "overscroll-behavior: contain",
                            motion("grid-template-columns")] &
@@ -71,9 +72,11 @@ proc css*(): ClassCss = @[
                             ("border-block-start", "border-top", "none"), ("border-block-end", "border-bottom", "none"),
                             ("border-inline-start", "border-leading", "none"),
                             ("border-inline-end", "border-trailing", "none")])),
-  ("$ > .sidebarColumn > *", @["grid-row: 2", "width: max-content", "justify-self: unsafe end"]),
+  ("$ > .sidebarColumn > *", @["grid-row: 2", "width: max-content", "justify-self: unsafe start",
+                               motion("translate")]),
   ("$:has(> :first-child :checked) > .sidebarColumn", @["grid-template-columns: minmax(0, 0fr)"]),
-  ("$:has(> :first-child :checked) > .sidebarColumn > *", @["visibility: hidden", "transition: visibility 0s " & duration]),
+  ("$:has(> :first-child :checked) > .sidebarColumn > *",
+    @["visibility: hidden", "translate: -100% 0", motion("translate") & ", visibility 0s " & duration]),
   # the page, which scrolls on its own, as the sidebar does, the window staying put (as a Mac's); it doesn't
   # bounce at its ends, which would take its toolbar with it, away from the sidebar's button
   ("$ > .detail", @["grid-column: 2 / -1", "grid-row: 2", "min-width: 0", "min-height: 0", "display: flex",
@@ -124,7 +127,7 @@ proc css*(): ClassCss = @[
   ("@media (max-width: 40rem) { $", @["grid-template-columns: minmax(0, 1fr)", "grid-template-rows: auto",
                                       "overflow-x: clip", "height: auto", "min-height: 100dvh"]),
   ("@media (max-width: 40rem) { $ > .sidebarColumn, $ > .detail",
-    @["overflow-x: clip", "overflow-y: visible", "min-height: 100dvh", "box-sizing: border-box", "width: auto"]),
+    @["overflow-x: clip", "overflow-y: visible", "min-height: 100dvh", "box-sizing: border-box"]),
   ("@media (max-width: 40rem) { $:not(:has(> .detail > .back :checked)) > .sidebarColumn, " &
      "$:has(> .detail > .back :checked) > .detail", @["max-height: 100dvh", "overflow-y: clip"]),
   # the window's own background the list's while it's shown, so pulling past its ends shows the same
@@ -134,7 +137,7 @@ proc css*(): ClassCss = @[
   ("@media (max-width: 40rem) { $ > .sidebarColumn, $:has(> :first-child :checked) > .sidebarColumn",
     @["grid-column: 1", "grid-row: 1", "display: block", "translate: -30% 0", motion("translate")]),
   ("@media (max-width: 40rem) { $ > .sidebarColumn > *, $:has(> :first-child :checked) > .sidebarColumn > *",
-    @["width: auto", "justify-self: stretch", "visibility: visible"]),
+    @["width: auto", "justify-self: stretch", "visibility: visible", "translate: none"]),
   # the list's bar, at its top as it scrolls, its title, small, coming in as the large one goes under it, as a
   # phone's; where a browser animates by a scroll
   ("@media (max-width: 40rem) { @supports (animation-timeline: scroll()) { $ > .sidebarColumn > .sidebarBar",
