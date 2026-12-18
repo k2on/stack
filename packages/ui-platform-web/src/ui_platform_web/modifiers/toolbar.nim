@@ -14,5 +14,9 @@ proc cssFor*(value: string): ClassCss =
                            styled("toolbar", normal, [("padding", "padding", "0.5rem 1rem"),
                              ("min-height", "height", "auto"), ("background", "background", "none"),
                              ("border-block-start", "border-top", "none"), ("border-block-end", "border-bottom", "none")])),
+    # a picker in the bar shows its choice alone, as a Mac's and a phone's menu does: its label only for a screen
+    # reader, which names the menu by it
+    ("$ > .toolbarItems .picker > span", @["position: absolute", "width: 1px", "height: 1px", "overflow: hidden",
+                                           "clip-path: inset(50%)", "white-space: nowrap"]),
     ("$ > .toolbarItems > .navigationTitle", @["margin-right: auto"] &
        styled("toolbar.title", normal, [("font-size", "size", "inherit"), ("font-weight", "weight", "600")]))]

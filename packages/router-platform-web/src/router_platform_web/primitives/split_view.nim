@@ -21,7 +21,7 @@ proc html*(source: string, db: Db): Rule =
                           off = "all").toggleStyle(ToggleStyle.button)
     # on a phone: the list's title, and the back button over the page that shows it
     let title = navigationTitle(view.children[0])
-    let back = toggle(hstack(spacing = 4, systemImage("chevron.left"), text(if title == "": "Back" else: title)),
+    let back = toggle(hstack(spacing = 8, systemImage("chevron.left"), text(if title == "": "Back" else: title)),
                       selection = toProp(compactColumn),
                       value = compact(db), on = "sidebar", off = "detail").toggleStyle(ToggleStyle.button)
     element("div", view, render(collapse) & "<div class=\"sidebarColumn\">" &
@@ -151,7 +151,11 @@ proc css*(): ClassCss = @[
   ("@media (max-width: 40rem) { $ > .detail > .back", @["display: block", "position: sticky", "top: 0",
                                                          "align-self: stretch", "height: 0", "overflow: visible",
                                                          "z-index: 2"]),
-  ("@media (max-width: 40rem) { $ > .detail > .back > .toggle", @["margin: 0.5rem"]),
+  # in the bar, centered in its height, as a phone's: its chevron as tall as the text's line, the text 17pt
+  ("@media (max-width: 40rem) { $ > .detail > .back > .toggle",
+    @["display: flex", "align-items: center", "box-sizing: border-box", "margin-inline-start: 0.5rem",
+      "font-size: 17px", "height: var(" & styleVar("toolbar", normal, "height") & ", 2.75rem)"]),
+  ("@media (max-width: 40rem) { $ > .detail > .back .systemImage", @["height: 1.25em"]),
   # the back button as a phone's, its label in the accent color with no button around it
   ("@media (max-width: 40rem) { $ > .detail > .back .toggle",
     @["border: none", "background: none", "color: var(--accent, LinkText)", "padding: 0"]),
