@@ -42,6 +42,12 @@ proc html*(view: View, source: string): string =
   ## The view's HTML as on the page at source, with the router's views drawn too.
   render(routerRules(source, Db()) & rules, view)
 
+proc shownHtml*(router: Router, page: Page, db: Db): string =
+  ## The page as the data has it and nothing more: what the app draws, as it draws each change itself, without
+  ## the other states a page without it holds for CSS to switch to (see switches), which would be the page drawn
+  ## once for each.
+  render(routerRules(page.path, db) & rules, router.show(page, db))
+
 proc html*(router: Router, page: Page, db: Db): string =
   ## The page as the data has it, in the router's layout, drawn so CSS follows its controls (see switches): the
   ## same with JavaScript, which draws it as the data changes, and without, whose page is this one.

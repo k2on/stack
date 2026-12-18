@@ -100,7 +100,7 @@ proc screen(router: Router): proc (db: Db): Screen =
     let now = current(db)
     for page in router.pages:
       if page.path == drawn(db):
-        return Screen(path: now, html: html(router, page, db), title: documentTitle(router, page, db, $siteName()))
+        return Screen(path: now, html: shownHtml(router, page, db), title: documentTitle(router, page, db, $siteName()))
     Screen(path: now)
 
 proc shower(router: Router, base, shown: string): proc (screen: Screen) =
