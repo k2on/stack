@@ -39,6 +39,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -51,9 +52,11 @@ import java.net.URLDecoder
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
-/** Starts the fact server, and applies the facts the app was started with, before anything is drawn. */
+/** Starts the fact server, and applies the facts the app was started with, before anything is drawn: once, not again
+ *  as the activity is recreated with the same core. */
 fun Core.serveFacts(activity: Activity) {
-    activity.intent?.getStringExtra("STACK_FACTS")?.let { facts -> FactServer.message(facts)?.let { update(it) } }
+    if (!FactServer.serves(this))
+        activity.intent?.getStringExtra("STACK_FACTS")?.let { facts -> FactServer.message(facts)?.let { update(it) } }
     FactServer.start(this, activity, activity.intent?.getIntExtra("STACK_FACTS_PORT", 8765) ?: 8765)
 }
 
@@ -123,8 +126,11 @@ object Screenshots {
         val rect = if (tag.isEmpty()) whole else frame(activity, tag) ?: return null
         if (!rect.intersect(whole) || rect.isEmpty) return null
         val bitmap = Bitmap.createBitmap(rect.width(), rect.height(), Bitmap.Config.ARGB_8888)
-        val result = suspendCancellableCoroutine { done ->
-            PixelCopy.request(window, rect, bitmap, { done.resume(it) }, Handler(Looper.getMainLooper()))
+        // none, if the window has gone before it's copied
+        val result = withTimeoutOrNull(5000) {
+            suspendCancellableCoroutine { done ->
+                PixelCopy.request(window, rect, bitmap, { done.resume(it) }, Handler(Looper.getMainLooper()))
+            }
         }
         if (result != PixelCopy.SUCCESS) return null
         return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
@@ -133,8 +139,14 @@ object Screenshots {
 
 object FactServer {
     private var server: ServerSocket? = null
+    // the activity's, the latest: one the system recreates (as for an app just installed) is answered for, not the
+    // one it replaced
+    @Volatile private var current: Pair<Core, Activity>? = null
+
+    fun serves(core: Core): Boolean = current?.first === core
 
     fun start(core: Core, activity: Activity, port: Int) {
+        current = core to activity
         if (server != null) return
         val socket = try {
             ServerSocket(port, 16, InetAddress.getByName("127.0.0.1")).apply { reuseAddress = true }
@@ -147,7 +159,7 @@ object FactServer {
         Thread {
             while (true) {
                 val connection = try { socket.accept() } catch (e: Exception) { break }
-                Thread { connection.use { runBlocking { answer(it, core, activity) } } }.start()
+                Thread { connection.use { runBlocking { current?.let { (core, activity) -> answer(it, core, activity) } } } }.start()
             }
         }.start()
     }

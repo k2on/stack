@@ -60,13 +60,22 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.lifecycle.ViewModel
+
+/** The core, kept as the activity is recreated, as its configuration or its package changes. */
+class CoreModel : ViewModel() {
+    val core = Core()
+}
 
 /** The app's one activity: the core's screen, edge to edge. */
 class MainActivity : ComponentActivity() {
+    private val model: CoreModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val core = Core()
+        val core = model.core
         core.serveFacts(this)
         setContent { CoreView(core) }
     }
