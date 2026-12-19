@@ -259,15 +259,3 @@ proc wrap*(text: string, width: int): seq[string] =
       line = word
     result.add line
 
-proc navigationTitle*(view: View): string =
-  ## The title the view gives what the window shows: the innermost navigationTitle in it, as in SwiftUI, the last
-  ## child's first, as a split view's window has its page's title, not its sidebar's; or "".
-  for i in countdown(view.children.high, 0):
-    let t = navigationTitle(view.children[i])
-    if t != "": return t
-  for m in view.modifiers:
-    for c in m.children:
-      let t = navigationTitle(c)
-      if t != "": return t
-  for i in countdown(view.modifiers.high, 0):
-    if view.modifiers[i].name == "navigationTitle": return view.modifiers[i].textOf("title")

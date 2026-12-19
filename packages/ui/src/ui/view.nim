@@ -44,6 +44,8 @@ type
     props*: seq[(string, PropValue)]
     children*: seq[View]  ## the views it is given, as a toolbar's items
     inherited*: bool   ## whether it applies to everything inside the view too, unless something sets its own
+    place*: string     ## the named place it fills, as a title or a toolbar, rather than changing how its view
+                       ## looks: what draws the window draws it there (see placed); "" for none
   View* = object
     kind*: string
     props*: seq[(string, PropValue)]
@@ -147,8 +149,12 @@ proc viewType*(name: string): string {.compileTime.} =
 
 const inheritedModifiers = CacheTable"ui.inherited"  # name: true, for modifiers that are inherited
 
+const modifierPlaces = CacheTable"ui.places"  # name: the place it fills, for modifiers that fill one
+
 proc isModifier*(name: string): bool {.compileTime.} = modifiers.hasKey(name)
 proc isInherited*(name: string): bool {.compileTime.} = inheritedModifiers.hasKey(name)
+proc placeOf*(name: string): string {.compileTime.} =
+  if modifierPlaces.hasKey(name): modifierPlaces[name].strVal else: ""
 
 proc enumLiteral*(typ: string, n: NimNode): string {.compileTime.} =
   ## The value n names, if typ is a prop enum and n is one of its values (title, or TextStyle.title); else "".
@@ -374,7 +380,8 @@ proc buildModified*(name: string, call: NimNode): NimNode {.compileTime.} =
     newVarStmt(v, newCall(bindSym"View", given)),
     newCall(bindSym"add", newDotExpr(v, ident"modifiers"), nnkObjConstr.newTree(bindSym"Modifier",
       newColonExpr(ident"name", newLit(name)), newColonExpr(ident"props", prefix(props, "@")),
-      newColonExpr(ident"children", kids), newColonExpr(ident"inherited", newLit(isInherited(name))))),
+      newColonExpr(ident"children", kids), newColonExpr(ident"inherited", newLit(isInherited(name))),
+      newColonExpr(ident"place", newLit(placeOf(name))))),
     newCall(newCall(ident"typeof", given), v)))
 
 macro modifier*(head: untyped): untyped =
@@ -403,6 +410,33 @@ macro inherited*(decl: untyped): untyped =
   let name = (if head[0].kind == nnkDotExpr: head[0][1] else: head[0]).strVal
   inheritedModifiers[name] = newLit(true)
   newCall(bindSym"modifier", head)
+
+macro fills*(name: untyped, place: static string): untyped =
+  ## fills navigationTitle, "title": the modifier puts what it is given in a named place, which what draws the
+  ## window draws (a title bar, a toolbar), wherever in the view it is, as SwiftUI's .navigationTitle and .toolbar
+  ## do. A platform finds it with placed, by the place, so it needn't know the modifier.
+  if not modifiers.hasKey(name.strVal): error("fills goes after the modifier's declaration", name)
+  modifierPlaces[name.strVal] = newLit(place)
+
+proc placed*(view: View, place: string, deep = true): Option[Modifier] =
+  ## What the view puts in the place: the innermost modifier filling it, as SwiftUI's, the last child's first (a
+  ## split view's window has its page's title, not its sidebar's), then what its modifiers are given, then its own,
+  ## the last first. With deep = false, its own alone.
+  if deep:
+    for i in countdown(view.children.high, 0):
+      result = placed(view.children[i], place)
+      if result.isSome: return
+    for m in view.modifiers:
+      for c in m.children:
+        result = placed(c, place)
+        if result.isSome: return
+  for i in countdown(view.modifiers.high, 0):
+    if view.modifiers[i].place == place: return some(view.modifiers[i])
+
+proc without*(view: View, place: string): View =
+  ## The view without its own modifiers that fill the place: a page without its toolbar, which its column draws.
+  result = view
+  result.modifiers = view.modifiers.filterIt(it.place != place)
 
 macro propEnum*(body: untyped): untyped =
   ## propEnum:

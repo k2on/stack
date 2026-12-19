@@ -33,21 +33,6 @@ proc plainClass*(m: Modifier): string =
   let values = m.props.mapIt($it[1]).filterIt(it != "")
   if values.len > 0: m.name & "-" & values.join("-") elif m.props.len == 0: m.name else: ""
 
-proc navigationTitle*(view: View): string =
-  ## The title the view gives what the window shows: the innermost navigationTitle in it, as in SwiftUI, or "".
-  ## The last child's first, as a split view's window has its detail's title, not its sidebar's.
-  for i in countdown(view.children.high, 0):
-    let c = view.children[i]
-    let t = navigationTitle(c)
-    if t != "": return t
-  for m in view.modifiers:
-    for c in m.children:
-      let t = navigationTitle(c)
-      if t != "": return t
-  for i in countdown(view.modifiers.high, 0):
-    if view.modifiers[i].name == "navigationTitle": return view.modifiers[i].textOf("title")
-  ""
-
 proc rule*(selector: string, declarations: openArray[string]): string =
   selector & " { " & declarations.join("; ") & " }\n"
 
