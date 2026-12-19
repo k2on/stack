@@ -1,7 +1,7 @@
 ## .toggleStyle(style), inherited: a button-style toggle is its label in a button, pressed in while it's on. The
 ## checkbox stays, hidden, so the keyboard still reaches it and CSS can still follow it (:checked). The rules have no
 ## weight (:where), so the view's own modifiers still apply.
-import ../common
+import ../base
 
 proc css*(): Css = @[]
 

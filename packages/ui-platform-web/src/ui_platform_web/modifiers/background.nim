@@ -2,7 +2,7 @@
 ## that color mixed with transparency, as background-<role>-<percent>.
 import std/strutils
 import ui
-import ../common
+import ../base
 
 proc css*(): Css =
   for role in ColorRole: result.add ($role, @["background: var(--" & $role & ", " & colorFallback($role) & ")"])

@@ -1,5 +1,5 @@
 ## .clipped(): overflow hidden.
-import ../common
+import ../base
 
 proc css*(): Css = @[]
 

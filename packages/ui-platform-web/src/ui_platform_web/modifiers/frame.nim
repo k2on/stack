@@ -3,7 +3,15 @@
 ## max height that high; with infinity, it takes all the room there is. Its sizes are any number, so its rules are made for the
 ## classes a page uses: frame-w700-leading.
 import std/strutils
-import ../common
+import ui
+import ../base
+
+proc class*(m: Modifier): string =
+  ## frame and its values, each saying which it is, as either size may be left out: frame-w700-leading,
+  ## frame-winfinity-hinfinity-topLeading.
+  result = "frame"
+  for (k, v) in m.props:
+    result.add "-" & (if k == "maxWidth": "w" elif k == "maxHeight": "h" else: "") & v
 
 proc css*(): Css = @[]
 

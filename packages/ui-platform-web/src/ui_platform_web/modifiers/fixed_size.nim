@@ -1,5 +1,5 @@
 ## .fixedSize(): the view keeps to its content's size, so a picker doesn't take a row's spare room.
-import ../common
+import ../base
 
 proc css*(): Css = @[]
 

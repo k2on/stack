@@ -1,5 +1,5 @@
 ## .labelsHidden(): a control's label only for a screen reader, which still names the control by it.
-import ../common
+import ../base
 
 proc css*(): Css = @[]
 

@@ -2,7 +2,7 @@
 ## and the items at the trailing end, the two taking the room they're given, as a Mac's title bar and window do
 ## (see render). A theme styles the bar (toolbar) and the title (toolbar.title), see ui's PartStyle.
 import ui
-import ../common
+import ../base
 
 proc css*(): Css = @[]
 
