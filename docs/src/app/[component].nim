@@ -14,6 +14,9 @@ const screenshotBranch {.strdefine.} = "https://raw.githubusercontent.com/k2on/s
 const screenshot26Branch {.strdefine.} = screenshotBranch.replace("/screenshots/", "/screenshots-26/")
   ## macOS 26's and iOS 26's (the devices mac-26 and iphone-26), a branch of their own, pushed by the Apple
   ## workflow's job on a Mac that has them; with -d:screenshotBranch, the same place as the others'.
+const screenshotAndroidBranch {.strdefine.} = screenshotBranch.replace("/screenshots/", "/screenshots-android/")
+  ## Android's (the devices phone and tablet), a branch of their own, pushed by the Apple workflow's Android job; with
+  ## -d:screenshotBranch, the same place as the others'.
 
 proc device(language: string): Attribute[string] = attributeNamed[string]("docs/device-" & language)
   ## Whose screenshot of an example shows, for a platform's code, by its language: the device picker under it sets
@@ -37,7 +40,10 @@ proc screenshots(id, language: string): seq[ExampleScreenshot] =
   let p = platformFor(language)
   let name = if windowed(id[0 ..< id.rfind('-')]): "window-" & id else: id
   for d in p.devices:
-    let at = (if d.id.endsWith("-26"): screenshot26Branch else: screenshotBranch) & d.id & "/" & name
+    let branch = if p.id == "android": screenshotAndroidBranch
+                 elif d.id.endsWith("-26"): screenshot26Branch
+                 else: screenshotBranch
+    let at = branch & d.id & "/" & name
     result.add (d.id, d.name, at & "@2x.png", at & "-dark@2x.png", d.compact)
 
 proc screenshot(id, language, device: string): ExampleScreenshot =

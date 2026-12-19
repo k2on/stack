@@ -1,8 +1,8 @@
 name: Apple
 
-# After the Docs workflow, on the commit it built: the app on the web, in a terminal, on a Mac and an iPhone, and a
-# screenshot of each view its pages mark (see the screenshot package), in light and dark, all taken together on the
-# Mac and pushed to the screenshots branch, which the site's pages already link to.
+# After the Docs workflow, on the commit it built: the app on the web, in a terminal, on a Mac, an iPhone and Android,
+# and a screenshot of each view its pages mark (see the screenshot package), in light and dark, all taken together on
+# the Mac and pushed to the screenshots branches, which the site's pages already link to.
 on:
   workflow_run:
     workflows: [Docs]
@@ -164,8 +164,55 @@ jobs:
           name: screenshots-26
           path: screenshots
 
+  # The app on Android, on the same self-hosted Mac: its Gradle project written there (`app build android`, which
+  # compiles the core for Android), built and started by Android's driver (platform_android) in the Mac's emulator,
+  # the one running, left running, or the AVD's, started with no window and read-only, and stopped when the run is
+  # done, as it ends or fails. On a phone and a tablet, the
+  # emulator's screen made each one's size, a screenshot of each view the pages mark, in light, then the same in
+  # dark (`app screenshot android`). It needs the Android SDK, with its NDK, CMake and an AVD, Gradle (a wrapper's
+  # download will do) and a JDK of 17 or later, Android Studio's by default: see .github/apple/README.md.
+  android:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: [self-hosted, stack-mac]
+    env:
+      STACK_SCREENSHOT_PORT: 8785  # the first run's fact server, forwarded from the emulator; each next one's on the next
+    steps:
+      - name: Clear the last run's screenshots
+        run: rm -rf screenshots-android
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          path: android  # a checkout of its own, not the apple job's, whose checkout cleans it
+          clean: false   # build/android's Gradle output stays, so builds are incremental
+      - name: Install Nim
+        run: |
+          nim="$RUNNER_TOOL_CACHE/nim-$NIM_VERSION"
+          if [ ! -x "$nim/bin/nim" ]; then
+            curl -fsSL "https://nim-lang.org/download/nim-$NIM_VERSION.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
+            (cd "$RUNNER_TEMP/nim-$NIM_VERSION" && sh build.sh > /dev/null)
+            rm -rf "$nim" && mv "$RUNNER_TEMP/nim-$NIM_VERSION" "$nim"
+          fi
+          echo "$nim/bin" >> "$GITHUB_PATH"
+      - name: Install the app command (packages/app)
+        working-directory: android
+        run: |
+          "$RUNNER_TOOL_CACHE/nim-$NIM_VERSION/bin/nim" c --hints:off -d:release -o:"$RUNNER_TEMP/bin/app" packages/app/src/app/cli.nim
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: On a phone and a tablet, in light and dark, a screenshot of the window and of each example
+        working-directory: android
+        run: |
+          app build android
+          app screenshot android "$GITHUB_WORKSPACE/screenshots-android" --devices:phone,tablet \
+            --bundle:dev.stack.docs.ci --work:"$RUNNER_TEMP/android"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-android
+          path: screenshots-android
+
   # Each Mac's screenshots as a branch of their own, as soon as its job is done: the self-hosted Mac's (the web's,
-  # a Mac's and an iPhone's) as screenshots, macOS 26's as screenshots-26, which the site's pages link to by device.
+  # a Mac's and an iPhone's) as screenshots, macOS 26's as screenshots-26, Android's as screenshots-android, which
+  # the site's pages link to by device.
   # One commit, with no history, replacing the last, so the repository doesn't grow. It starts from the branch's
   # screenshots, so a device whose screenshots failed keeps its last ones. Only for the default branch, and only if
   # Docs hasn't since built a newer commit, whose own run will push its screenshots. The two jobs' steps are one
@@ -216,4 +263,12 @@ jobs:
     runs-on: ubuntu-latest
     env:
       BRANCH: screenshots-26
+    steps: *publish-steps
+
+  publish-android:
+    needs: android
+    if: *publish-if
+    runs-on: ubuntu-latest
+    env:
+      BRANCH: screenshots-android
     steps: *publish-steps

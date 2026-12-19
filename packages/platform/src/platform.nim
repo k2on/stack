@@ -1,17 +1,17 @@
 ## What a platform is, for the tools and pages that work with every one without naming any: the code its views are
 ## written as, and the devices an app runs on there, each with its size and how a person works it, as plain data;
 ## how a view is written as its code; and, for a tool, how to build and start an app on its devices (its driver).
-## Each platform's own package says what it is (platform_apple's apple, platform_web's web), which compiles to
-## JavaScript too, so a page can list them, and has no driver there or in an app. How a tool reaches a running app
-## is platform/protocol; the screenshot package takes screenshots of one on each device.
+## Each platform's own package says what it is (platform_apple's apple, platform_android's android, platform_web's
+## web), which compiles to JavaScript too, so a page can list them, and has no driver there or in an app. How a tool
+## reaches a running app is platform/protocol; the screenshot package takes screenshots of one on each device.
 import std/tables
 import ui
 export tables
 
 const stackApp* {.strdefine.} = ""
   ## Which platform's app this build is, by its id, as its build says: -d:stackApp=web (the web's app.js),
-  ## -d:stackApp=apple (an Apple app's core), -d:stackApp=terminal. "" for none: natively, the app is its own command
-  ## line, which builds it and takes its screenshots. Code shared by every platform tests this, and never names a
+  ## -d:stackApp=apple (an Apple app's core), -d:stackApp=android (an Android app's core), -d:stackApp=terminal.
+  ## "" for none: natively, the app is its own command line, which builds it and takes its screenshots. Code shared by every platform tests this, and never names a
   ## platform: `when stackApp == ""` for the command line's commands, tools and drivers; a platform's own package
   ## tests for its id, for what its app does (`when stackApp == "web"`: start the pages).
 

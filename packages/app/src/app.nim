@@ -12,13 +12,14 @@
 ## default and the others ones it can switch to, which every platform builds in; a platform, what the app is in
 ## each build: the web's, compiled with nim js, the app.js that runs the pages, and natively the command `build
 ## web`, its pages; Apple's, compiled as its core, the core, and natively `build apple`, its Swift package;
-## screenshots, natively `screenshot <platform> <folder>`. So natively the app is its own command line:
+## Android's, compiled as its core, the core, and natively `build android`, its Gradle project; screenshots,
+## natively `screenshot <platform> <folder>`. So natively the app is its own command line:
 ##
 ##   nim r src/main.nim build web
 ##
 ## Which build it is, is platform's stackApp: a platform's app build passes -d:stackApp=<its id> (the web's
-## -d:stackApp=web, Apple's core -d:stackApp=apple), which makes that platform the current one; without it, the
-## build is the command line.
+## -d:stackApp=web, Apple's core -d:stackApp=apple, Android's -d:stackApp=android), which makes that platform the
+## current one; without it, the build is the command line.
 ##
 ## The app's platforms, and the one this build is for, and its themes, are its pages' to read too (platforms,
 ## current, appThemes): which code to show, what they draw themselves, which themes to offer.

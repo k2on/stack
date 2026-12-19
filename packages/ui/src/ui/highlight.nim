@@ -1,5 +1,5 @@
 ## Syntax highlighting for a code block, in Nim, so every platform colors code alike, the web as it writes the page:
-## code in Nim, HTML or Swift as runs of text, each of a kind, which the platform colors. After Tonsky's "everyone
+## code in Nim, HTML, Swift or Kotlin as runs of text, each of a kind, which the platform colors. After Tonsky's "everyone
 ## is getting syntax highlighting wrong": few kinds, so each stands out, and none for what most code is, keywords,
 ## names and calls. Constants (strings and numbers), comments, the names definitions introduce, and punctuation,
 ## to dim. A lexer, not a parser: a definition is the name after a keyword that defines one.
@@ -14,6 +14,7 @@ const
   nimDefining = ["proc", "func", "method", "iterator", "template", "macro", "converter", "type", "let", "var",
                  "const"]
   swiftDefining = ["func", "struct", "class", "enum", "protocol", "let", "var", "typealias"]
+  kotlinDefining = ["fun", "class", "object", "interface", "val", "var", "typealias"]
   marks = {'(', ')', '[', ']', '{', '}', ',', ';', ':', '.', '='}
     ## punctuation
 
@@ -42,23 +43,28 @@ proc quoted(code: string, i: int): int =
     inc j
   min(j + 1, code.len)
 
-proc definer(word: string, swift: bool): bool =
+proc definer(word, language: string): bool =
   ## Whether the word defines a name, the next one. (A proc, not a seq chosen by an if: nim js compiles
   ## `if swift: @swiftDefining else: @nimDefining` to undefined.)
-  if swift: word in swiftDefining else: word in nimDefining
+  case language
+  of "swift": word in swiftDefining
+  of "kotlin": word in kotlinDefining
+  else: word in nimDefining
 
-proc program(code: string, swift: bool): seq[Token] =
-  ## Nim's or Swift's: their comments, strings, numbers, definitions and punctuation.
+proc program(code, language: string): seq[Token] =
+  ## Nim's, Swift's or Kotlin's: their comments, strings, numbers, definitions and punctuation. Swift and Kotlin
+  ## write comments as C does.
+  let cLike = language != "nim"
   var defines = false  # the last word defines a name, the next one
   var i = 0
   while i < code.len:
     let c = code[i]
     var j = i + 1
     var kind = plain
-    if swift and code.continuesWith("//", i): j = code.lineEnd(i); kind = comment
-    elif swift and code.continuesWith("/*", i): j = code.until(i, "*/"); kind = comment
-    elif not swift and code.continuesWith("#[", i): j = code.until(i, "]#"); kind = comment
-    elif not swift and c == '#': j = code.lineEnd(i); kind = comment
+    if cLike and code.continuesWith("//", i): j = code.lineEnd(i); kind = comment
+    elif cLike and code.continuesWith("/*", i): j = code.until(i, "*/"); kind = comment
+    elif not cLike and code.continuesWith("#[", i): j = code.until(i, "]#"); kind = comment
+    elif not cLike and c == '#': j = code.lineEnd(i); kind = comment
     elif code.continuesWith("\"\"\"", i): j = code.until(i + 3, "\"\"\""); kind = constant
     elif c == '"': j = code.quoted(i); kind = constant
     elif c in Digits:
@@ -68,7 +74,7 @@ proc program(code: string, swift: bool): seq[Token] =
       while j < code.len and code[j] in IdentChars: inc j
       let word = code[i ..< j]
       if defines: kind = definition
-      defines = definer(word, swift)
+      defines = definer(word, language)
     elif c in marks: kind = punctuation
     result.add(kind, code[i ..< j])
     i = j
@@ -105,10 +111,9 @@ proc markup(code: string): seq[Token] =
       i = stop
 
 proc highlight*(code, language: string): seq[Token] =
-  ## The code's runs: nim, html or swift; any other language is one plain run.
+  ## The code's runs: nim, html, swift or kotlin; any other language is one plain run.
   case language
-  of "nim": program(code, swift = false)
-  of "swift": program(code, swift = true)
+  of "nim", "swift", "kotlin": program(code, language)
   of "html": markup(code)
   else: (if code == "": @[] else: @[(plain, code)])
 
