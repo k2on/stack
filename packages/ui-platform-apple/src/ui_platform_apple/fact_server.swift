@@ -138,6 +138,21 @@ import UIKit
 
     /// The view with the identifier scrolled into the window, above or below it: the window server has only what's
     /// in the window to take, on a Mac and an iPhone alike, and a page scrolled for one view stays so for the next.
+    #if os(macOS)
+    /// The window at STACK_WINDOW_SIZE ("900x450", in points), if the app was started with one, and not where it was
+    /// last left (a window the user maximized): a tool's screenshots are the same size each time. Its size isn't
+    /// saved, so the user's own window is left as it was.
+    static func sizeWindow() {
+        let parts = (ProcessInfo.processInfo.environment["STACK_WINDOW_SIZE"] ?? "").split(separator: "x")
+        guard parts.count == 2, let w = Double(parts[0]), let h = Double(parts[1]), w > 0, h > 0,
+              let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) else { return }
+        window.setFrameAutosaveName("")
+        window.isRestorable = false
+        window.setContentSize(NSSize(width: w, height: h))
+        window.center()
+    }
+    #endif
+
     @discardableResult static func reveal(_ identifier: String) -> Bool {
         #if os(macOS)
         guard let frame = frames[identifier],
@@ -202,7 +217,11 @@ import UIKit
         #else
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return nil }
-        let rect = (frame ?? window.bounds).intersection(window.bounds).integral
+        // in to whole pixels: a view in a scroll view may sit between them, and rounding out takes in the one above
+        let r = (frame ?? window.bounds).intersection(window.bounds)
+        let px = { (v: CGFloat, up: Bool) in (up ? (v * scale).rounded(.up) : (v * scale).rounded(.down)) / scale }
+        let rect = CGRect(x: px(r.minX, true), y: px(r.minY, true),
+                          width: px(r.maxX, false) - px(r.minX, true), height: px(r.maxY, false) - px(r.minY, true))
         guard !rect.isEmpty else { return nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
@@ -378,6 +397,9 @@ extension Core {
     func serveFacts() {
         #if DEBUG
         FactServer.start(self)
+        #if os(macOS)
+        DispatchQueue.main.async { Screenshots.sizeWindow() }
+        #endif
         #endif
     }
 
