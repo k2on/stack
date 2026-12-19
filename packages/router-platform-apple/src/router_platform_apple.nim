@@ -36,7 +36,7 @@ when not defined(js):
 
   template writeApp*(router: Router, dir: string, theme = Themes(), title = "App", site = "", main = "") =
     ## The app as a Swift package for any Apple platform (see router_platform_apple/package). main is the app's
-    ## main file, by default the one that calls it: built with -d:appleCore, it calls exportApp. site is the URL of
+    ## main file, by default the one that calls it: built with -d:stackApp=apple, it calls exportApp. site is the URL of
     ## the app's site, if it has one, which relative URLs are on, as an image's source.
     writePackage(router, dir, theme, title, site,
                  if main != "": main else: instantiationInfo(fullPaths = true).filename)

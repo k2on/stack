@@ -3,8 +3,9 @@
 // (router_platform_web's start), so a page is shown as the app shows it, without loading another. A screenshot is
 // of a view's box, found by its class, accessibilityIdentifier-<identifier>, or of the whole viewport, once the
 // page's fonts and images have loaded. With ?pointer=<path>, the mouse is over the link to the path (its
-// data-path), so it is drawn hovered, and an arrow is drawn where it is, as headless Chrome draws none. It serves
-// the site's folder itself.
+// data-path), so it is drawn hovered, and an arrow is drawn where it is, as headless Chrome draws none. A page that
+// draws its views itself (the terminal's, in xterm.js) finds them for it, by window.stackFind. It serves the site's
+// folder itself.
 //
 //   node browser.mjs <chrome> <site folder> <port> <width> <height> [touch|cursor]
 import { spawn } from 'node:child_process';
@@ -128,7 +129,12 @@ createServer(async (req, res) => {
         await settled();
       }
       const pointer = mobile ? '' : url.searchParams.get('pointer') ?? '';  // nothing hovers on a phone
-      const at = pointer === '' ? null : await evaluate(`(() => {
+      // a page that draws its own (a terminal's) says where a link and a view are: window.stackFind
+      const at = pointer === '' ? null : await evaluate(`(async () => {
+        if (window.stackFind) {
+          const r = await window.stackFind(${JSON.stringify(pointer)}, true);
+          return r && { x: Math.round(r.x + Math.min(r.width / 3, 40)), y: Math.round(r.y + r.height / 2) };
+        }
         const link = document.querySelector('a[data-path="' + CSS.escape(${JSON.stringify(pointer)}) + '"]');
         if (!link) return null;
         const r = link.getBoundingClientRect();
@@ -145,8 +151,9 @@ createServer(async (req, res) => {
         })()`);
         await settled();
       }
-      const box = await evaluate(`(() => {
+      const box = await evaluate(`(async () => {
         if (${JSON.stringify(identifier)} === '') return { x: 0, y: 0, width: innerWidth, height: innerHeight };
+        if (window.stackFind) return await window.stackFind(${JSON.stringify(identifier)}, false);
         const e = document.querySelector('.' + CSS.escape('accessibilityIdentifier-' + ${JSON.stringify(identifier)}));
         if (!e) return null;
         const r = e.getBoundingClientRect();

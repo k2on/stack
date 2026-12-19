@@ -1,8 +1,8 @@
 name: Apple
 
-# After the Docs workflow, on the commit it built: the app on the web, a Mac and an iPhone, and a screenshot of each
-# view its pages mark (see the screenshot package), in light and dark, all taken together on the Mac and pushed to
-# the screenshots branch, which the site's pages already link to.
+# After the Docs workflow, on the commit it built: the app on the web, in a terminal, on a Mac and an iPhone, and a
+# screenshot of each view its pages mark (see the screenshot package), in light and dark, all taken together on the
+# Mac and pushed to the screenshots branch, which the site's pages already link to.
 on:
   workflow_run:
     workflows: [Docs]
@@ -91,6 +91,15 @@ jobs:
         run: |
           app build web
           app screenshot web "$GITHUB_WORKSPACE/screenshots" \
+            --chrome:"${CHROME:-/Applications/Brave Browser.app/Contents/MacOS/Brave Browser}"
+      # the terminal's, in the same browser: its page, xterm.js running the app, in a terminal's window and a
+      # narrow one
+      - name: In a terminal, a window and a narrow one, in light and dark, a screenshot of the window and of each example
+        continue-on-error: true  # the Apple devices' still taken, the terminal's last ones kept
+        working-directory: repo
+        run: |
+          app build terminal web
+          app screenshot terminal "$GITHUB_WORKSPACE/screenshots" \
             --chrome:"${CHROME:-/Applications/Brave Browser.app/Contents/MacOS/Brave Browser}"
       - name: On macOS and an iPhone, in light and dark, a screenshot of the window and of each example
         working-directory: repo

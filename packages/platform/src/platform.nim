@@ -8,6 +8,13 @@ import std/tables
 import ui
 export tables
 
+const stackApp* {.strdefine.} = ""
+  ## Which platform's app this build is, by its id, as its build says: -d:stackApp=web (the web's app.js),
+  ## -d:stackApp=apple (an Apple app's core), -d:stackApp=terminal. "" for none: natively, the app is its own command
+  ## line, which builds it and takes its screenshots. Code shared by every platform tests this, and never names a
+  ## platform: `when stackApp == ""` for the command line's commands, tools and drivers; a platform's own package
+  ## tests for its id, for what its app does (`when stackApp == "web"`: start the pages).
+
 type
   Input* = enum
     ## How a person works a device: a cursor (a mouse or trackpad, which hovers), touch, a keyboard.
