@@ -1,11 +1,11 @@
 ## Routes as plain values: a Page is a path, a component and the model it shows, which the app lists itself.
 ##
-##   proc index*(): View {.component.} = text("Home")
-##   proc item*(db: Db, id: string): View {.component.} = ...
+##   proc item*(m: ItemModel): View {.component.} = text(m.title)
+##   proc itemModel*(db: Db, id: string): ItemModel = ...
+##   proc itemPage(id: string): Page =  # a proc of its own, so each page's closure has its own id
+##     page("/" & id, proc (db: Db): ItemModel = itemModel(db, id), item, itemShape.typeName)
 ##
-##   let pages = @[page("/", proc (db: Db): IndexModel = indexModel(), indexView, indexShape)] &
-##               ids.mapIt(itemPage(it))   # a proc that makes each item's Page, so each closure has its own id
-##   app("Example").with(router(pages, layout(...)), ...)
+##   app("Example").with(router(ids.mapIt(itemPage(it)), layout(appLayoutModel, appLayout, appLayoutShape.typeName)))
 ##
 ## A page's component is its view of a model, so every platform can draw it: the web and the terminal from the
 ## View, Apple's and Android's natively from its model and shape (router_platform_apple: a SwiftUI struct each).

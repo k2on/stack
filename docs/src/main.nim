@@ -8,7 +8,7 @@
 ##   app screenshot <platform> <folder> [--<option>:<value> ...]
 import std/sequtils
 from data import Db
-from ui import Theme, themes
+from ui import Theme, View, themes
 from theme_standard import standard, mono
 from router import Page, page, layout, router
 from app import app, with
@@ -25,19 +25,20 @@ import ./app/layout as docsLayout
 # made by a proc of its own, so each page's closure has its own name.
 
 proc primitiveRoute(name: string): Page =
-  page("/" & name, proc (db: Db): PrimitivePageModel = primitivePageModel(db, name), primitivePageView,
+  page("/" & name, proc (db: Db): PrimitivePageModel = primitivePageModel(db, name), primitive_page.primitivePage,
        primitivePageShape.typeName)
 
 proc windowRoute(path: string): Page =
-  page("/" & path, proc (db: Db): WindowPageModel = windowPageModel(path), windowPageView, windowPageShape.typeName)
+  page("/" & path, proc (db: Db): WindowPageModel = windowPageModel(path), window_page.windowPage, windowPageShape.typeName)
 
-let pages = @[page("/", proc (db: Db): IndexModel = indexModel(), indexView, indexShape.typeName)] &
+let pages = @[page("/", proc (db: Db): IndexModel = IndexModel(), proc (m: IndexModel): View = index(),
+                  indexShape.typeName)] &
             primitives.mapIt(primitiveRoute(it.name)) & windowPaths().mapIt(windowRoute(it))
 
 const unstyled = Theme()  # the platform's own font and colors, and on the web the browser's
 
 app("Stack").with(
-  router(pages, layout(proc (db: Db): LayoutModel = layoutModel(db), layoutView, layoutShape.typeName)),
+  router(pages, layout(layoutModel, docsLayout.layout, layoutShape.typeName)),
   themes(mono, unstyled, default = standard),
   web(site = "https://k2on.github.io/stack/", kind = spa),
   apple(bundle = "dev.stack.docs"),

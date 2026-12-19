@@ -35,11 +35,11 @@ proc swiftApp*(shapes: openArray[Shape], pageTypes: openArray[string], layout: s
     "    public var body: some View {\n        ThemeRoot { " & screen & " }\n" &
     "            .environment(core)\n            .onAppear { core.serveFacts() }\n    }\n}\n"
   # every component, once
-  var seen: seq[string]
+  var seen, emitted: seq[string]
   for shape in shapes:
     if shape.typeName in seen: continue
     seen.add shape.typeName
-    result.add "\n" & swiftui(shape, rules, mods)
+    result.add "\n" & swiftui(shape, rules, mods, emitted)
   result.add "\n" & coreSupport
   result.add "\n" & swiftTheme(theme) & "\n" & themesSupport
   for s in support: result.add "\n" & s

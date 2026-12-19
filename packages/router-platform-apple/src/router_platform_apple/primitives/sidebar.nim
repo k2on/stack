@@ -16,7 +16,16 @@ proc rows(code: string): string =
     let at = code.find(link, i)
     if at < 0: break
     let model = at + link.len
-    let close = code.find(')', model)
+    var close = model  # the ) that closes LinkView(, past any in the model, LinkModel(to: "/")
+    var parens = 1
+    var quoted = false
+    while close < code.len:
+      if code[close] == '"' and code[close - 1] != '\\': quoted = not quoted
+      elif not quoted and code[close] == '(': inc parens
+      elif not quoted and code[close] == ')':
+        dec parens
+        if parens == 0: break
+      inc close
     let value = code[model ..< close] & ".toValue"
     # the label's block: from its { to the } that closes it
     let open = code.find('{', close)
