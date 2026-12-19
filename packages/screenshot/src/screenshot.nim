@@ -35,7 +35,7 @@ when stackApp == "":
       var names: seq[string]
       var whole = false  # the window's
       var at, pointer = ""
-      collect(router.show(page, Db()), names, whole, at, pointer)
+      collect(router.show(page, page.opened), names, whole, at, pointer)
       if whole:
         # at another path, the page drawn all the same (router/window)
         let path = if at == "": @[(toProp(location), page.path)]

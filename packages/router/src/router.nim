@@ -43,11 +43,14 @@ proc page*(path: string, view: View): Page = Page(path: path, view: proc (db: Db
 proc router*(pages: openArray[Page], layout: Layout = nil): Router = Router(pages: @pages, layout: layout)
 
 proc show*(router: Router, page: Page, db: Db): View =
-  ## The page as the data has it, in the layout, with the data at the page's path if it is at none, as a page
-  ## written ahead of time is drawn, so the layout knows which page it holds.
-  let db = if db.latest(location, "") == "": db.update(location.msg(page.path)) else: db
+  ## The page as the data has it, in the layout. It draws the data it is given and nothing else: a page drawn ahead
+  ## of time is given the data it starts with (opened).
   result = page.view(db)
   if router.layout != nil: result = router.layout(db, result)
+
+proc opened*(page: Page): Db = Db().update(location.msg(page.path))
+  ## The data a page starts with when it is drawn ahead of time, a site's page or the views a screenshot marks: the
+  ## app at its path, so the layout knows which page it holds.
 
 proc navigate*(to: string): Msg = location.msg(to) & compactColumn.msg("detail")
   ## The message to show the page at a path: on a phone, too, which shows the page over the list, as a link
