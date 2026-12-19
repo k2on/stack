@@ -113,6 +113,9 @@ proc latest*[T](db: Db, a: Attribute[T]): Option[T] = typed[T](db, 0, a.name)
 proc latest*[T](db: Db, a: Attribute[T], default: T): T = db.latest(a).get(default)
   ## The app's attribute's latest value, or default.
 
+proc newest*[T](db: Db, a: Attribute[T]): int = db.newest(0, a.name)
+  ## Where in the log the app's attribute's latest fact is, or -1 if it has none.
+
 proc latest*[K, T](db: Db, r: Ref[K], f: Field[K, T]): Option[T] = typed[T](db, Entity(r), f.name)
   ## The entity's attribute's latest value, if it has one of type T.
 

@@ -9,7 +9,8 @@
 ## with a back button that slides the page off and shows the list under it, titled with the sidebar's
 ## navigationTitle. Which is shown is the data's (router/compactColumn), not the path's: the page stays the one at
 ## the path, as the back button is a toggle, which CSS follows, so the page keeps what it shows as it slides off.
-## A link sets it to the page (router's navigate), so the new page slides in over the list.
+## A link goes to a path, which is newer than the back button (router's compact), so the new page slides in over
+## the list.
 import data, ui, ui_platform_web, router
 
 proc html*(source: string, db: Db): Rule =

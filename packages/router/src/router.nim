@@ -52,21 +52,15 @@ proc opened*(page: Page): Db = Db().update(location.msg(page.path))
   ## The data a page starts with when it is drawn ahead of time, a site's page or the views a screenshot marks: the
   ## app at its path, so the layout knows which page it holds.
 
-proc navigate*(to: string): Msg = location.msg(to) & compactColumn.msg("detail")
-  ## The message to show the page at a path: on a phone, too, which shows the page over the list, as a link
-  ## pushes it.
+proc navigate*(to: string): Msg = location.msg(to)
+  ## The message to show the page at a path. A split view on a phone shows it over the list, as a link pushes it,
+  ## because the path is newer than its back button (see split_view's compact).
 
 proc current*(db: Db): string = db.latest(location, "/")
   ## The path shown.
 
 proc drawn*(db: Db): string = db.latest(window, current(db))
   ## The path of the page drawn: the one at the path shown, unless the data names another (router/window).
-
-proc columns*(db: Db): string = db.latest(sidebarVisibility, "all")
-  ## A splitView's columns shown: all, or detailOnly with the sidebar collapsed.
-
-proc compact*(db: Db): string = db.latest(compactColumn, "detail")
-  ## The column a splitView shows where it has room for one: detail, the page, or sidebar, the list.
 
 # ---- the macros ----
 

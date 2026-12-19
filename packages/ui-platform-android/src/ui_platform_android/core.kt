@@ -137,7 +137,7 @@ class Core {
     }
 
     /** Shows the page at the path, and on a phone the page over the list (router's navigate). */
-    fun navigate(path: String) = update(Msg.set("router/location", path) + Msg.set("router/compactColumn", "detail"))
+    fun navigate(path: String) = update(Msg.set("router/location", path))
 
     /** Shows a split view's sidebar: beside the page, or on a phone the list in its place. */
     fun showSidebar() = update(Msg.set("router/sidebarVisibility", "all") + Msg.set("router/compactColumn", "sidebar"))

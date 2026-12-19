@@ -50,6 +50,12 @@ iterator history*(db: Db, e: Entity, a: string): Value =
   for i in countdown(db.datoms.high, 0):
     if db.datoms[i].e == e and db.datoms[i].a == a: yield db.datoms[i].v
 
+proc newest*(db: Db, e: Entity, a: string): int =
+  ## Where in the log the attribute's latest fact is, or -1 if it has none: which of two facts came last.
+  for i in countdown(db.datoms.high, 0):
+    if db.datoms[i].e == e and db.datoms[i].a == a: return i
+  -1
+
 proc get*(db: Db, e: Entity, a: string): Option[Value] =
   for v in db.history(e, a): return some(v)
   none(Value)
