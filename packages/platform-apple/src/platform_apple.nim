@@ -5,7 +5,7 @@
 import ui, router_platform_apple, ui_platform_apple
 import platform, app
 export platform
-when not defined(js) and not defined(appleCore):
+when not defined(js) and not defined(appleCore) and not defined(androidCore):
   import platform_apple/driver
 
 const
@@ -36,6 +36,6 @@ template use*(a: App, p: Apple) =
              defined(appleCore))
   when defined(appleCore):
     exportApp(a.router)
-  elif not defined(js):
+  elif not defined(js) and not defined(androidCore):
     a.command("build apple", "", "its Swift package, into " & p.dir, proc (args: seq[string]) =
       writeApp(a.router, p.dir, a.themes, title = a.name, site = a.site, main = a.main))

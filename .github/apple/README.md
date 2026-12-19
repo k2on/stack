@@ -41,3 +41,15 @@ approval for all outside collaborators" on, under Settings, Actions.
 This Mac takes the `mac` and `iphone` devices' screenshots, as its macOS and Xcode draw them. The workflow's
 `apple-26` job takes `mac-26` and `iphone-26`'s, in Liquid Glass, on GitHub's own `macos-26` runner, with Xcode 26,
 and pushes them to a branch of their own, `screenshots-26`, so neither Mac waits for the other.
+
+## Android
+
+The workflow's `android` job runs on the same Mac: `app build android` writes the docs' Gradle project there, and
+Android's driver (`packages/platform-android`) builds it, starts it in the Android emulator and takes the
+screenshots (`app screenshot android`), which the `publish-android` job pushes to the `screenshots-android` branch.
+The Mac needs the Android SDK (Android Studio's, in `~/Library/Android/sdk`, or `ANDROID_HOME`), with the NDK
+(27.0.12077973), CMake 3.22.1 and an AVD; Gradle, on the `PATH` or a Gradle wrapper's download in `~/.gradle`; and a
+JDK of 17 or later, Android Studio's by default. Its emulator, if none is running, is the first AVD's, started with
+no window and read-only, so the AVD is left as it was; it stays running after the job. The app is its own copy,
+`dev.stack.docs.ci`, its fact server on port 8785 and the next, forwarded from the emulator, and the emulator's
+screen, made each device's size for its screenshots, is put back after.

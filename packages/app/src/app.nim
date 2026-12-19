@@ -12,7 +12,8 @@
 ## default and the others ones it can switch to, which every platform builds in; a platform, what the app is in
 ## each build: the web's, compiled with nim js, the app.js that runs the pages, and natively the command `build
 ## web`, its pages; Apple's, compiled as its core (-d:appleCore), the core, and natively `build apple`, its Swift
-## package; screenshots, natively `screenshot <platform> <folder>`. So natively the app is its own command line:
+## package; Android's, compiled as its core (-d:androidCore), the core, and natively `build android`, its Gradle
+## project; screenshots, natively `screenshot <platform> <folder>`. So natively the app is its own command line:
 ##
 ##   nim r src/main.nim build web
 ##
@@ -49,7 +50,8 @@ proc platforms*(): seq[Platform] = appPlatforms
   ## The app's platforms, in the order its `with` names them.
 
 proc current*(): Platform = currentPlatform
-  ## The platform this build is for: the web's in JavaScript, Apple's in its core, and natively the first.
+  ## The platform this build is for: the web's in JavaScript, Apple's or Android's in its core, and natively the
+  ## first.
 
 proc appThemes*(): Themes = chosenThemes
   ## The app's themes: the default, then the others it can switch to.
@@ -77,7 +79,7 @@ proc command*(a: App, name, args, about: string, run: proc (args: seq[string])) 
 proc run*(a: App) =
   ## Once every part is in: in JavaScript, what they start; natively, the command the command line names.
   for start in a.starts: start()
-  when not defined(js) and not defined(appleCore):
+  when not defined(js) and not defined(appleCore) and not defined(androidCore):
     let args = commandLineParams()
     for c in a.commands:
       let words = c.name.splitWhitespace

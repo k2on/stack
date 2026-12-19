@@ -1,6 +1,6 @@
 ## How a tool works a running app, on any platform: over HTTP, on localhost, to the app's fact server (in the
-## Apple app ui_platform_apple's fact_server.swift, in debug builds; on the web platform_web's browser.mjs, which
-## drives a headless browser showing the site).
+## Apple app ui_platform_apple's fact_server.swift, and in the Android app ui_platform_android's fact_server.kt, in
+## debug builds; on the web platform_web's browser.mjs, which drives a headless browser showing the site).
 ##
 ##   POST /                        facts, {"a": attribute, "v": value} or a list of them, applied as one message to
 ##                                 the app (entity 0, or "e"); its answer is the path shown. GET, the path alone.
@@ -14,7 +14,7 @@
 ##   GET /appearance/<name>        the app drawn dark, light or as the system is (system)
 ##
 ## An app can also be started with facts, applied before it draws anything (a driver's launch): in the Apple app
-## from STACK_FACTS, the same JSON.
+## from STACK_FACTS, the same JSON, and in the Android app from its intent's STACK_FACTS.
 ##
 ## Here a tool's side of it.
 import std/[httpclient, json, os, strutils, times, uri]

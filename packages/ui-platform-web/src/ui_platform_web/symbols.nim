@@ -19,7 +19,13 @@ const symbols* = [
   ("apple.logo", "0 0 16 19",
     "<path d=\"M8 5.5C6.8 5.5 5.9 4.9 4.6 4.9 2.6 4.9 1 6.6 1 9.4 1 13 3.4 17.6 5.3 17.6 6.3 17.6 6.8 17 8 17 " &
     "9.2 17 9.6 17.6 10.7 17.6 12.3 17.6 13.8 15.1 14.5 13.4 13.1 12.8 12.2 11.5 12.2 10 12.2 8.6 13 7.5 14.1 6.8 " &
-    "13.3 5.6 12 4.9 10.8 4.9 9.7 4.9 9 5.5 8 5.5ZM8.2 4.2C8.2 2.6 9.4 1.2 11 1 11.1 2.7 9.8 4.1 8.2 4.2Z\" fill=\"currentColor\" stroke=\"none\"/>")]
+    "13.3 5.6 12 4.9 10.8 4.9 9.7 4.9 9 5.5 8 5.5ZM8.2 4.2C8.2 2.6 9.4 1.2 11 1 11.1 2.7 9.8 4.1 8.2 4.2Z\" fill=\"currentColor\" stroke=\"none\"/>"),
+  # Android's robot's head: its antennae, its eyes cut out, filled, as Material's symbol is
+  ("android", "0 0 24 24",
+    "<path d=\"M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24c-2.86-1.21-6.08-1.21-8.94 0" &
+    "L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52Z" &
+    "M7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Z\" " &
+    "fill=\"currentColor\" fill-rule=\"evenodd\" stroke=\"none\"/>")]
 
 proc symbol*(name: string): tuple[viewBox, shapes: string] =
   ## The symbol's viewBox and shapes, or "" for a name the web doesn't draw.

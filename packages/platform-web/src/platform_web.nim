@@ -6,7 +6,7 @@
 import ui, ui_platform_web, router_platform_web
 import platform, app
 export platform
-when not defined(js) and not defined(appleCore):
+when not defined(js) and not defined(appleCore) and not defined(androidCore):
   import std/[os, osproc]
   import platform_web/driver
 
@@ -41,7 +41,7 @@ template use*(a: App, w: Web) =
   a.site = w.site
   when defined(js):
     a.starts.add proc () = start(a.router)
-  elif not defined(appleCore):
+  elif not defined(appleCore) and not defined(androidCore):
     a.command("build web", "", "its pages, into " & w.dir & (if w.kind == spa: ", with app.js" else: ""),
       proc (args: seq[string]) =
         if w.kind == spa:

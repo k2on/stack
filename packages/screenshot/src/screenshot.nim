@@ -10,7 +10,7 @@
 ## can throw a shadow over it, and on a phone the detail is pushed over the list); a window's with its split view's
 ## sidebar shown.
 import data, ui, router, platform, app
-when not defined(js) and not defined(appleCore):
+when not defined(js) and not defined(appleCore) and not defined(androidCore):
   import std/[os, parseopt, sequtils, strutils, tables]
   import screenshot/take
   export take
@@ -70,6 +70,6 @@ type Screenshots* = object
 proc screenshots*(appearances = @["light", "dark"]): Screenshots = Screenshots(appearances: appearances)
 
 template use*(a: App, s: Screenshots) =
-  when not defined(js) and not defined(appleCore):
+  when not defined(js) and not defined(appleCore) and not defined(androidCore):
     a.command("screenshot", "<platform> <folder> [--<option>:<value> ...]", "the screenshots its pages mark",
       proc (args: seq[string]) = screenshot(a.router, platforms(), args, s.appearances))

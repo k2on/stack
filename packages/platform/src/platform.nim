@@ -1,9 +1,9 @@
 ## What a platform is, for the tools and pages that work with every one without naming any: the code its views are
 ## written as, and the devices an app runs on there, each with its size and how a person works it, as plain data;
 ## how a view is written as its code; and, for a tool, how to build and start an app on its devices (its driver).
-## Each platform's own package says what it is (platform_apple's apple, platform_web's web), which compiles to
-## JavaScript too, so a page can list them, and has no driver there or in an app. How a tool reaches a running app
-## is platform/protocol; the screenshot package takes screenshots of one on each device.
+## Each platform's own package says what it is (platform_apple's apple, platform_android's android, platform_web's
+## web), which compiles to JavaScript too, so a page can list them, and has no driver there or in an app. How a tool
+## reaches a running app is platform/protocol; the screenshot package takes screenshots of one on each device.
 import std/tables
 import ui
 export tables
