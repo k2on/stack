@@ -27,4 +27,6 @@ proc node*(db: Db): Rule =
       label.draw(c, rect(r.x + pad, r.y, r.w - 2 * pad, r.h))
       if inList and path == ctx.selected: c.mark(r, {reverse})
       let i = c.hit(r, Hit(action: action, open: "Open", copy: @[("Copy path", path)]))
-      if c.highlighted(i): c.mark((if inList: rect(r.x + pad, r.y, r.w - 2 * pad, r.h) else: r), {underline}))
+      if c.highlighted(i):
+        let s = label.size((r.w - 2 * pad, r.h))
+        c.mark(rect(r.x + pad, r.y, min(s.w, r.w - 2 * pad), r.h), {underline}))
