@@ -16,16 +16,25 @@ template exportCore*(viewModel: untyped) =
   ## data to the root component's model, and core_highlight, for code blocks.
   ## They are exported with default visibility (dynlib), not hidden: Xcode merges a package's C target into one object
   ## first, which would make hidden symbols local, out of the app's reach.
-  var appCore = initCore(viewModel)
-  var viewBytes = binary(appCore.view)
-  var requestBytes: string
+  ## The core is made on the shell's first call, once the app has every part (see app's run), not as the module
+  ## loads, so its first view model is drawn from the whole app.
+  var appCore: Core[typeof(viewModel(default(Db)))]
+  var viewBytes, requestBytes: string
+  var started = false
+  proc startCore() =
+    if started: return
+    appCore = initCore(viewModel)
+    viewBytes = binary(appCore.view)
+    started = true
   proc coreUpdate(msg: pointer, len: csize_t, outLen: ptr csize_t): pointer {.exportc: "core_update", dynlib.} =
+    startCore()
     let requests = appCore.update(msg, int(len))
     if requests.renders: viewBytes = binary(appCore.view)
     requestBytes = binary(requests)
     outLen[] = csize_t(requestBytes.len)
     addr requestBytes[0]  # never empty: a list starts with its length
   proc coreView(len: ptr csize_t): pointer {.exportc: "core_view", dynlib.} =
+    startCore()
     len[] = csize_t(viewBytes.len)
     if viewBytes.len == 0: nil else: addr viewBytes[0]
   var highlighted: string
