@@ -37,10 +37,12 @@ type
 proc web*(site = "", kind = spa, dir = "build/web"): Web = Web(site: site, kind: kind, dir: dir)
 
 template use*(a: App, w: Web) =
-  a.register(webPlatform.withOptions({"site": w.dir}), defined(js))  # its driver serves this app's pages
+  # its driver serves this app's pages; in JavaScript, the app is the web's, unless it is the terminal's in a page
+  a.register(webPlatform.withOptions({"site": w.dir}), defined(js) and not defined(terminalApp))
   a.site = w.site
   when defined(js):
-    a.starts.add proc () = start(a.router)
+    when not defined(terminalApp):
+      a.starts.add proc () = start(a.router)
   elif not defined(appleCore):
     a.command("build web", "", "its pages, into " & w.dir & (if w.kind == spa: ", with app.js" else: ""),
       proc (args: seq[string]) =
