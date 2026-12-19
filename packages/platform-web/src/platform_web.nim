@@ -6,14 +6,14 @@
 import ui, ui_platform_web, router_platform_web
 import platform, app
 export platform
-when not defined(js) and not defined(appleCore):
+when stackApp == "":
   import std/[os, osproc]
   import platform_web/driver
 
   proc compileApp*(main, dir: string) =
     ## The app's main compiled with nim js, the Nim compiler this was built with, as dir/app.js.
     let command = quoteShellCommand([getCurrentCompilerExe(), "js", "--hints:off", "-d:release",
-                                     "-o:" & dir / "app.js", main])
+                                     "-d:stackApp=web", "-o:" & dir / "app.js", main])
     if execCmd(command) != 0: quit "failed: " & command
 
 const browser* = Device(id: "browser", name: "Browser", size: (1000, 500), compact: false, inputs: {cursor, keyboard})
@@ -37,13 +37,11 @@ type
 proc web*(site = "", kind = spa, dir = "build/web"): Web = Web(site: site, kind: kind, dir: dir)
 
 template use*(a: App, w: Web) =
-  # its driver serves this app's pages; in JavaScript, the app is the web's, unless it is the terminal's in a page
-  a.register(webPlatform.withOptions({"site": w.dir}), defined(js) and not defined(terminalApp))
+  a.register(webPlatform.withOptions({"site": w.dir}))  # its driver serves this app's pages
   a.site = w.site
-  when defined(js):
-    when not defined(terminalApp):
-      a.starts.add proc () = start(a.router)
-  elif not defined(appleCore):
+  when stackApp == "web":
+    a.starts.add proc () = start(a.router)
+  elif stackApp == "":
     a.command("build web", "", "its pages, into " & w.dir & (if w.kind == spa: ", with app.js" else: ""),
       proc (args: seq[string]) =
         if w.kind == spa:

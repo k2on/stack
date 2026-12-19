@@ -1,12 +1,12 @@
 ## The terminal's platform: views drawn in a terminal's cells, by router_platform_terminal's rules (ui's primitives
 ## and the router's). As part of an app (see app): terminal(dir, web), which compiled as the terminal's app
-## (-d:terminalApp) runs it, and natively is the command `build terminal`: the app for a terminal, a program of its
+## (-d:stackApp=terminal) runs it, and natively is the command `build terminal`: the app for a terminal, a program of its
 ## own, and the same in a web page, xterm.js running its app.js. Its devices are the page's, in a browser, which a
 ## tool's driver (platform_terminal/driver, the web's) takes screenshots in; an app has no driver.
 import data, ui, router_platform_terminal, ui_platform_terminal
 import platform, app
 export platform
-when not defined(js) and not defined(appleCore) and not defined(terminalApp):
+when stackApp == "":
   import std/[os, osproc, strutils]
   import platform_terminal/[driver, page]
 
@@ -22,7 +22,7 @@ when not defined(js) and not defined(appleCore) and not defined(terminalApp):
     if program == "": program = "app"
     proc compile(backend, output: string) =
       let command = quoteShellCommand([getCurrentCompilerExe(), backend, "--hints:off", "-d:release",
-                                       "-d:terminalApp", "-o:" & output, main])
+                                       "-d:stackApp=terminal", "-o:" & output, main])
       if execCmd(command) != 0: quit "failed: " & command
     if which in ["all", "native"]:
       createDir(dir)
@@ -58,9 +58,9 @@ proc terminal*(dir = "build/terminal", web = ""): Terminal =
 
 template use*(a: App, t: Terminal) =
   # its driver shows this app's page
-  a.register(terminalPlatform.withOptions({"site": t.web}), defined(terminalApp))
-  when defined(terminalApp):
+  a.register(terminalPlatform.withOptions({"site": t.web}))
+  when stackApp == "terminal":
     a.starts.add proc () = start(a.router)
-  elif not defined(js) and not defined(appleCore):
+  elif stackApp == "":
     a.command("build terminal", "[native|web]", "the app for a terminal, into " & t.dir & ", and in a page, into " &
               t.web, proc (args: seq[string]) = buildTerminal(a.main, a.name, t.dir, t.web, args))

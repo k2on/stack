@@ -47,7 +47,7 @@ proc swiftApp*(shapes: openArray[Shape], pageTypes: openArray[string], hasLayout
 proc writePackage*(dir, name, library, main: string) =
   ## A Swift package for any Apple platform, in dir: the library <name>UI, with CoreView, for an app of any
   ## platform to show in its window; an executable, <name>, that does (swift run, on a Mac); and NimCore, the app's
-  ## Nim core as C, which Swift builds for whatever it targets. main is the app's Nim file, built with -d:appleCore
+  ## Nim core as C, which Swift builds for whatever it targets. main is the app's Nim file, built with -d:stackApp=apple
   ## so it exports its core (exportCore), and with any flags in STACK_CORE_FLAGS, split at spaces, as
   ## -d:screenshotBranch=http://localhost:8792/ for a preview.
   let core = dir / "Sources" / "NimCore"
@@ -58,7 +58,7 @@ proc writePackage*(dir, name, library, main: string) =
   let cache = dir / ".nimcache"
   removeDir(cache)
   if execShellCmd(quoteShellCommand(@[nim, "c", "--compileOnly", "--hints:off", "--app:staticlib", "--noMain",
-      "-d:release", "-d:appleCore", "--os:macosx", "--cpu:arm64", "--nimcache:" & cache] &
+      "-d:release", "-d:stackApp=apple", "--os:macosx", "--cpu:arm64", "--nimcache:" & cache] &
       getEnv("STACK_CORE_FLAGS").splitWhitespace & @[main])) != 0:
     raise newException(OSError, "couldn't compile the core: " & main)
   for f in walkFiles(cache / "*.c"): copyFile(f, core / f.extractFilename.replace("@", "_"))

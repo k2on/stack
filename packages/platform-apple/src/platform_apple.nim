@@ -1,11 +1,12 @@
 ## Apple's platform: views as SwiftUI, drawn by router_platform_apple's rules (ui's primitives and the router's), on
-## a Mac and an iPhone. As part of an app (see app): apple(bundle), which compiled as its core (-d:appleCore) exports the
-## core, and natively is the command `build apple`, its Swift package, which builds the core from the app's main.
+## a Mac and an iPhone. As part of an app (see app): apple(bundle), which compiled as its core (-d:stackApp=apple)
+## exports the core, and natively is the command `build apple`, its Swift package, which builds the core from the
+## app's main.
 ## Its driver, for tools, is platform_apple/driver; an app (JavaScript, or an Apple app's core) has none.
 import ui, router_platform_apple, ui_platform_apple
 import platform, app
 export platform
-when not defined(js) and not defined(appleCore):
+when stackApp == "":
   import platform_apple/driver
 
 const
@@ -32,10 +33,9 @@ proc apple*(bundle: string, dir = "build/apple"): Apple = Apple(bundle: bundle, 
 
 template use*(a: App, p: Apple) =
   # its driver builds this app: its package, named after it, with its bundle id
-  a.register(applePlatform.withOptions({"name": a.name, "bundle": p.bundle, "package": p.dir}),
-             defined(appleCore))
-  when defined(appleCore):
+  a.register(applePlatform.withOptions({"name": a.name, "bundle": p.bundle, "package": p.dir}))
+  when stackApp == "apple":
     exportApp(a.router)
-  elif not defined(js):
+  elif stackApp == "":
     a.command("build apple", "", "its Swift package, into " & p.dir, proc (args: seq[string]) =
       writeApp(a.router, p.dir, a.themes, title = a.name, site = a.site, main = a.main))
