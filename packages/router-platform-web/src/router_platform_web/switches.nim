@@ -86,12 +86,12 @@ proc spelled(props: seq[(string, PropValue)]): string = $props.mapIt((it[0], $it
   ## The props as text, each value as a class spells it.
 
 proc shape(v: View): string =
-  ## What two views must share to be merged as one: all but their modifiers' values, except a title's, a frame's or
-  ## a toolbar's, which are drawn as more than a class.
+  ## What two views must share to be merged as one: all but their modifiers' values, except a title's and a box's
+  ## (a frame's, a toolbar's), which are drawn as more than a class.
   result = v.kind & spelled(v.props) & "|" & $v.children.len
   for m in v.modifiers:
     result.add "|" & m.name & ":" & $m.children.len
-    if m.name in ["navigationTitle", "frame", "toolbar"]: result.add spelled(m.props)
+    if m.name == "navigationTitle" or isBox(m): result.add spelled(m.props)
 
 proc condition(m: Merge, states: seq[int]): string =
   ## A :root selector matching in the states given and only them: a :has() for each control they don't leave free,

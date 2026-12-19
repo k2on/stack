@@ -9,6 +9,9 @@ proc escapeAttribute*(s: string): string = escapeHtml(s).replace("\"", "&quot;")
 
 type
   Render* = proc (view: View): string
+  Box* = tuple[classes: seq[string], before: string]
+    ## What a modifier that is a box of its own around its view (a frame, a toolbar) draws: the box's classes of
+    ## its own, before the classes of it and the modifiers after it, and the HTML in it before the view.
     ## The HTML for a view inside the one being drawn.
   Html* = proc (view: View, render: Render): string
     ## The HTML for a view, given how to draw the views inside it.

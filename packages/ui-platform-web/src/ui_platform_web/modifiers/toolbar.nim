@@ -1,8 +1,17 @@
 ## .toolbar(items...): a bar above the view with the title of what it shows (navigationTitle) at the leading end
 ## and the items at the trailing end, the two taking the room they're given, as a Mac's title bar and window do
-## (see render). A theme styles the bar (toolbar) and the title (toolbar.title), see ui's PartStyle.
+## (its `box`). A theme styles the bar (toolbar) and the title (toolbar.title), see ui's PartStyle.
+import std/[sequtils, strutils]
 import ui
 import ../base
+
+proc box*(m: Modifier, inside: View, render: Render): Box =
+  ## A div of its own around the view, its bar first: the title of what it's around, leading, as a Mac's title bar
+  ## has, then its items.
+  let title = navigationTitle(inside)
+  (@[], "<div class=\"toolbarItems\">" &
+          (if title == "": "" else: "<span class=\"navigationTitle\">" & escapeHtml(title) & "</span>") &
+          m.children.mapIt(render(it)).join("") & "</div>")
 
 proc css*(): Css = @[]
 
