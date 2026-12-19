@@ -30,16 +30,16 @@ proc swiftTokens(t: Theme): string =
     "[" & toSeq(ColorRole).mapIt(if p.colorOf(it) == "": "nil" else: "0x" & toHex(rgb(p.colorOf(it)), 6)).join(", ") & "]"
   var typography: seq[string]
   for style in TextStyle:
-    if t.typography.anyIt(it[0] == style):
+    if t.tokens.typography.anyIt(it[0] == style):
       let tok = t.typeToken(style)
       let size = if tok.size > 0: tok.size elif tok.face != "": pointSize(style) else: 0
       typography.add "." & $style & ": (face: " & swiftString(tok.face) & ", size: " & $size & ", weight: " &
         $tok.weight & ")"
   "ThemeTokens(\n" &
-    "            light: " & colors(t.light) & ",\n" &
-    "            dark: " & colors(t.dark) & ",\n" &
+    "            light: " & colors(t.tokens.light) & ",\n" &
+    "            dark: " & colors(t.tokens.dark) & ",\n" &
     "            colorScheme: " & (if t.followsSystem: "nil" elif t.isDark: ".dark" else: ".light") & ",\n" &
-    "            design: " & (if t.design.isSome: swiftDesign(t.design.get) else: "nil") & ",\n" &
+    "            design: " & (if t.tokens.design.isSome: swiftDesign(t.tokens.design.get) else: "nil") & ",\n" &
     "            typography: [" & (if typography.len == 0: ":" else: typography.join(", ")) & "])"
 
 proc swiftTheme*(themes: Themes): string =
