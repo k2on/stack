@@ -20,7 +20,7 @@ template exportApp*(appRouter: Router) =
   ## Exports the core (see ui_platform_apple's exportCore) for the app: its view model is the screen, as the router
   ## encodes it.
   let theRouter = appRouter
-  proc appScreen(db: Db): Encoded = Encoded(theRouter.screen(db))
+  proc appScreen(db: Db): Encoded = Encoded(theRouter.encodedScreen(db))
   exportCore(appScreen)
 
 when not defined(js):
@@ -29,7 +29,7 @@ when not defined(js):
     for c in title:
       if c in {'a'..'z', 'A'..'Z', '0'..'9'}: name.add c
     if name == "" or name[0] in {'0'..'9'}: name = "App" & name
-    writePackage(dir, name, swiftApp(router.shapes, router.pageTypes, router.hasLayout, theme,
+    writePackage(dir, name, swiftApp(router.shapes, router.pageTypes, router.layout.typeName, theme,
       rules, ui_platform_apple.modifiers, [support, routerSupport,
       "/// The app's site, which relative URLs, as an image's source, are on: as on the web, where a page's are its site's.\n" &
       "let appSite: URL? = " & (if site == "": "nil" else: "URL(string: " & swiftString(site) & ")") & "\n"]), main)

@@ -4,7 +4,7 @@
 import std/[os, sequtils, strutils]
 import ui, ui_platform_apple
 
-proc swiftApp*(shapes: openArray[Shape], pageTypes: openArray[string], hasLayout: bool, theme: Themes,
+proc swiftApp*(shapes: openArray[Shape], pageTypes: openArray[string], layout: string, theme: Themes,
                rules: openArray[SwiftRule], mods: openArray[SwiftModifier],
                support: openArray[string] = [support]): string =
   ## One Swift file for an app whose core gives the screen as the router encodes it (see router's Router.screen):
@@ -15,11 +15,11 @@ proc swiftApp*(shapes: openArray[Shape], pageTypes: openArray[string], hasLayout
   # the screen: the layout's model, then which page and its model
   result.add "/// The view model the core gives: the screen, the path shown, a split view's columns and its column on a phone, the layout's model and the\n/// page.\n" &
     "struct Model {\n    let path: String\n    let columns: String\n    let compact: String\n"
-  if hasLayout: result.add "    let layout: LayoutModel\n"
+  if layout != "": result.add "    let layout: " & layout & "Model\n"
   result.add "    let page: Page\n\n    enum Page {\n"
   for i, t in pageTypes: result.add "        case page" & $i & "(" & t & "Model)\n"
   result.add "        case missing\n    }\n\n    init(_ r: inout Reader) {\n        path = r.string()\n        columns = r.string()\n        compact = r.string()\n"
-  if hasLayout: result.add "        layout = LayoutModel(&r)\n"
+  if layout != "": result.add "        layout = " & layout & "Model(&r)\n"
   result.add "        switch r.varint() {\n"
   for i, t in pageTypes: result.add "        case " & $i & ": page = .page" & $i & "(" & t & "Model(&r))\n"
   result.add "        default: page = .missing\n        }\n    }\n}\n\n"
@@ -28,7 +28,7 @@ proc swiftApp*(shapes: openArray[Shape], pageTypes: openArray[string], hasLayout
     "    var body: some View {\n        switch page {\n"
   for i, t in pageTypes: result.add "        case .page" & $i & "(let m): " & t & "View(model: m)\n"
   result.add "        case .missing: Text(\"No page at \" + core.model.path)\n        }\n    }\n}\n\n"
-  let screen = if hasLayout: "LayoutView(model: core.model.layout) { PageView(page: core.model.page) }"
+  let screen = if layout != "": layout & "View(model: core.model.layout) { PageView(page: core.model.page) }"
                else: "PageView(page: core.model.page)"
   result.add "/// The app's root: the core's screen, drawn as it changes. Put it in a window: WindowGroup { CoreView() }.\n" &
     "public struct CoreView: View {\n    @State private var core = Core()\n\n    public init() {}\n\n" &

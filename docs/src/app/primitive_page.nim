@@ -59,11 +59,7 @@ proc screenshot(id, language, device: string): ExampleScreenshot =
           if s.compact == d.compact: return s
   if all.len > 0: all[0] else: ("", "", "", "", false)
 
-proc staticParams*(): seq[string] =
-  ## A page for each of ui's primitives, at /name.
-  for p in primitives: result.add p.name
-
-proc page*(db: Db, component: string): View =
+proc primitivePage*(db: Db, component: string): View {.component.} =
   ## The primitive's name and doc, then, as shadcn's docs show a component, each example in a box of its own, all
   ## boxes the same shape, and its code in the language the picker above them chooses, under it, on a faint tint,
   ## as shadcn's, a line between them and around both. In the box the

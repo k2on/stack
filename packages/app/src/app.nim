@@ -1,8 +1,7 @@
 ## An app, and what it is made of, in one list, in its main file:
 ##
-##   routePages("app")
 ##   app("Stack").with(
-##     router(),
+##     router(pages, layout),   # the app's pages, as values (see router)
 ##     themes(mono),
 ##     web(site = "https://example.com/", kind = spa),
 ##     apple(bundle = "com.example.app"),

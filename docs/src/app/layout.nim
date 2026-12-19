@@ -1,6 +1,6 @@
 import std/strutils
 import data, router, ui, app
-import ../[routes, examples]
+import ../examples
 
 # Which of the app's themes is in use (see main.nim): app state, in the data like the path.
 schema "docs":
@@ -8,7 +8,7 @@ schema "docs":
 
 proc selectedTheme*(db: Db): string = db.latest(chosenTheme, "")
 
-proc layout*(db: Db, page: View): View =
+proc layout*(db: Db, page: View): View {.component.} =
   ## Every page: a sidebar of the primitives, ui's and the router's, beside the page, with a picker of the app's
   ## themes in the page's toolbar (a column's, as SwiftUI wants it, so iOS shows it in the page's navigation bar), in
   ## the theme the data names. An example's window (app/[window].nim) is the page alone, as the window's whole view.
