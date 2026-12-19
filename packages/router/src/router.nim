@@ -192,23 +192,16 @@ macro pageModule*(file: static string): untyped =
     if st.kind in {nnkImportStmt, nnkFromStmt, nnkImportExceptStmt}: result.add st
   result.add newCall(bindSym"pageBody", newLit(file))
 
-proc bound(n: NimNode): NimNode =
-  ## The generated code with the router's own names bound here, so the module that calls routePages needn't import
-  ## them: every one but a member's (m.page) or a field's.
-  let own = {"Router": bindSym"Router", "Page": bindSym"Page", "View": bindSym"View", "Db": bindSym"Db",
-             "Layout": bindSym"Layout", "page": bindSym"page", "routerOf": bindSym"router", "current": bindSym"current", "drawn": bindSym"drawn",
-             "columns": bindSym"columns", "compact": bindSym"compact", "putString": bindSym"putString",
-             "putVarint": bindSym"putVarint", "putBinary": bindSym"putBinary", "allShapes": bindSym"allShapes"}
-  proc walk(n: NimNode): NimNode =
-    if n.kind == nnkIdent:
-      for (name, sym) in own:
-        if n.eqIdent(name): return sym
-      return n
-    result = n
-    for i in 0 ..< n.len:
-      if n.kind == nnkDotExpr and i == 1: continue
-      result[i] = walk(n[i])
-  walk(n)
+proc screenHead*(db: Db): tuple[path, columns, compact: string] = (current(db), columns(db), compact(db))
+  ## What a screen starts with, for platforms that draw each page natively: the path shown, and a split view's
+  ## columns shown and its column where it has room for one.
+
+proc member(module: string, name: string): NimNode = newDotExpr(ident(module), ident(name))
+  ## module.name: a page module's proc, by name, left for the module to resolve.
+
+proc whenCompiles(call, otherwise: NimNode): NimNode =
+  ## when compiles(call): call else: otherwise, for a page that may or may not take the data.
+  nnkWhenStmt.newTree(nnkElifBranch.newTree(newCall(ident"compiles", call), call), nnkElse.newTree(otherwise))
 
 macro routePages*(dir: untyped): untyped =
   ## Imports every page as <name>Page, each dynamic page as <param>Page, and layout.nim, if there is one, as
@@ -245,40 +238,71 @@ macro routePages*(dir: untyped): untyped =
         # the page with the data if it takes it
         nnkWhenStmt.newTree(nnkElifBranch.newTree(newCall(ident"compiles", newCall(page, ident"db")), newCall(page, ident"db")),
                             nnkElse.newTree(newCall(page))))))
-  var code = "proc router*(): Router =\n  var pages: seq[Page]\n"  # after the imports, so allShapes has the pages'
-
+  # router(): every page, then the screen, for platforms that draw each page natively: the screen's head, the
+  # layout's model, the page's index in pageTypes and its model. After the imports, so allShapes has the pages'.
+  let (pages, db, value, at, bytes) = (ident"pages", ident"db", ident"value", ident"at", ident"result")
+  let (View, Db, Page) = (bindSym"View", bindSym"Db", bindSym"Page")
+  var body = newStmtList(quote do:
+    var `pages`: seq[`Page`])
   if names.len > 0:
-    code.add "  proc routeView(r: Route): proc (db: Db): View = (proc (db: Db): View = view(r, db))\n" &
-             "  for r in allRoutes: pages.add page(path(r), routeView(r))\n"
+    let (viewOf, route, path, allRoutes) = (ident"view", ident"Route", ident"path", ident"allRoutes")
+    # each page's view made by a proc of its own, so each closure has its own route, not the loop's
+    body.add quote do:
+      proc routeView(r: `route`): proc (`db`: `Db`): `View` = (proc (`db`: `Db`): `View` = `viewOf`(r, `db`))
+      for r in `allRoutes`: `pages`.add page(`path`(r), routeView(r))
   for param in dynamic:
     # a page for each value, showing that one
     let m = param & "Page"
-    code.add "  proc " & param & "View(value: string): proc (db: Db): View =\n" &
-             "    result = proc (db: Db): View =\n" &
-             "      when compiles(" & m & ".page(db, value)): " & m & ".page(db, value) else: " & m & ".page(value)\n" &
-             "  for value in " & m & ".staticParams(): pages.add page(\"/\" & value, " & param & "View(value))\n"
-  # the screen, for platforms that draw each page natively: the layout's model, the page's index, its model
+    let shown = whenCompiles(newCall(member(m, "page"), db, value), newCall(member(m, "page"), value))
+    let staticParams = newCall(member(m, "staticParams"))
+    let viewOf = ident(param & "View")
+    body.add quote do:
+      proc `viewOf`(`value`: string): proc (`db`: `Db`): `View` = (proc (`db`: `Db`): `View` = `shown`)
+      for v in `staticParams`: `pages`.add page("/" & v, `viewOf`(v))
+  var screen = newStmtList(quote do:
+    let `at` = drawn(`db`)
+    putBinary(`bytes`, screenHead(`db`)))
+  if hasLayout: screen.add newCall(bindSym"putBinary", bytes, newCall(member("appLayout", "layoutModel"), db))
   var pageTypes: seq[string]
-  code.add "  result = routerOf(pages" & (if hasLayout: ", appLayout.layout" else: "") & ")\n" &
-           "  result.screen = proc (db: Db): string =\n" &
-           "    let at = drawn(db)\n    putString(result, current(db))\n    putString(result, columns(db))\n    putString(result, compact(db))\n" &
-           (if hasLayout: "    putBinary(result, appLayout.layoutModel(db))\n" else: "")
   for name in names:
     let m = name & "Page"
-    code.add "    if at == " & newLit(pathOf(name)).repr & ":\n      putVarint(result, " & $pageTypes.len & ")\n" &
-             "      when compiles(" & m & ".pageModel(db)): putBinary(result, " & m & ".pageModel(db))\n" &
-             "      else: putBinary(result, " & m & ".pageModel())\n      return\n"
+    let (index, path) = (newLit(pageTypes.len), newLit(pathOf(name)))
+    let model = whenCompiles(newCall(bindSym"putBinary", bytes, newCall(member(m, "pageModel"), db)),
+                             newCall(bindSym"putBinary", bytes, newCall(member(m, "pageModel"))))
+    screen.add quote do:
+      if `at` == `path`:
+        putVarint(`bytes`, `index`)
+        `model`
+        return
     pageTypes.add pageType(name)
   for param in dynamic:
     let m = param & "Page"
-    code.add "    for value in " & m & ".staticParams():\n      if at == \"/\" & value:\n" &
-             "        putVarint(result, " & $pageTypes.len & ")\n" &
-             "        when compiles(" & m & ".pageModel(db, value)): putBinary(result, " & m & ".pageModel(db, value))\n" &
-             "        else: putBinary(result, " & m & ".pageModel(value))\n        return\n"
+    let index = newLit(pageTypes.len)
+    let staticParams = newCall(member(m, "staticParams"))
+    let model = whenCompiles(newCall(bindSym"putBinary", bytes, newCall(member(m, "pageModel"), db, value)),
+                             newCall(bindSym"putBinary", bytes, newCall(member(m, "pageModel"), value)))
+    screen.add quote do:
+      for `value` in `staticParams`:
+        if `at` == "/" & `value`:
+          putVarint(`bytes`, `index`)
+          `model`
+          return
     pageTypes.add pageType(param)
-  code.add "    putVarint(result, " & $pageTypes.len & ")\n" &
-           "  result.pageTypes = " & newLit(pageTypes).repr & "\n" &
-           "  result.hasLayout = " & $hasLayout & "\n" &
-           "  result.shapes = allShapes()\n" &
-           "proc router*(layout: Layout): Router =\n  result = router()\n  result.layout = layout"
-  result.add bound(parseStmt(code))
+  let none = newLit(pageTypes.len)
+  screen.add quote do:
+    putVarint(`bytes`, `none`)
+  let made = if hasLayout: newCall(bindSym"router", pages, member("appLayout", "layout"))
+             else: newCall(bindSym"router", pages)
+  let (types, layoutGiven) = (newLit(pageTypes), newLit(hasLayout))
+  body.add quote do:
+    result = `made`
+    result.screen = proc (`db`: `Db`): string = `screen`
+    result.pageTypes = `types`
+    result.hasLayout = `layoutGiven`
+    result.shapes = allShapes()
+  let (routerT, routerId) = (bindSym"Router", ident"router")
+  result.add newProc(postfix(routerId, "*"), [routerT], body)
+  result.add quote do:
+    proc `routerId`*(layout: Layout): `routerT` =
+      result = `routerId`()
+      result.layout = layout
