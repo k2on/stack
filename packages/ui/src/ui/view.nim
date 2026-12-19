@@ -71,6 +71,22 @@ func `$`*(p: PropValue): string =
   of pvBool: $p.flag
   of pvEnum: p.value
 
+runnableExamples:
+  import std/options
+  import ui
+  # each primitive and modifier has a record of its props, read from a view: a typed view of its PropValues
+  let v = vstack(alignment = leading, text("A")).frame(maxWidth = infinity, alignment = topLeading)
+  doAssert vstackProps(v) == VstackProps(alignment: some(HorizontalAlignment.leading), spacing: none(int))
+  doAssert frameProps(v.modifiers[0]).maxWidth == some(infinity)
+  doAssert frameProps(v.modifiers[0]).maxHeight.isNone  # left out: absent, not 0 or ""
+  doAssert v.intOf("spacing", 8) == 8 and not v.has("spacing")
+  # a prop of the wrong type doesn't compile
+  doAssert compiles(vstack(spacing = 4))
+  doAssert not compiles(vstack(spacing = "x"))
+  doAssert not compiles(text("A").frame(alignment = 3))
+  doAssert not compiles(text("A").font(leading))
+  doAssert not compiles(image("a.png", 1))
+
 func textValue*(s: string): PropValue = PropValue(kind: pvText, text: s)
 func intValue*(n: int): PropValue = PropValue(kind: pvInt, number: n)
 func boolValue*(b: bool): PropValue = PropValue(kind: pvBool, flag: b)
@@ -117,6 +133,16 @@ proc getModifier*(v: View, name: string): Option[Modifier] =
   ## The view's last modifier of this name, if it has one.
   for m in v.modifiers:
     if m.name == name: result = some(m)
+
+proc fromProp*(p: PropValue, T: typedesc[string]): string = (if p.kind == pvText: p.text else: "")
+proc fromProp*(p: PropValue, T: typedesc[int]): int = (if p.kind == pvInt: p.number else: 0)
+proc fromProp*(p: PropValue, T: typedesc[bool]): bool = p.kind == pvBool and p.flag
+proc fromProp*[E: enum](p: PropValue, T: typedesc[E]): E =
+  ## A prop as its param's type: an enum from its value's name, the first value for none.
+  if p.kind == pvEnum: parseEnum[E](p.value) else: E.low
+proc optionalProp*[T](p: PropValue): Option[T] =
+  ## An optional prop as its param's type, none if it wasn't given.
+  if p.kind == pvAbsent: none(T) else: some(fromProp(p, T))
 
 proc toProp*(s: string): string = s
 proc intProp*(value: int): string = (if value == int.high: "infinity" else: $value)
@@ -307,6 +333,36 @@ proc parseParams(head: NimNode, what: string): NimNode {.compileTime.} =
       seen = pk
     result.add nnkTupleConstr.newTree(newLit(p[0].strVal), newLit(ord(pk)), newLit(typ), newLit(optional))
 
+proc capital(s: string): string = s[0].toUpperAscii & s[1 .. ^1]
+
+proc propsRecord(name: string, params: NimNode): NimNode =
+  ## The typed record of a primitive's or a modifier's props, and the proc that reads it from a view: for
+  ## frame(maxWidth: Option[int], ...), `type FrameProps* = object maxWidth*: Option[int] ...` and
+  ## `proc frameProps*(v: View | Modifier): FrameProps`. The view keeps its props as PropValues, the form every
+  ## platform walks alike; the record is a typed view of them, for code that reads one primitive's.
+  let typ = ident(capital(name) & "Props")
+  let v = ident"v"
+  var fields = nnkRecList.newTree()
+  var body = newStmtList()
+  for p in params:
+    if ParamKind(p[1].intVal) != pkProp: continue
+    let field = ident(p[0].strVal)
+    let t = ident(p[2].strVal)
+    let value = newCall(bindSym"propValue", v, newLit(p[0].strVal))
+    if p[3].boolVal:
+      fields.add newIdentDefs(postfix(field, "*"), nnkBracketExpr.newTree(bindSym"Option", t))
+      body.add newAssignment(newDotExpr(ident"result", field),
+                             newCall(nnkBracketExpr.newTree(bindSym"optionalProp", t), value))
+    else:
+      fields.add newIdentDefs(postfix(field, "*"), t)
+      body.add newAssignment(newDotExpr(ident"result", field), newCall(bindSym"fromProp", value, t))
+  if body.len == 0: body.add nnkDiscardStmt.newTree(newEmptyNode())
+  result = newStmtList(
+    nnkTypeSection.newTree(nnkTypeDef.newTree(postfix(typ, "*"), newEmptyNode(),
+      nnkObjectTy.newTree(newEmptyNode(), newEmptyNode(), fields))),
+    newProc(postfix(ident(name & "Props"), "*"),
+            [typ, newIdentDefs(v, infix(bindSym"View", "|", bindSym"Modifier"))], body))
+
 proc forwarder(name: string, params: seq[NimNode], build: NimNode): NimNode =
   ## macro name*(<params>): untyped = build(name, <the call, rebuilt>)
   let call = ident"call"
@@ -342,6 +398,7 @@ macro primitive*(head: untyped, typ: untyped = nil): untyped =
       result.add nnkConverterDef.newTree(postfix(ident("to" & t.strVal & "View"), "*"), newEmptyNode(), newEmptyNode(),
         nnkFormalParams.newTree(bindSym"View", newIdentDefs(ident"view", ident(t.strVal))), newEmptyNode(),
         newEmptyNode(), newStmtList(newCall(bindSym"View", ident"view")))
+  result.add propsRecord(name, params)
   result.add forwarder(name, @[newIdentDefs(ident"args", nnkBracketExpr.newTree(ident"varargs", ident"untyped"))],
                        bindSym"buildView")
 
@@ -397,8 +454,9 @@ macro modifier*(head: untyped): untyped =
   let name = head[0].strVal
   if target != "View": types[name] = newLit(target)
   modifiers[name] = params
-  forwarder(name, @[newIdentDefs(ident"args", nnkBracketExpr.newTree(ident"varargs", ident"untyped"))],
-            bindSym"buildModified")
+  newStmtList(propsRecord(name, params),
+    forwarder(name, @[newIdentDefs(ident"args", nnkBracketExpr.newTree(ident"varargs", ident"untyped"))],
+              bindSym"buildModified"))
 
 macro inherited*(decl: untyped): untyped =
   ## inherited modifier View.name(...): a modifier that applies to everything inside the view too.

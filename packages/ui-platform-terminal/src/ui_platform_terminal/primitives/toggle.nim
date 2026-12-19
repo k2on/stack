@@ -1,17 +1,18 @@
 ## toggle(label, selection, value, on, off): a box, [x] while it's on, before its label; or, with
 ## .toggleStyle(button), its label in brackets, in reverse video while it's on. Clicking it, or Enter or Space while
 ## it's focused, sets its selection to off while it's on, else on ("true" and "false" unless it says).
+import std/options
 import ui
 import ../[cells, layout]
 
 proc node*(view: View, ctx: Ctx, build: Build): Node =
-  let on = view.textOf("on", "true")
-  let off = view.textOf("off", "false")
-  let isOn = view.textOf("value") == on
+  let p = toggleProps(view)
+  let (on, off) = (p.on.get("true"), p.off.get("false"))
+  let isOn = p.value.get("") == on
   let asButton = ctx.toggleStyle == "button"
   let label = build(view.children[0], ctx)
-  let action = if not view.has("selection"): Action()
-               else: Action(kind: setValue, selection: view.textOf("selection"), value: if isOn: off else: on)
+  let action = if p.selection.isNone: Action()
+               else: Action(kind: setValue, selection: p.selection.get, value: if isOn: off else: on)
   let (before, after) = if asButton: (2, 2) else: (4, 0)
   result = Node()
   result.measure = proc (o: Offer): Size =

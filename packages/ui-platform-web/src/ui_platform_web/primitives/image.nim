@@ -4,7 +4,7 @@
 ## fill it fills its room, as object-fit cover, the part kept by its alignment (object-position). With dark, a
 ## <picture> whose dark source the browser shows when the system is dark (prefers-color-scheme), laid out as the
 ## <img> alone (display: contents).
-import std/strutils
+import std/[options, strutils]
 import ui
 import ../common
 
@@ -22,13 +22,14 @@ proc srcset(source: string): string =
 
 proc html*(view: View, render: Render): string =
   ## A source with a density is only in srcset: as src it would be a 1x candidate too, which a 1x screen chooses.
-  let source = view.textOf("source")
-  let at = if density(source) == "": " src=\"" & escapeAttribute(source) & "\"" else: " srcset=\"" & srcset(source) & "\""
-  let fill = if view.enumOf("contentMode") == "fill": " fill fill-" & view.enumOf("alignment", "center") else: ""
-  result = "<img" & at & " alt=\"" & escapeAttribute(view.textOf("label")) & "\"" & attributes(view, "image" & fill) & ">"
-  if view.has("dark"):
+  let p = imageProps(view)
+  let at = if density(p.source) == "": " src=\"" & escapeAttribute(p.source) & "\""
+           else: " srcset=\"" & srcset(p.source) & "\""
+  let fill = if p.contentMode == some(ContentMode.fill): " fill fill-" & $p.alignment.get(Alignment.center) else: ""
+  result = "<img" & at & " alt=\"" & escapeAttribute(p.label) & "\"" & attributes(view, "image" & fill) & ">"
+  if p.dark.isSome:
     result = "<picture style=\"display: contents\"><source media=\"(prefers-color-scheme: dark)\" srcset=\"" &
-             srcset(view.textOf("dark")) & "\">" & result & "</picture>"
+             srcset(p.dark.get) & "\">" & result & "</picture>"
 
 const positions = [("topLeading", "left top"), ("top", "top"), ("topTrailing", "right top"), ("leading", "left"),
                    ("center", "center"), ("trailing", "right"), ("bottomLeading", "left bottom"), ("bottom", "bottom"),

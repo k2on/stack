@@ -4,7 +4,8 @@ import ui
 import ../layout
 
 proc wrap*(m: Modifier, inner: Node, ctx: Ctx, build: Build, view: View): Node =
-  let (w, h) = (max(m.intOf("width", 1), 1), max(m.intOf("height", 1), 1))
+  let p = aspectRatioProps(m)
+  let (w, h) = (max(p.width, 1), max(p.height, 1))
   proc fit(o: Offer): Size =
     # columns per row: 2 * w / h
     let wide = if o.w >= 0: o.w else: inner.size(o).w

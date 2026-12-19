@@ -1,19 +1,20 @@
 ## .frame(maxWidth, maxHeight, alignment): a box of its own around the view, as SwiftUI's: up to maxWidth's points
 ## wide as columns and maxHeight's as rows, that size where there's room, or all the room there is with infinity,
 ## with the view placed in it by alignment, centered by default.
+import std/options
 import ui
 import ../layout
 
-proc limit(m: Modifier, prop: string, vertical: bool): int =
+proc limit(size: Option[int], vertical: bool): int =
   ## -1 for none, int.high for infinity, else the cells.
-  if not m.has(prop): -1
-  elif m.intOf(prop) == int.high: int.high
-  else: cells(m.intOf(prop), vertical)
+  if size.isNone: -1
+  elif size.get == int.high: int.high
+  else: cells(size.get, vertical)
 
 proc wrap*(m: Modifier, inner: Node, ctx: Ctx, build: Build, view: View): Node =
-  let maxW = m.limit("maxWidth", false)
-  let maxH = m.limit("maxHeight", true)
-  let alignment = m.enumOf("alignment", "center")
+  let f = frameProps(m)
+  let (maxW, maxH) = (limit(f.maxWidth, false), limit(f.maxHeight, true))
+  let alignment = $f.alignment.get(Alignment.center)
   proc side(offered, max, own: int): int =
     if max < 0: own
     elif max == int.high: (if offered < 0: own else: offered)

@@ -1,6 +1,7 @@
 ## button(label, selection, value): its label in brackets, [ Label ], or with .buttonStyle(borderless) its label
 ## alone; in reverse video while it's focused or under the pointer, a borderless one underlined. Clicking it, or
 ## Enter or Space while it's focused, sets its selection to its value.
+import std/options
 import ui
 import ../[cells, layout]
 
@@ -8,8 +9,9 @@ proc node*(view: View, ctx: Ctx, build: Build): Node =
   let borderless = ctx.buttonStyle == "borderless"
   let label = build(view.children[0], ctx)
   let pad = if borderless: 0 else: 2
-  let action = if not view.has("selection"): Action()
-               else: Action(kind: setValue, selection: view.textOf("selection"), value: view.textOf("value"))
+  let p = buttonProps(view)
+  let action = if p.selection.isNone: Action()
+               else: Action(kind: setValue, selection: p.selection.get, value: p.value.get(""))
   result = Node(flexW: label.flexW, flexH: label.flexH)
   result.measure = proc (o: Offer): Size =
     let s = label.size(((if o.w < 0: -1 else: max(0, o.w - 2 * pad)), o.h))
