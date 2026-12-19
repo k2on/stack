@@ -58,7 +58,7 @@ when stackApp == "":
     for p in platforms:
       if p.id == words[0]:
         let devices = options.getOrDefault("devices").split(',').filterIt(it != "")
-        let missing = take(p, p.driver(options), marked(router), words[1],
+        let missing = take(p, p.driverFor(options), marked(router), words[1],
                            parseInt(getEnv("STACK_SCREENSHOT_PORT", "8775")), appearances, devices = devices)
         if missing > 0: quit $missing & " screenshots not taken"
         return
