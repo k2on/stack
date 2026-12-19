@@ -38,7 +38,7 @@ when not defined(js):
 
   template writeApp*(router: Router, dir: string, bundle: string, title = "App", site = "", main = "") =
     ## The app as a Gradle project (see router_platform_android/package). main is the app's main file, by default
-    ## the one that calls it: built with -d:androidCore, it calls exportApp. bundle is its application id. site is
+    ## the one that calls it: built with -d:stackApp=android, it calls exportApp. bundle is its application id. site is
     ## the URL of the app's site, if it has one, which relative URLs are on, as an image's source.
     writeProject(router, dir, bundle, title, site,
                  if main != "": main else: instantiationInfo(fullPaths = true).filename)

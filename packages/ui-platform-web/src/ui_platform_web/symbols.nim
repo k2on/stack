@@ -12,6 +12,9 @@ const symbols* = [
   # code: angle brackets with a slash between them
   ("chevron.left.forwardslash.chevron.right", "0 0 22 17",
     "<path d=\"M6 3.5 1.5 8.5 6 13.5M16 3.5l4.5 5-4.5 5M12.75 1.75l-3.5 13.5\"/>"),
+  # a terminal: a window with a prompt in it, a chevron and a cursor
+  ("terminal", "0 0 22 17", "<rect x=\"1\" y=\"1\" width=\"20\" height=\"15\" rx=\"3.5\"/>" &
+                            "<path d=\"M5.5 5.5 8.5 8.5 5.5 11.5M10.5 11.5h5\"/>"),
   # a globe: its outline, a meridian, the equator and two parallels
   ("globe", "0 0 18 18", "<circle cx=\"9\" cy=\"9\" r=\"7.75\"/><ellipse cx=\"9\" cy=\"9\" rx=\"3.25\" ry=\"7.75\"/>" &
                          "<path d=\"M1.25 9h15.5M2.5 5.25h13M2.5 12.75h13\"/>"),

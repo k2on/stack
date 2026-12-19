@@ -1,12 +1,12 @@
 ## Android's platform: views as Jetpack Compose, in Material 3, drawn by router_platform_android's rules (ui's
 ## primitives and the router's), on a phone and a tablet. As part of an app (see app): android(bundle), which compiled
-## as its core (-d:androidCore) exports the core, and natively is the command `build android`, its Gradle project,
+## as its core (-d:stackApp=android) exports the core, and natively is the command `build android`, its Gradle project,
 ## which builds the core from the app's main. Its driver, for tools, is platform_android/driver; an app (JavaScript,
 ## or an Android app's core) has none.
 import ui, router_platform_android, ui_platform_android
 import platform, app
 export platform
-when not defined(js) and not defined(androidCore) and not defined(appleCore):
+when stackApp == "":
   import platform_android/driver
 
 const
@@ -29,10 +29,9 @@ proc android*(bundle: string, dir = "build/android"): Android = Android(bundle: 
 
 template use*(a: App, p: Android) =
   # its driver builds this app: its project, with its application id
-  a.register(androidPlatform.withOptions({"name": a.name, "bundle": p.bundle, "project": p.dir}),
-             defined(androidCore))
-  when defined(androidCore):
+  a.register(androidPlatform.withOptions({"name": a.name, "bundle": p.bundle, "project": p.dir}))
+  when stackApp == "android":
     exportApp(a.router)
-  elif not defined(js) and not defined(appleCore):
+  elif stackApp == "":
     a.command("build android", "", "its Gradle project, into " & p.dir, proc (args: seq[string]) =
       writeApp(a.router, p.dir, p.bundle, title = a.name, site = a.site, main = a.main))

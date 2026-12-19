@@ -169,7 +169,7 @@ target_link_options(core PRIVATE "-Wl,-z,max-page-size=16384")
 proc writeProject*(dir, name, bundle, app: string, support: openArray[(string, string)], main: string) =
   ## A Gradle project for Android, in dir: the app, an activity showing CoreView, with every component; its
   ## support, a Kotlin file each; the fact server in its debug build; and the app's Nim core as C, which the NDK
-  ## builds for each ABI. main is the app's Nim file, built with -d:androidCore so it exports its core
+  ## builds for each ABI. main is the app's Nim file, built with -d:stackApp=android so it exports its core
   ## (exportCore), and with any flags in STACK_CORE_FLAGS, split at spaces. What it wrote last is replaced, but not
   ## what Gradle built, so a build is incremental.
   let src = dir / "app" / "src"
@@ -192,7 +192,7 @@ proc writeProject*(dir, name, bundle, app: string, support: openArray[(string, s
   let cache = dir / ".nimcache"
   removeDir(cache)
   if execShellCmd(quoteShellCommand(@[nim, "c", "--compileOnly", "--hints:off", "--app:staticlib", "--noMain",
-      "-d:release", "-d:androidCore", "-d:androidNDK", "--os:android", "--cpu:arm64", "--nimcache:" & cache] &
+      "-d:release", "-d:stackApp=android", "-d:androidNDK", "--os:android", "--cpu:arm64", "--nimcache:" & cache] &
       getEnv("STACK_CORE_FLAGS").splitWhitespace & @[main])) != 0:
     raise newException(OSError, "couldn't compile the core: " & main)
   for f in walkFiles(cache / "*.c"): copyFile(f, cpp / "nim" / f.extractFilename.replace("@", "_"))

@@ -4,8 +4,7 @@ import platform as appPlatform  # under another name: the schema's platform is t
 import ../examples
 
 schema "docs":
-  platform: string  ## whose code the examples show, by its language: nim, html or swift; the picker sets it
-  device: string    ## whose screenshot of an example shows, for another platform's code; the picker under it sets it
+  platform: string  ## whose code the examples show, by its language: nim, html, swift or text; the picker sets it
 
 
 const screenshotBranch {.strdefine.} = "https://raw.githubusercontent.com/k2on/stack/screenshots/"
@@ -18,6 +17,11 @@ const screenshot26Branch {.strdefine.} = screenshotBranch.replace("/screenshots/
 const screenshotAndroidBranch {.strdefine.} = screenshotBranch.replace("/screenshots/", "/screenshots-android/")
   ## Android's (the devices phone and tablet), a branch of their own, pushed by the Apple workflow's Android job; with
   ## -d:screenshotBranch, the same place as the others'.
+
+proc device(language: string): Attribute[string] = attributeNamed[string]("docs/device-" & language)
+  ## Whose screenshot of an example shows, for a platform's code, by its language: the device picker under it sets
+  ## it. Each platform's is its own, so its picker is the only one that sets it, which a page without JavaScript
+  ## switches as it does any (see router_platform_web's switches).
 
 type ExampleScreenshot = tuple[device, name, source, dark: string, compact: bool]
   ## A screenshot of an example as a device draws it: the device's id and name, and the image's source, in light
@@ -70,7 +74,7 @@ proc page*(db: Db, component: string): View =
   ## screenshot of a platform with more than one device (Apple's: a Mac, an iPhone) is a picker of them.
   let p = primitive(component)
   let shown = db.latest(platform, "nim")
-  let chosen = db.latest(device, "")
+  let chosen = db.latest(device(shown), "")
   vstack(alignment = leading,
     text(p.name).font(title),
     text(p.doc),
@@ -91,7 +95,7 @@ proc page*(db: Db, component: string): View =
             .aspectRatio(2, 1)
             .clipped(),
         if shown != "nim" and screenshots(e.id, shown).len > 1 and (shown != current().language or windowed(p.name)):
-          picker("Device", device, screenshot(e.id, shown, chosen).device,
+          picker("Device", device(shown), screenshot(e.id, shown, chosen).device,
             for d in screenshots(e.id, shown): option(d.device, d.name)).pickerStyle(segmented).fixedSize(),
         codeBlock(e.lines(shown).join("\n"), shown)
           .padding()
