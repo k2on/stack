@@ -27,7 +27,6 @@
 ## A param that is a View is a slot: a view the caller gives, like a layout's page or a link's label. It isn't data,
 ## so it stays out of the model: layoutModel(db) and layoutView(model, page). In SwiftUI it is the view's content,
 ## as a VStack's is: LayoutView(model: m) { page }.
-{.experimental: "dynamicBindSym".}  # allShapes binds the names in a shape's code
 import std/[macros, macrocache, sequtils, strutils]
 import view
 
@@ -341,86 +340,81 @@ proc walk(b: var ComponentBuilder, n: NimNode, model: int, target: NimNode,
   else:
     error(expected(child), n)
 
-proc shapeCode(n: ShapeNode): string =
-  ## Nim source that builds n.
-  proc list(nodes: seq[ShapeNode]): string = "@[" & nodes.mapIt(shapeCode(it)).join(", ") & "]"
-  proc props(ps: seq[ShapeProp]): string =
-    "@[" & ps.mapIt("ShapeProp(name: " & newLit(it.name).repr & ", typ: " & newLit(it.typ).repr & ", literal: " &
-      newLit(it.literal).repr & ", field: " & newLit(it.field).repr & ")").join(", ") & "]"
-  let mods = "modifiers: @[" & n.modifiers.mapIt("ShapeModifier(name: " & newLit(it.name).repr & ", props: " &
-    props(it.props) & ", children: " & list(it.children) & ", inherited: " & $it.inherited & ")").join(", ") & "]"
-  case n.kind
-  of skView:
-    "ShapeNode(kind: skView, view: " & newLit(n.view).repr & ", props: " & props(n.props) & ", children: " &
-      list(n.children) & ", " & mods & ")"
-  of skIf:
-    "ShapeNode(kind: skIf, cond: " & newLit(n.cond).repr & ", then: " & list(n.then) &
-      ", otherwise: " & list(n.otherwise) & ")"
-  of skFor: "ShapeNode(kind: skFor, list: " & newLit(n.list).repr & ", body: " & list(n.body) & ")"
-  of skChild:
-    "ShapeNode(kind: skChild, slot: " & newLit(n.slot).repr & ", component: " & newLit(n.component).repr & ", " &
-      "slotNames: " & newLit(n.slotNames).repr & ", slotViews: " & list(n.slotViews) & ", " & mods & ")"
-  of skSlot: "ShapeNode(kind: skSlot, slotName: " & newLit(n.slotName).repr & ", " & mods & ")"
+proc seqOfViews(name: NimNode): NimNode =
+  ## var name: seq[View]
+  nnkVarSection.newTree(newIdentDefs(name, nnkBracketExpr.newTree(ident"seq", ident"View")))
 
-proc viewCode(n: ShapeNode, model: string, into: string, depth: int): string =
-  ## Nim statements that add n's views, read from `model`, to the seq `into`.
-  let pad = repeat("  ", depth)
-  proc props(ps: seq[ShapeProp]): string =
-    "@[" & ps.mapIt("(" & newLit(it.name).repr & ", " &
-      (if it.field == "": newLit(it.literal).repr
-       elif it.typ == "int": "intProp(" & model & "." & it.field & ")"
-       else: model & "." & it.field) & ")").join(", ") & "]"
+proc propsCode(ps: seq[ShapeProp], model: NimNode): NimNode =
+  ## The props of a view or a modifier, read from the model where they aren't fixed: @[("value", model.title)].
+  result = nnkBracket.newTree()
+  for p in ps:
+    let value = if p.field == "": newLit(p.literal)
+                elif p.typ == "int": newCall(ident"intProp", newDotExpr(model, ident(p.field)))
+                else: newDotExpr(model, ident(p.field))
+    result.add nnkTupleConstr.newTree(newLit(p.name), value)
+  result = prefix(result, "@")
+
+proc viewCode(n: ShapeNode, model, into: NimNode, depth: int): NimNode =
+  ## Statements that add n's views, read from `model`, to the seq `into`.
+  result = newStmtList()
   # a modifier's views (a toolbar's items) are built first, each modifier's into a seq of its own
-  var modKids = ""
-  var mods: seq[string]
+  var modKids = newStmtList()
+  var mods = nnkBracket.newTree()
   for i, m in n.modifiers:
-    let kids = "modKids" & $depth & "x" & $i
+    let kids = ident("modKids" & $depth & "x" & $i)
+    var made = nnkObjConstr.newTree(ident"Modifier", newColonExpr(ident"name", newLit(m.name)),
+                                    newColonExpr(ident"props", propsCode(m.props, model)))
     if m.children.len > 0:
-      modKids.add pad & "  var " & kids & ": seq[View]\n"
+      modKids.add seqOfViews(kids)
       for c in m.children: modKids.add viewCode(c, model, kids, depth + 1)
-    mods.add "Modifier(name: " & newLit(m.name).repr & ", props: " & props(m.props) &
-      (if m.children.len > 0: ", children: " & kids else: "") & ", inherited: " & $m.inherited & ")"
-  proc wrap(nodes: seq[ShapeNode], make: string): string =
-    # block: var kids; <nodes>; into.add <make using kids>
-    let kids = "kids" & $depth
-    result = pad & "block:\n" & pad & "  var " & kids & ": seq[View]\n" & modKids
-    for c in nodes: result.add viewCode(c, model, kids, depth + 1)
-    result.add pad & "  " & into & ".add " & make.replace("$kids", kids) & "\n"
+      made.add newColonExpr(ident"children", kids)
+    made.add newColonExpr(ident"inherited", newLit(m.inherited))
+    mods.add made
   case n.kind
   of skView:
-    wrap(n.children, "View(kind: " & newLit(n.view).repr & ", props: " & props(n.props) &
-      ", children: $kids, modifiers: @[" & mods.join(", ") & "])")
+    # block: var kids; <children>; into.add View(...)
+    let kids = ident("kids" & $depth)
+    var body = newStmtList(seqOfViews(kids), modKids)
+    for c in n.children: body.add viewCode(c, model, kids, depth + 1)
+    body.add newCall(ident"add", into, nnkObjConstr.newTree(ident"View",
+      newColonExpr(ident"kind", newLit(n.view)), newColonExpr(ident"props", propsCode(n.props, model)),
+      newColonExpr(ident"children", kids), newColonExpr(ident"modifiers", prefix(mods, "@"))))
+    result.add nnkBlockStmt.newTree(newEmptyNode(), body)
   of skIf:
-    var s = pad & "if " & model & "." & n.cond & ":\n" & pad & "  discard\n"
-    for c in n.then: s.add viewCode(c, model, into, depth + 1)
-    s.add pad & "else:\n" & pad & "  discard\n"
-    for c in n.otherwise: s.add viewCode(c, model, into, depth + 1)
-    s
+    var then = newStmtList(nnkDiscardStmt.newTree(newEmptyNode()))
+    for c in n.then: then.add viewCode(c, model, into, depth + 1)
+    var otherwise = newStmtList(nnkDiscardStmt.newTree(newEmptyNode()))
+    for c in n.otherwise: otherwise.add viewCode(c, model, into, depth + 1)
+    result.add nnkIfStmt.newTree(nnkElifBranch.newTree(newDotExpr(model, ident(n.cond)), then),
+                                 nnkElse.newTree(otherwise))
   of skFor:
-    let item = "it" & $depth
-    var s = pad & "for " & item & " in " & model & "." & n.list & ":\n" & pad & "  discard\n"
-    for c in n.body: s.add viewCode(c, item, into, depth + 1)
-    s
+    let item = ident("it" & $depth)
+    var body = newStmtList(nnkDiscardStmt.newTree(newEmptyNode()))
+    for c in n.body: body.add viewCode(c, item, into, depth + 1)
+    result.add nnkForStmt.newTree(item, newDotExpr(model, ident(n.list)), body)
   of skChild, skSlot:
     # block: var slots0: seq[View]; <each slot's view>; var child = linkView(model.link, slots0[0]); <modifiers>
-    let slots = "slots" & $depth
-    var s = pad & "block:\n" & pad & "  var " & slots & ": seq[View]\n" & modKids
-    if n.kind == skChild:
-      for v in n.slotViews: s.add viewCode(v, model, slots, depth + 1)
-    let made = if n.kind == skSlot: n.slotName
-               else: n.component & "View(" & (@[model & "." & n.slot] &
-                       toSeq(0 ..< n.slotViews.len).mapIt(slots & "[" & $it & "]")).join(", ") & ")"
-    s.add pad & "  var child = " & made & "\n"
-    if mods.len > 0: s.add pad & "  child.modifiers.add @[" & mods.join(", ") & "]\n"
-    s & pad & "  " & into & ".add child\n"
+    let slots = ident("slots" & $depth)
+    var body = newStmtList(seqOfViews(slots), modKids)
+    var made: NimNode
+    if n.kind == skSlot: made = ident(n.slotName)
+    else:
+      for v in n.slotViews: body.add viewCode(v, model, slots, depth + 1)
+      made = newCall(ident(n.component & "View"), newDotExpr(model, ident(n.slot)))
+      for i in 0 ..< n.slotViews.len: made.add nnkBracketExpr.newTree(slots, newLit(i))
+    let child = ident"child"
+    body.add newVarStmt(child, made)
+    if mods.len > 0: body.add newCall(ident"add", newDotExpr(child, ident"modifiers"), prefix(mods, "@"))
+    body.add newCall(ident"add", into, child)
+    result.add nnkBlockStmt.newTree(newEmptyNode(), body)
 
-proc fieldType(f: ModelField): string =
+proc fieldType(f: ModelField): NimNode =
   case f.kind
-  of fkText: "string"
-  of fkInt: "int"
-  of fkBool: "bool"
-  of fkList: "seq[" & f.model & "]"
-  of fkModel: f.model
+  of fkText: ident"string"
+  of fkInt: ident"int"
+  of fkBool: ident"bool"
+  of fkList: nnkBracketExpr.newTree(ident"seq", ident(f.model))
+  of fkModel: ident(f.model)
 
 proc isViewProc*(def: NimNode): bool {.compileTime.} =
   ## Whether def is a proc or func returning View, with a body.
@@ -439,7 +433,6 @@ proc viewComponent*(def: NimNode, views: seq[string] = @[], anyChild = false, ty
   if def[2].kind != nnkEmpty: error("a component can't be generic", def)
   let name = procName(def)
   let exported = def[0].kind == nnkPostfix
-  let star = if exported: "*" else: ""
   proc pub(s: string): NimNode =
     result = if exported: postfix(ident(s), "*") else: ident(s)
     result.copyLineInfo(def)
@@ -468,47 +461,31 @@ proc viewComponent*(def: NimNode, views: seq[string] = @[], anyChild = false, ty
     error("a view proc gives one view; put several in a stack", def)
   let root = shapes[0]
 
-  var types = "type\n"
+  var types = nnkTypeSection.newTree()
   for m in b.models:
-    types.add "  " & m.name & star & " = object\n"
-    if m.fields.len == 0: types.add "    discard\n"
-    for f in m.fields: types.add "    " & f.name & "*: " & fieldType(f) & "\n"
+    var fields = nnkRecList.newTree()
+    for f in m.fields: fields.add newIdentDefs(postfix(ident(f.name), "*"), fieldType(f))
+    types.add nnkTypeDef.newTree(pub(m.name), newEmptyNode(), nnkObjectTy.newTree(newEmptyNode(), newEmptyNode(), fields))
   result = newStmtList(b.checks)  # before the model types, which name the child models
-  result.add parseStmt(types)
+  result.add types
   result.add newProc(pub(name & "Model"), @[ident(modelName)] & params, fill)
-  let slotList = b.slots.mapIt(", " & it & ": View").join
-  result.add parseStmt("proc " & name & "View" & star & "(model: " & modelName & slotList & "): View =\n" &
-    "  var top: seq[View]\n" & viewCode(root, "model", "top", 1) & "  top[0]\n")
+  var viewParams = @[ident"View", newIdentDefs(ident"model", ident(modelName))]
+  for s in b.slots: viewParams.add newIdentDefs(ident(s), ident"View")
+  let top = ident"top"
+  result.add newProc(pub(name & "View"), viewParams, newStmtList(seqOfViews(top),
+    viewCode(root, ident"model", top, 1), nnkBracketExpr.newTree(top, newLit(0))))
   result.add newProc(pub(name), @[ident"View"] & def.params[1 .. ^1].toSeq,
                      newCall(ident(name & "View"), @[newCall(ident(name & "Model"), args)] & slotArgs))
-  var models = "@["
-  for i, m in b.models:
-    if i > 0: models.add ", "
-    models.add "ModelType(name: " & newLit(m.name).repr & ", fields: @["
-    for j, f in m.fields:
-      if j > 0: models.add ", "
-      models.add "ModelField(name: " & newLit(f.name).repr & ", kind: " & $f.kind & ", model: " & newLit(f.model).repr & ")"
-    models.add "])"
-  models.add "]"
-  let shape = "Shape(name: " & newLit(name).repr & ", typeName: " & newLit(typeName).repr & ", models: " & models &
-              ", slots: " & newLit(b.slots).repr & ", body: " & shapeCode(root) & ")"
-  if not componentShapes.hasKey(typeName): componentShapes[typeName] = newLit(shape)
-  result.add parseStmt("const " & name & "Shape" & star & " = " & shape)
-
-proc boundHere(n: NimNode): NimNode =
-  ## A shape's code with its names bound here, ui's, so any module can call allShapes without importing ui: all but
-  ## a field's.
-  if n.kind == nnkIdent: return bindSym(n.strVal)
-  result = n
-  for i in 0 ..< n.len:
-    if n.kind in {nnkExprColonExpr, nnkDotExpr} and i == ord(n.kind == nnkDotExpr): continue
-    result[i] = boundHere(n[i])
+  let shape = newLit(Shape(name: name, typeName: typeName, models: b.models, slots: b.slots, body: root))
+  if not componentShapes.hasKey(typeName): componentShapes[typeName] = shape
+  result.add newConstStmt(pub(name & "Shape"), shape)
 
 macro allShapes*(): untyped =
   ## The shapes of every component compiled so far, by type name: what a platform needs to draw any screen made of
-  ## them (ui_platform_apple: a SwiftUI view for each).
+  ## them (ui_platform_apple: a SwiftUI view for each). Each is kept as its literal, whose types are bound already,
+  ## so any module can call allShapes without importing ui.
   result = newNimNode(nnkBracket)
-  for _, shape in componentShapes: result.add boundHere(parseExpr(shape.strVal))
+  for _, shape in componentShapes: result.add shape
   result = prefix(result, "@")
 
 template plain*() {.pragma.}
