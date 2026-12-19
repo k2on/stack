@@ -117,8 +117,11 @@ proc withModifiers(sw: Swift, code: string, n: ShapeNode, model: string): string
 proc swiftBody(sw: Swift, n: ShapeNode, model: string, depth: int): string =
   case n.kind
   of skView:
-    result = swiftFor(sw.rules, n.view, swiftProps(n.props, model),
-                      n.children.mapIt(swiftBody(sw, it, model, depth + 1)))
+    # a view sees its own modifiers' props too, as <modifier>.<prop> (a picker its .pickerStyle), as the web's do
+    var props = swiftProps(n.props, model)
+    for m in n.modifiers:
+      for (k, v) in swiftProps(m.props, model): props.add (m.name & "." & k, v)
+    result = swiftFor(sw.rules, n.view, props, n.children.mapIt(swiftBody(sw, it, model, depth + 1)))
     result = withModifiers(sw, result, n, model)
   of skIf:
     var s = "if " & model & "." & n.cond & " {\n" & swiftBody(sw, n.then, model, depth)

@@ -9,20 +9,14 @@ extension Core {
     }
 }
 
-extension EnvironmentValues {
-    /// Whether pickers are drawn as tabs (.pickerStyle(tabs)), which isn't one of SwiftUI's styles.
-    @Entry var stackPickerTabs = false
-}
-
-/// A picker: SwiftUI's Picker, but in the tabs style, a row of its options, each its label's icon and title,
-/// nothing behind them, the chosen one's in the primary color and underlined, the others' in the secondary, a
-/// line under them all (as shadcn's tabs). Each option is a plain button that chooses it; VoiceOver has the
-/// Picker itself. Where an option's tag can't be read (before macOS 15 and iOS 18), the Picker, segmented.
-struct StackPicker<Content: View>: View {
+/// A picker in the tabs style (.pickerStyle(tabs)), which isn't one of SwiftUI's: a row of its options, each its
+/// label's icon and title, nothing behind them, the chosen one's in the primary color and underlined, the others'
+/// in the secondary, a line under them all (as shadcn's tabs). Each option is a plain button that chooses it;
+/// VoiceOver has a Picker. Where an option's tag can't be read (before macOS 15 and iOS 18), a segmented Picker.
+struct TabsPicker<Content: View>: View {
     let label: String
     let selection: Binding<String>
     @ViewBuilder let content: Content
-    @Environment(\.stackPickerTabs) private var tabs
 
     init(_ label: String, selection: Binding<String>, @ViewBuilder content: () -> Content) {
         self.label = label
@@ -31,7 +25,7 @@ struct StackPicker<Content: View>: View {
     }
 
     var body: some View {
-        if tabs, #available(macOS 15, iOS 18, *) {
+        if #available(macOS 15, iOS 18, *) {
             HStack(spacing: 20) {
                 ForEach(subviews: content) { option in
                     let value = option.containerValues.tag(for: String.self)
@@ -55,10 +49,8 @@ struct StackPicker<Content: View>: View {
             .accessibilityRepresentation {
                 Picker(label, selection: selection) { content }
             }
-        } else if tabs {
-            Picker(label, selection: selection) { content }.pickerStyle(.segmented)
         } else {
-            Picker(label, selection: selection) { content }
+            Picker(label, selection: selection) { content }.pickerStyle(.segmented)
         }
     }
 }
