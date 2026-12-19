@@ -61,6 +61,12 @@ proc kotlinProps(props: seq[ShapeProp], model: string): Props =
                         elif it.typ == "string": kotlinString(it.literal)
                         else: "." & it.literal))
 
+proc kotlinValue(p: ShapeProp, model: string): string =
+  ## A prop as a model's field holds it, a String for a prop enum's value, as a parent gives it to its child's model.
+  if p.field != "": model & "." & p.field
+  elif p.typ == "int": p.literal
+  else: kotlinString(p.literal)
+
 proc chain(base: string, elements: seq[string]): string =
   ## A Modifier chain, outside in: the first of elements is the innermost, as SwiftUI's modifiers are written.
   if elements.len == 0: return (if base == "modifier": "modifier" else: "")
@@ -176,14 +182,18 @@ proc body(k: Kotlin, n: ShapeNode, model: string, env: Env, root = false): (stri
       let (c, b) = k.body(v, model, env)
       slots.add c
       all.add b
+    let childModel = if n.slot == ".": model
+                     elif n.slot != "": model & "." & n.slot
+                     else: n.component[0].toUpperAscii & n.component[1 .. ^1] & "Model(" &
+                           n.args.mapIt(it.name & " = " & kotlinValue(it, model)).join(", ") & ")"
     var code = ""
     if found:
-      code = r.kotlin(ComposeView(props: @[("model", model & "." & n.slot)], children: slots,
+      code = r.kotlin(ComposeView(props: @[("model", childModel)], children: slots,
                                   modifier: chain(base, elements), env: env))
     if code == "":
       let name = n.component[0].toUpperAscii & n.component[1 .. ^1] & "View"
       let m = chain(base, elements)
-      var args = @[model & "." & n.slot, arg("modifier", m)]
+      var args = @[childModel, arg("modifier", m)]
       for i in 0 ..< slots.len - 1: args.add n.slotNames[i] & " = {\n" & slots[i].indent(4) & "\n}"
       code = if slots.len == 0: call(name, args) else: trailing(call(name, args), slots[^1])
       code = provided(env, code)
@@ -211,17 +221,28 @@ proc kotlinView*(shape: Shape, rules: openArray[KotlinRule] = rules,
   for s in shape.slots: params.add s & ": @Composable () -> Unit"
   "@Composable\nfun " & typeName & "View(" & params.join(", ") & ") {\n" & code.indent(4) & "\n}\n"
 
+proc kotlinModel*(m: ModelType): string =
+  ## A model class, read from the core's view model, or made of its fields by a parent (link(r.path, ...)). An
+  ## immutable value: one equal to the one shown is the same, so Compose skips what didn't change, and the core's
+  ## next view model redraws only what did.
+  if m.fields.len == 0:
+    return "@Immutable\nclass " & m.name & "() {\n    constructor(r: Reader) : this()\n" &
+      "    override fun equals(other: Any?) = other is " & m.name & "\n    override fun hashCode() = 0\n}\n\n"
+  result = "@Immutable\ndata class " & m.name & "(\n"
+  for f in m.fields: result.add "    val " & f.name & ": " & kotlinType(f) & ",\n"
+  result.add ") {\n    constructor(r: Reader) : this(" & m.fields.mapIt(reads(it)).join(", ") & ")\n}\n\n"
+
+proc compose*(shape: Shape, rules: openArray[KotlinRule] = rules,
+              mods: openArray[KotlinModifier] = modifiers, emitted: var seq[string]): string =
+  ## The component's model classes not emitted already (a child's model is in its parent's too), and its composable.
+  for m in shape.models:
+    if m.name notin emitted:
+      emitted.add m.name
+      result.add kotlinModel(m)
+  result.add kotlinView(shape, rules, mods)
+
 proc compose*(shape: Shape, rules: openArray[KotlinRule] = rules,
               mods: openArray[KotlinModifier] = modifiers): string =
-  ## The component's model classes, read from the core's view model, and its composable. Each is an immutable value:
-  ## one equal to the one shown is the same, so Compose skips what didn't change, and the core's next view model
-  ## redraws only what did.
-  for m in shape.models:
-    if m.fields.len == 0:
-      result.add "@Immutable\nclass " & m.name & "(r: Reader) {\n    override fun equals(other: Any?) = other is " &
-        m.name & "\n    override fun hashCode() = 0\n}\n\n"
-      continue
-    result.add "@Immutable\ndata class " & m.name & "(\n"
-    for f in m.fields: result.add "    val " & f.name & ": " & kotlinType(f) & ",\n"
-    result.add ") {\n    constructor(r: Reader) : this(" & m.fields.mapIt(reads(it)).join(", ") & ")\n}\n\n"
-  result.add kotlinView(shape, rules, mods)
+  ## The component's model classes and its composable.
+  var emitted: seq[string]
+  compose(shape, rules, mods, emitted)

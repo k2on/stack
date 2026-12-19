@@ -59,11 +59,53 @@ proc screenshot(id, language, device: string): ExampleScreenshot =
           if s.compact == d.compact: return s
   if all.len > 0: all[0] else: ("", "", "", "", false)
 
-proc staticParams*(): seq[string] =
-  ## A page for each of ui's primitives, at /name.
-  for p in primitives: result.add p.name
+type
+  PlatformOption* = object
+    ## A platform whose code the examples can show, as the picker above them lists it.
+    language*, name*, systemImage*: string
+  DeviceOption* = object
+    ## A device whose screenshot an example's box can show, as the picker under it lists it.
+    device*, name*: string
+  ExampleBox* = object
+    ## An example's box and its code: the example drawn here, or a screenshot of it, the picker of the screenshot's
+    ## devices, and the code, in the language shown.
+    drawn*: bool                       ## whether the example is drawn here, rather than a screenshot of it shown
+    example*: ExampleModel             ## the example, drawn here
+    id*: string                        ## its id, which names its screenshot
+    source*, alt*, dark*: string       ## the screenshot shown: its image, in light and dark mode, and its description
+    devices*: bool                     ## whether a picker of the screenshot's devices is under it
+    deviceAttribute*: string           ## what the picker sets: the language's device
+    device*: string                    ## the device whose screenshot shows
+    deviceOptions*: seq[DeviceOption]
+    code*, language*: string
+  PrimitivePageModel* = object
+    ## A primitive's page: its name and doc, the platform whose code shows, and its examples.
+    name*, doc*: string
+    shown*: string                     ## the language of the code the examples show
+    platforms*: seq[PlatformOption]
+    examples*: seq[ExampleBox]
 
-proc page*(db: Db, component: string): View =
+proc primitivePageModel*(db: Db, component: string): PrimitivePageModel =
+  ## The page of the primitive named component, as the data has it: the platform the picker chose, and for it each
+  ## example drawn here, for Nim and this platform's code, or else the screenshot of it on the device its picker
+  ## chose (see screenshot).
+  let p = primitive(component)
+  let shown = db.latest(platform, "nim")
+  let chosen = db.latest(device(shown), "")
+  result = PrimitivePageModel(name: p.name, doc: p.doc, shown: shown)
+  for q in platforms():
+    result.platforms.add PlatformOption(language: q.language, name: q.name, systemImage: q.systemImage)
+  for e in p.examples:
+    let s = screenshot(e.id, shown, chosen)
+    let all = screenshots(e.id, shown)
+    var box = ExampleBox(drawn: shown in ["nim", current().language] and not windowed(p.name),
+      example: exampleModel(e.id), id: e.id, source: s.source, alt: "The example as drawn on " & s.name,
+      dark: s.dark, devices: shown != "nim" and all.len > 1 and (shown != current().language or windowed(p.name)),
+      deviceAttribute: device(shown).name, device: s.device, code: e.lines(shown).join("\n"), language: shown)
+    for d in all: box.deviceOptions.add DeviceOption(device: d.device, name: d.name)
+    result.examples.add box
+
+proc primitivePage*(m: PrimitivePageModel): View {.component.} =
   ## The primitive's name and doc, then, as shadcn's docs show a component, each example in a box of its own, all
   ## boxes the same shape, and its code in the language the picker above them chooses, under it, on a faint tint,
   ## as shadcn's, a line between them and around both. In the box the
@@ -72,35 +114,31 @@ proc page*(db: Db, component: string): View =
   ## windowed example's is always a screenshot, of its window (see windowed). The example drawn here is marked for
   ## its screenshot to be taken (see the screenshot package), so every screenshot is the box's shape. Under a
   ## screenshot of a platform with more than one device (Apple's: a Mac, an iPhone) is a picker of them.
-  let p = primitive(component)
-  let shown = db.latest(platform, "nim")
-  let chosen = db.latest(device(shown), "")
   vstack(alignment = leading,
-    text(p.name).font(title),
-    text(p.doc),
-    picker("Platform", platform, shown, option("nim", "Nim", systemImage = "chevron.left.forwardslash.chevron.right"),
-           for p in platforms(): option(p.language, p.name, systemImage = p.systemImage)).pickerStyle(tabs).labelsHidden(),
-    for e in p.examples:
+    text(m.name).font(title),
+    text(m.doc),
+    picker("Platform", platform, m.shown, option("nim", "Nim", systemImage = "chevron.left.forwardslash.chevron.right"),
+           for p in m.platforms: option(p.language, p.name, systemImage = p.systemImage)).pickerStyle(tabs).labelsHidden(),
+    for e in m.examples:
       vstack(alignment = leading,
-        if shown in ["nim", current().language] and not windowed(p.name):
-          vstack(example(e.id).padding())
+        if e.drawn:
+          vstack(example(e.example).padding())
             .frame(maxWidth = infinity, maxHeight = infinity)
             .aspectRatio(2, 1)
             .clipped()
             .screenshot(e.id)
         else:
-          image(screenshot(e.id, shown, chosen).source, "The example as drawn on " & screenshot(e.id, shown, chosen).name,
-                contentMode = fill, alignment = top, dark = screenshot(e.id, shown, chosen).dark)
+          image(e.source, e.alt, contentMode = fill, alignment = top, dark = e.dark)
             .frame(maxWidth = infinity, maxHeight = infinity)
             .aspectRatio(2, 1)
             .clipped(),
-        if shown != "nim" and screenshots(e.id, shown).len > 1 and (shown != current().language or windowed(p.name)):
-          picker("Device", device(shown), screenshot(e.id, shown, chosen).device,
-            for d in screenshots(e.id, shown): option(d.device, d.name)).pickerStyle(segmented).fixedSize(),
-        codeBlock(e.lines(shown).join("\n"), shown)
+        if e.devices:
+          picker("Device", e.deviceAttribute, e.device,
+            for d in e.deviceOptions: option(d.device, d.name)).pickerStyle(segmented).fixedSize(),
+        codeBlock(e.code, e.language)
           .padding()
           .frame(maxWidth = infinity, alignment = leading)
           .background(primary, 4)
           .border(top))
       .border())
-  .navigationTitle(p.name)
+  .navigationTitle(m.name)

@@ -24,7 +24,7 @@ template exportApp*(appRouter: Router) =
   ## Exports the core (see ui_platform_android's exportCore) for the app: its view model is the screen, as the router
   ## encodes it.
   let theRouter = appRouter
-  proc appScreen(db: Db): Encoded = Encoded(theRouter.screen(db))
+  proc appScreen(db: Db): Encoded = Encoded(theRouter.encodedScreen(db))
   exportCore(appScreen)
 
 when not defined(js):
@@ -33,7 +33,7 @@ when not defined(js):
     for c in title:
       if c in {'a'..'z', 'A'..'Z', '0'..'9'}: name.add c
     if name == "" or name[0] in {'0'..'9'}: name = "App" & name
-    writeProject(dir, name, bundle, composeApp(router.shapes, router.pageTypes, router.hasLayout, rules,
+    writeProject(dir, name, bundle, composeApp(router.shapes, router.pageTypes, router.layout.typeName, rules,
       ui_platform_android.modifiers, site), support & routerSupport, main)
 
   template writeApp*(router: Router, dir: string, bundle: string, title = "App", site = "", main = "") =

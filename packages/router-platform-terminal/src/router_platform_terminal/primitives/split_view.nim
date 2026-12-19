@@ -7,7 +7,7 @@
 ##
 ## Under 80 columns, where there's room for one, it's a stack, as on a phone: the list, titled by the sidebar's
 ## navigationTitle, or the page with a back button (‹ and the list's title) in its bar, which shows the list. Which is
-## shown is the data's (router/compactColumn); a link shows the page (router's navigate).
+## shown is the data's (router/compactColumn); a link shows the page, as its path is newer (router's compact).
 import data, ui, ui_platform_terminal, router
 import ui_platform_terminal/modifiers/toolbar
 

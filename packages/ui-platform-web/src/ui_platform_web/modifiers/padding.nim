@@ -1,7 +1,7 @@
 ## .padding(edges, length): CSS padding, in rem so it follows the text size, or 1rem, SwiftUI's usual amount. Its
 ## lengths are any number, so its rules are made for the classes a page uses: padding-horizontal-12.
 import std/strutils
-import ../common
+import ../base
 
 proc css*(): Css = @[]
 

@@ -47,6 +47,8 @@ type
       ## The view as the platform's code, as its views are drawn (a component's shape is its view's structure)
     driver*: proc (options: Table[string, string]): Driver
       ## Its driver, with the options its package names; nil in JavaScript and in an app
+    options*: Table[string, string]
+      ## The options its driver starts from, the app's own (its name, its folders), as plain data a tool can print
 
 proc device*(p: Platform, id: string): Device =
   ## The platform's device with the id, or its first.
@@ -55,13 +57,12 @@ proc device*(p: Platform, id: string): Device =
   p.devices[0]
 
 proc withOptions*(p: Platform, defaults: openArray[(string, string)]): Platform =
-  ## The platform with its driver's options defaulting to these, an app's own (its name, its folders); options a
-  ## tool is given still win.
+  ## The platform with its driver's options defaulting to these, an app's own (its name, its folders).
   result = p
-  if p.driver != nil:
-    let defaults = toTable(defaults)
-    let driver = p.driver
-    result.driver = proc (options: Table[string, string]): Driver =
-      var all = defaults
-      for k, v in options: all[k] = v
-      driver(all)
+  for (k, v) in defaults: result.options[k] = v
+
+proc driverFor*(p: Platform, given: Table[string, string]): Driver =
+  ## The platform's driver, with its options and the ones a tool is given, which win.
+  var all = p.options
+  for k, v in given: all[k] = v
+  p.driver(all)

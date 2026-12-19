@@ -17,8 +17,7 @@ extension Core {
                 },
                 set: { path in
                     guard let path else { return }
-                    self.update(Msg(facts: Msg.set("router/location", path).facts +
-                                           Msg.set("router/compactColumn", "detail").facts))
+                    self.update(.set("router/location", path))
                 })
     }
 }

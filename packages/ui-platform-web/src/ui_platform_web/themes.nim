@@ -1,7 +1,7 @@
 ## The themes as CSS variables, which the classes of primitives and modifiers use.
 import std/[sequtils, strutils]
 import ui
-import common
+import base
 
 proc ruleSet(selector: string, declarations: openArray[string]): string =
   selector & " {\n" & declarations.mapIt("  " & it & ";\n").join("") & "}\n"

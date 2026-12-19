@@ -64,9 +64,9 @@ when not defined(js):
       "  <meta charset=\"utf-8\">\n" &
       "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" &
       "  <meta name=\"application-name\" content=\"" & escapeAttribute(site) & "\">\n" &
-      "  <title>" & escapeHtml(documentTitle(router, page, Db(), site)) & "</title>\n" &
+      "  <title>" & escapeHtml(documentTitle(router, page, page.opened, site)) & "</title>\n" &
       "  <style>" & style & "  </style>\n" &
-      "</head>\n<body>\n" & pretty("<main>" & html(router, page, Db()) & "</main>", 1) & "\n" &
+      "</head>\n<body>\n" & pretty("<main>" & html(router, page, page.opened) & "</main>", 1) & "\n" &
       (if script == "": "" else: "  <script src=\"" & up(page.path) & script & "\"></script>\n") &
       "</body>\n</html>\n"
 
@@ -74,11 +74,11 @@ when not defined(js):
     ## Each page with the rules for the classes it uses and those its controls switch to (see switches), and the
     ## rules that switch them; in the app, which shows every page in place, any page's.
     proc classes(page: Page): seq[string] =
-      result = classesIn(html(router, page, Db()))
-      for c in switched(router, page, Db()).classes:
+      result = classesIn(html(router, page, page.opened))
+      for c in switched(router, page, page.opened).classes:
         if c notin result: result.add c
     proc switching(page: Page, css: string): string =
-      stylesheet(switched(router, page, Db()), css)
+      stylesheet(switched(router, page, page.opened), css)
     var siteClasses: seq[string]
     for page in router.pages:
       for c in classes(page):
