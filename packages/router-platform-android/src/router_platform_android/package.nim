@@ -98,7 +98,7 @@ plugins {
 android {
     namespace = "dev.stack"
     compileSdk = 35
-    ndkVersion = (findProperty("ndkVersion") as String?) ?: "27.0.12077973"
+    ndkVersion = (findProperty("stackNdkVersion") as String?) ?: "27.0.12077973"
 
     defaultConfig {
         applicationId = (findProperty("stackApplicationId") as String?) ?: {bundle}
@@ -106,7 +106,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
-        ndk { abiFilters += ((findProperty("abis") as String?) ?: "arm64-v8a").split(",") }
+        ndk { abiFilters += ((findProperty("stackAbis") as String?) ?: "arm64-v8a").split(",") }
     }
 
     externalNativeBuild {
