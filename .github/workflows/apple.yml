@@ -157,7 +157,8 @@ jobs:
 
   # The app on Android, on the same self-hosted Mac: its Gradle project written there (`app build android`, which
   # compiles the core for Android), built and started by Android's driver (platform_android) in the Mac's emulator,
-  # the AVD's, started with no window and read-only if none is running, and left running. On a phone and a tablet, the
+  # the one running, left running, or the AVD's, started with no window and read-only, and stopped when the run is
+  # done, as it ends or fails. On a phone and a tablet, the
   # emulator's screen made each one's size, a screenshot of each view the pages mark, in light, then the same in
   # dark (`app screenshot android`). It needs the Android SDK, with its NDK, CMake and an AVD, Gradle (a wrapper's
   # download will do) and a JDK of 17 or later, Android Studio's by default: see .github/apple/README.md.

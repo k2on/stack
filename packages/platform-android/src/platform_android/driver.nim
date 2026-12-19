@@ -1,9 +1,10 @@
 ## Android's driver: builds an app's Gradle project (as router_platform_android's writeApp writes it), its debug
 ## build, with its own application id, so a copy of the app someone is running is left as it is, and starts it with
 ## its fact server on a port (see platform/protocol), forwarded from this computer, in the emulator: the one running,
-## or the AVD's, started now with no window, read-only, so the AVD is left as it is, which stays running. Each device
-## is the emulator's screen made its size, at 2 pixels to a dp (wm size and wm density), so its screenshots are
-## drawn at 2x; stopping the app puts the screen back. It needs the Android SDK, with its NDK, CMake and an AVD,
+## or the AVD's, started now with no window, read-only, so the AVD is left as it is, and stopped when the tool is
+## done, as it ends or fails; one that was running is left running. Each device is the emulator's screen made its
+## size, at 2 pixels to a dp (wm size and wm density), so its screenshots are drawn at 2x; stopping the app puts the
+## screen back. It needs the Android SDK, with its NDK, CMake and an AVD,
 ## Gradle, and a JDK of 17 or later, and no Android Studio.
 ##
 ## Its options (an app's platform_android gives its own: see android):
@@ -15,7 +16,7 @@
 ##   avd           the AVD to start if no emulator is running: the first there is
 ##   java          a JDK of 17 or later: Android Studio's, or JAVA_HOME
 ##   gradle        Gradle: on the PATH, or the newest a Gradle wrapper has downloaded
-import std/[algorithm, os, osproc, sequtils, strtabs, strutils, tables, times]
+import std/[algorithm, exitprocs, os, osproc, sequtils, strtabs, strutils, tables, times]
 import platform, platform/protocol
 
 proc run(command: string, env: StringTableRef = nil): string =
@@ -45,6 +46,26 @@ proc gradleExe(given: string): string =
   if found.len == 0: quit "Android's driver needs Gradle: put it on the PATH, or give --gradle:<path>"
   found.sortedByIt(it.extractFilename & it)[^1]
 
+var started: tuple[adb, serial: string, process: Process]
+  ## The emulator this tool started, if it did.
+
+proc stopStarted() =
+  ## Stops the emulator this tool started, if it did, as the tool ends or fails.
+  if started.serial != "":
+    # after every device's stop, as it's done once, at the end of the run
+    discard execCmdEx(started.adb & " -s " & started.serial & " emu kill")
+    started.serial = ""
+  if started.process != nil:
+    discard started.process.waitForExit(30_000)
+    if started.process.running: started.process.terminate()
+    started.process.close()
+    started.process = nil
+
+proc stopStartedHook(e: ref Exception) {.nimcall, gcsafe, raises: [], tags: [].} =
+  {.cast(gcsafe), cast(tags: []).}:
+    try: stopStarted()
+    except CatchableError: discard
+
 proc androidDriver*(options: Table[string, string]): Driver =
   for required in ["name", "bundle"]:
     if options.getOrDefault(required) == "": quit "Android's driver needs --" & required & ":<value>"
@@ -66,6 +87,8 @@ proc androidDriver*(options: Table[string, string]): Driver =
     proc running(): string =
       for line in run(adb & " devices").splitLines:
         if line.startsWith("emulator-") and line.endsWith("device"): return line.split('\t')[0]
+    # adb's server first, on its own: started by a command whose output is read, it would hold it open
+    discard execShellCmd(adb & " start-server > /dev/null 2>&1")
     result = running()
     if result == "":
       let exe = sdk / "emulator" / "emulator"
@@ -77,13 +100,18 @@ proc androidDriver*(options: Table[string, string]): Driver =
       if avd == "": raise newException(OSError, "no AVD to start: make one, or start an emulator")
       echo "Starting the emulator, ", avd
       # its own process, which outlives this one, its output in emulator.log
-      discard startProcess("/bin/sh", args = ["-c", "exec \"$0\" -avd \"$1\" -no-window -no-audio -no-boot-anim " &
-        "-read-only -no-snapshot-save > \"$2\" 2>&1", exe, avd, work / "emulator.log"])
+      started.adb = adb
+      started.process = startProcess("/bin/sh", args = ["-c", "exec \"$0\" -avd \"$1\" -no-window -no-audio " &
+        "-no-boot-anim -read-only -no-snapshot-save > \"$2\" 2>&1", exe, avd, work / "emulator.log"])
+      # stopped when the tool is done, as it ends or fails, as it was started for it
+      addExitProc(stopStarted)
+      unhandledExceptionHook = stopStartedHook
       let start = epochTime()
       while result == "":
         if epochTime() - start > 300: raise newException(OSError, "the emulator didn't start: see " & work / "emulator.log")
         sleep 1000
         result = running()
+      started.serial = result
     let start = epochTime()
     while execCmdEx(adb & " -s " & result & " shell getprop sys.boot_completed").output.strip != "1":
       if epochTime() - start > 300: raise newException(OSError, "the emulator didn't boot")
@@ -107,7 +135,8 @@ proc androidDriver*(options: Table[string, string]): Driver =
                   " --es STACK_FACTS " & quoteShell(json(facts)))
     pid = execCmdEx(adb & " -s " & serial & " shell pidof " & bundle).output.strip
   result.stop = proc (d: Device) =
-    if serial == "": return
+    # the device still there, as adb would wait for one that isn't
+    if serial == "" or execCmdEx(adb & " -s " & serial & " get-state").output.strip != "device": return
     # what the app failed with
     if pid != "":
       let log = execCmdEx(adb & " -s " & serial & " logcat -d --pid=" & pid & " '*:E'").output.strip.splitLines
