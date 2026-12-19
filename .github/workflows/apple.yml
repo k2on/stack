@@ -209,6 +209,13 @@ jobs:
         with:
           name: screenshots-android
           path: screenshots-android
+      # the app the screenshots were taken of, to install: a debug build (dev.stack.docs.ci, its fact server in it),
+      # signed with this Mac's debug key, so each run's installs over the last
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: android/build/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
 
   # Each Mac's screenshots as a branch of their own, as soon as its job is done: the self-hosted Mac's (the web's,
   # a Mac's and an iPhone's) as screenshots, macOS 26's as screenshots-26, Android's as screenshots-android, which
