@@ -4,6 +4,7 @@
 task devtools, "Build the Stack Explorer extension's app.js":
   exec "nim js --hints:off -d:release -o:devtools/extension/app.js devtools/src/devtools.nim"
 
-task examples, "Run ui's runnableExamples, which the docs show":
-  for f in listFiles("packages/ui/src/ui/primitives"):
-    if f[^4 .. ^1] == ".nim": exec "nim doc --hints:off --outdir:build/api " & f
+task examples, "Run ui's runnableExamples, which the docs show, and data's":
+  for dir in ["packages/ui/src/ui/primitives", "packages/data/src/data"]:
+    for f in listFiles(dir):
+      if f[^4 .. ^1] == ".nim": exec "nim doc --hints:off --outdir:build/api " & f
