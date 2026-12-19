@@ -4,10 +4,10 @@ import ui
 import ../layout
 
 proc wrap*(m: Modifier, inner: Node, ctx: Ctx, build: Build, view: View): Node =
-  let length = parseIntOr(m.prop("length"), 16)
+  let length = m.intOf("length", 16)
   let (across, down) = (cells(length), cells(length, vertical = true))
   var top, bottom, leading, trailing = 0
-  case m.prop("edges")
+  case m.enumOf("edges")
   of "horizontal": (leading, trailing) = (across, across)
   of "vertical": (top, bottom) = (down, down)
   of "top": top = down

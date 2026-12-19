@@ -5,12 +5,12 @@ import ui
 import ../common
 
 proc html*(view: View, render: Render): string =
-  let on = if view.prop("on") == "": "true" else: view.prop("on")
-  let off = if view.prop("off") == "": "false" else: view.prop("off")
-  let action = if view.prop("selection") == "": "" else:
-    " data-selection=\"" & escapeAttribute(view.prop("selection")) & "\" data-on=\"" & escapeAttribute(on) &
+  let on = view.textOf("on", "true")
+  let off = view.textOf("off", "false")
+  let action = if not view.has("selection"): "" else:
+    " data-selection=\"" & escapeAttribute(view.textOf("selection")) & "\" data-on=\"" & escapeAttribute(on) &
       "\" data-off=\"" & escapeAttribute(off) & "\""
-  element("label", view, "<input type=\"checkbox\"" & action & (if view.prop("value") == on: " checked" else: "") &
+  element("label", view, "<input type=\"checkbox\"" & action & (if view.textOf("value") == on: " checked" else: "") &
           ">" & render(view.children[0]), "toggle")
 
 proc css*(): Css = @[("", @["display: inline-flex", "gap: 0.5em", "align-items: center"])]

@@ -11,14 +11,14 @@ import ../[cells, layout]
 import option
 
 proc node*(view: View, ctx: Ctx, build: Build): Node =
-  let style = (let m = view.getModifier("pickerStyle"); if m.isSome: m.get.prop("style") else: "menu")
-  let label = if view.getModifier("labelsHidden").isSome or ctx.bar: "" else: view.prop("label")
-  let selection = view.prop("selection")
+  let style = (let m = view.getModifier("pickerStyle"); if m.isSome: m.get.enumOf("style") else: "menu")
+  let label = if view.getModifier("labelsHidden").isSome or ctx.bar: "" else: view.textOf("label")
+  let selection = view.textOf("selection")
   var choices: seq[Choice]
   var chosen = ""
   for o in view.children:
-    choices.add (shown(o), o.prop("value"))
-    if o.prop("value") == view.prop("value"): chosen = shown(o)
+    choices.add (shown(o), o.textOf("value"))
+    if o.textOf("value") == view.textOf("value"): chosen = shown(o)
   let lead = if label == "": 0 else: width(label) + 1
   let tabs = style == "tabs"
   let gap = if tabs: 3 elif style == "segmented": 3 else: 0
@@ -35,7 +35,7 @@ proc node*(view: View, ctx: Ctx, build: Build): Node =
       if style notin ["segmented", "tabs"]:
         let at = rect(x, r.y, width(chosen) + 2, 1)
         c.put(x, r.y, chosen & " ▾", ctx.look)
-        let i = c.hit(at, Hit(action: Action(kind: openMenu, selection: selection, value: view.prop("value"),
+        let i = c.hit(at, Hit(action: Action(kind: openMenu, selection: selection, value: view.textOf("value"),
                                              choices: choices)))
         if c.highlighted(i): c.mark(at, {reverse})
         return
@@ -46,7 +46,7 @@ proc node*(view: View, ctx: Ctx, build: Build): Node =
       for k, (shown, value) in choices:
         if k > 0: at += gap
         let w = width(shown) + (if tabs: 0 else: 2)
-        if value == view.prop("value"): ending = at + w
+        if value == view.textOf("value"): ending = at + w
         at += w
       x -= max(0, ending - (r.x + r.w))
       c.clip = c.clip * r
@@ -54,7 +54,7 @@ proc node*(view: View, ctx: Ctx, build: Build): Node =
         if k > 0:
           if not tabs: c.put(x + 1, r.y, "│", Look(fg: ctx.look.fg, attrs: {dim}))
           x += gap
-        let isChosen = value == view.prop("value")
+        let isChosen = value == view.textOf("value")
         let text = if tabs: shown else: " " & shown & " "
         let at = rect(x, r.y, width(text), 1) * c.clip
         var look = ctx.look

@@ -22,13 +22,13 @@ proc srcset(source: string): string =
 
 proc html*(view: View, render: Render): string =
   ## A source with a density is only in srcset: as src it would be a 1x candidate too, which a 1x screen chooses.
-  let source = view.prop("source")
+  let source = view.textOf("source")
   let at = if density(source) == "": " src=\"" & escapeAttribute(source) & "\"" else: " srcset=\"" & srcset(source) & "\""
-  let fill = if view.prop("contentMode") == "fill": " fill fill-" & (if view.prop("alignment") == "": "center" else: view.prop("alignment")) else: ""
-  result = "<img" & at & " alt=\"" & escapeAttribute(view.prop("label")) & "\"" & attributes(view, "image" & fill) & ">"
-  if view.prop("dark") != "":
+  let fill = if view.enumOf("contentMode") == "fill": " fill fill-" & view.enumOf("alignment", "center") else: ""
+  result = "<img" & at & " alt=\"" & escapeAttribute(view.textOf("label")) & "\"" & attributes(view, "image" & fill) & ">"
+  if view.has("dark"):
     result = "<picture style=\"display: contents\"><source media=\"(prefers-color-scheme: dark)\" srcset=\"" &
-             srcset(view.prop("dark")) & "\">" & result & "</picture>"
+             srcset(view.textOf("dark")) & "\">" & result & "</picture>"
 
 const positions = [("topLeading", "left top"), ("top", "top"), ("topTrailing", "right top"), ("leading", "left"),
                    ("center", "center"), ("trailing", "right"), ("bottomLeading", "left bottom"), ("bottom", "bottom"),

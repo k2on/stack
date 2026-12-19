@@ -4,7 +4,7 @@ import ui
 import ../common
 
 proc html*(view: View, render: Render): string =
-  let action = if view.prop("selection") == "": "" else:
-    " data-selection=\"" & escapeAttribute(view.prop("selection")) & "\" data-value=\"" &
-      escapeAttribute(view.prop("value")) & "\""
+  let action = if not view.has("selection"): "" else:
+    " data-selection=\"" & escapeAttribute(view.textOf("selection")) & "\" data-value=\"" &
+      escapeAttribute(view.textOf("value")) & "\""
   "<button" & attributes(view, "button") & action & ">" & render(view.children[0]) & "</button>"

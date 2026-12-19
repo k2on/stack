@@ -6,4 +6,4 @@ import ../common
 
 proc html*(view: View, render: Render): string =
   let font = view.getModifier("font")
-  element(if font.isSome: fontStyle(font.get.prop("style")).tag else: "span", view, escapeHtml(view.prop("value")).replace("\n", "<br>"))
+  element(if font.isSome: fontStyle(font.get.enumOf("style")).tag else: "span", view, escapeHtml(view.textOf("value")).replace("\n", "<br>"))

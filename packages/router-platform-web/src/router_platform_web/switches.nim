@@ -55,40 +55,43 @@ proc controlsIn(v: View): seq[Control] =
   ## The pickers and toggles in the view that set an attribute, the first of each attribute's.
   var found: seq[Control]
   each(v, proc (x: View) =
-    let a = x.prop("selection")
+    let a = x.textOf("selection")
     if a == "" or found.anyIt(it.attribute == a): return
     var c = Control(attribute: a)
     if x.kind == "picker":
-      let radios = x.modifiers.anyIt(it.name == "pickerStyle" and it.prop("style") in ["segmented", "tabs"])
+      let radios = x.modifiers.anyIt(it.name == "pickerStyle" and it.enumOf("style") in ["segmented", "tabs"])
       for o in x.children:
-        c.values.add o.prop("value")
+        c.values.add o.textOf("value")
         c.conditions.add(
-          if radios: "input[type=radio][data-selection=" & cssString(a) & "][value=" & cssString(o.prop("value")) & "]:checked"
-          else: "select[data-selection=" & cssString(a) & "] option[value=" & cssString(o.prop("value")) & "]:checked")
+          if radios: "input[type=radio][data-selection=" & cssString(a) & "][value=" & cssString(o.textOf("value")) & "]:checked"
+          else: "select[data-selection=" & cssString(a) & "] option[value=" & cssString(o.textOf("value")) & "]:checked")
     elif x.kind == "toggle":
       let box = "input[type=checkbox][data-selection=" & cssString(a) & "]"
-      c.values = @[(if x.prop("on") == "": "true" else: x.prop("on")), (if x.prop("off") == "": "false" else: x.prop("off"))]
+      c.values = @[x.textOf("on", "true"), x.textOf("off", "false")]
       c.conditions = @[box & ":checked", box & ":not(:checked)"]
     else: return
-    c.current = max(0, c.values.find(x.prop("value")))
+    c.current = max(0, c.values.find(x.textOf("value")))
     found.add c)
   found
 
 proc plain(v: View, attributes: seq[string]): View =
   ## The view without its controls' values for the attributes: what they show chosen is the browser's.
   result = v
-  if v.kind in ["picker", "toggle"] and v.prop("selection") in attributes:
+  if v.kind in ["picker", "toggle"] and v.textOf("selection") in attributes:
     result.props = v.props.filterIt(it[0] != "value")
   result.children = v.children.mapIt(plain(it, attributes))
   for m in result.modifiers.mitems: m.children = m.children.mapIt(plain(it, attributes))
 
+proc spelled(props: seq[(string, PropValue)]): string = $props.mapIt((it[0], $it[1]))
+  ## The props as text, each value as a class spells it.
+
 proc shape(v: View): string =
   ## What two views must share to be merged as one: all but their modifiers' values, except a title's, a frame's or
   ## a toolbar's, which are drawn as more than a class.
-  result = v.kind & $v.props & "|" & $v.children.len
+  result = v.kind & spelled(v.props) & "|" & $v.children.len
   for m in v.modifiers:
     result.add "|" & m.name & ":" & $m.children.len
-    if m.name in ["navigationTitle", "frame", "toolbar"]: result.add $m.props
+    if m.name in ["navigationTitle", "frame", "toolbar"]: result.add spelled(m.props)
 
 proc condition(m: Merge, states: seq[int]): string =
   ## A :root selector matching in the states given and only them: a :has() for each control they don't leave free,
@@ -156,7 +159,7 @@ proc merge(m: var Merge, views, plains: seq[View], states: seq[int]): seq[View] 
       if (cls, state) notin m.hidden: m.hidden.add (cls, state)
       for v in merge(m, at.mapIt(views[it]), at.mapIt(plains[it]), at.mapIt(states[it])):
         var tagged = v
-        tagged.modifiers.add Modifier(name: "when", props: @[("value", cls["when-".len .. ^1])])
+        tagged.modifiers.add Modifier(name: "when", props: @[("value", textValue(cls["when-".len .. ^1]))])
         result.add tagged
     return
   # one way: the view as the state most like the data's draws it, its modifiers' classes switched for the others
@@ -185,7 +188,7 @@ proc merge(m: var Merge, views, plains: seq[View], states: seq[int]): seq[View] 
           found = true
       if not found: groups.add (classes, @[states[i]])
     for (classes, at) in groups: m.restyled.add (mark, m.condition(at), classes)
-    v.modifiers.insert(Modifier(name: "switch", props: @[("value", mark["switch-".len .. ^1])]), changed[^1] + 1)
+    v.modifiers.insert(Modifier(name: "switch", props: @[("value", textValue(mark["switch-".len .. ^1]))]), changed[^1] + 1)
   @[v]
 
 proc switched*(show: proc (db: Db): View, db: Db): Switched =
@@ -240,7 +243,7 @@ proc switched*(show: proc (db: Db): View, db: Db): Switched =
     if merged.len == 1:
       var seen: seq[string]
       each(merged[0], proc (x: View) =
-        let a = x.prop("selection")
+        let a = x.textOf("selection")
         if x.kind in ["picker", "toggle"] and a in attributes:
           if a in seen: twice.add a else: seen.add a)
     else: twice = attributes  # the page itself drawn more than once: none of it

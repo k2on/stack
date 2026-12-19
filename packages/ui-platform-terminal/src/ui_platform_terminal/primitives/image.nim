@@ -5,8 +5,8 @@ import ui
 import ../[cells, layout]
 
 proc node*(view: View, ctx: Ctx, build: Build): Node =
-  let label = view.prop("label")
-  let fill = view.prop("contentMode") == "fill"
+  let label = view.textOf("label")
+  let fill = view.enumOf("contentMode") == "fill"
   result = Node(flexW: fill, flexH: fill)
   result.measure = proc (o: Offer): Size =
     if fill: return (max(o.w, 0), max(o.h, 3))
@@ -25,4 +25,4 @@ proc node*(view: View, ctx: Ctx, build: Build): Node =
     let shown = wrap(label, r.w - 4)
     for i, l in shown:
       c.put(r.x + (r.w - width(l)) div 2, r.y + (r.h - shown.len) div 2 + i, l, line)
-    discard c.hit(r, Hit(copy: @[("Copy label", label), ("Copy address", view.prop("source"))]))
+    discard c.hit(r, Hit(copy: @[("Copy label", label), ("Copy address", view.textOf("source"))]))

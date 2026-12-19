@@ -11,7 +11,7 @@ proc class*(m: Modifier): string =
   ## frame-winfinity-hinfinity-topLeading.
   result = "frame"
   for (k, v) in m.props:
-    result.add "-" & (if k == "maxWidth": "w" elif k == "maxHeight": "h" else: "") & v
+    result.add "-" & (if k == "maxWidth": "w" elif k == "maxHeight": "h" else: "") & $v
 
 proc css*(): Css = @[]
 

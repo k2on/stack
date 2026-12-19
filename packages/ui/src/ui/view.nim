@@ -1,4 +1,4 @@
-## Views as data: a kind, string props and children. Platforms draw each kind their own way.
+## Views as data: a kind, typed props and children. Platforms draw each kind their own way.
 ##
 ## ui knows no particular view. Packages declare primitives, each a kind of view with props and child views:
 ##
@@ -6,8 +6,10 @@
 ##   primitive vstack(children: varargs[View])
 ##   primitive button(label: View, selection: Option[string], value: Option[string])
 ##
-## Props are string, int or an enum declared with propEnum; Option[...] makes one optional, given by name or after
-## the rest. Views follow the props, and a varargs[View] last takes the rest. A primitive is a macro that builds the
+## Props are string, int, bool or an enum declared with propEnum; Option[...] makes one optional, given by name or
+## after the rest. A view holds each as a PropValue of its kind, so a platform reads a number as a number and an
+## enum as its value's name (view.intOf("spacing"), view.enumOf("alignment")), and a prop left out isn't there at
+## all (view.has("dark")), rather than "". Views follow the props, and a varargs[View] last takes the rest. A primitive is a macro that builds the
 ## View, so a varargs child list can hold if, case and for:
 ##   vstack(text("A"), if done: text("✓") else: text("…"), for i in 0 ..< 3: text($i))
 ## A string prop can be given anything with a `toProp` proc turning it into one (router's routes have one).
@@ -24,16 +26,53 @@
 import std/[macros, macrocache, options, sequtils, strutils]
 
 type
+  PropKind* = enum
+    pvAbsent  ## a prop the view wasn't given: what reading one it hasn't gives
+    pvText, pvInt, pvBool, pvEnum
+  PropValue* = object
+    ## A prop's value, of the kind its param declares.
+    case kind*: PropKind
+    of pvAbsent: discard
+    of pvText: text*: string
+    of pvInt: number*: int        ## int.high for infinity (frame's)
+    of pvBool: flag*: bool
+    of pvEnum:
+      enumType*: string           ## the propEnum's name, TextStyle
+      value*: string              ## its value's name, title
   Modifier* = object
     name*: string
-    props*: seq[(string, string)]
+    props*: seq[(string, PropValue)]
     children*: seq[View]  ## the views it is given, as a toolbar's items
     inherited*: bool   ## whether it applies to everything inside the view too, unless something sets its own
   View* = object
     kind*: string
-    props*: seq[(string, string)]
+    props*: seq[(string, PropValue)]
     children*: seq[View]
     modifiers*: seq[Modifier]
+
+func `==`*(a, b: PropValue): bool =
+  if a.kind != b.kind: return false
+  case a.kind
+  of pvAbsent: true
+  of pvText: a.text == b.text
+  of pvInt: a.number == b.number
+  of pvBool: a.flag == b.flag
+  of pvEnum: a.enumType == b.enumType and a.value == b.value
+
+func `$`*(p: PropValue): string =
+  ## The value as text: a string itself, a number (infinity for int.high), true or false, an enum value's name; ""
+  ## for none. What a class or a selector spells a value with.
+  case p.kind
+  of pvAbsent: ""
+  of pvText: p.text
+  of pvInt: (if p.number == int.high: "infinity" else: $p.number)
+  of pvBool: $p.flag
+  of pvEnum: p.value
+
+func textValue*(s: string): PropValue = PropValue(kind: pvText, text: s)
+func intValue*(n: int): PropValue = PropValue(kind: pvInt, number: n)
+func boolValue*(b: bool): PropValue = PropValue(kind: pvBool, flag: b)
+func enumValue*(typ, value: string): PropValue = PropValue(kind: pvEnum, enumType: typ, value: value)
 
 func `==`*(a, b: View): bool =
   ## Whether two views are the same, all the way down (Nim's own == can't see through View's own children).
@@ -43,10 +82,34 @@ func `==`*(a, b: View): bool =
     if a.children[i] != b.children[i]: return false
   true
 
-proc prop*(v: View | Modifier, key: string): string =
-  ## The value of a view's or a modifier's prop, or "" if it has none.
+func propValue*(v: View | Modifier, key: string): PropValue =
+  ## A view's or a modifier's prop, or pvAbsent if it wasn't given one.
   for (k, value) in v.props:
     if k == key: return value
+  PropValue(kind: pvAbsent)
+
+func has*(v: View | Modifier, key: string): bool = v.propValue(key).kind != pvAbsent
+  ## Whether the view or modifier was given the prop.
+
+func textOf*(v: View | Modifier, key: string, default = ""): string =
+  ## A string prop, or default if it wasn't given.
+  let p = v.propValue(key)
+  if p.kind == pvText: p.text else: default
+
+func intOf*(v: View | Modifier, key: string, default = 0): int =
+  ## An int prop (int.high for infinity), or default if it wasn't given.
+  let p = v.propValue(key)
+  if p.kind == pvInt: p.number else: default
+
+func boolOf*(v: View | Modifier, key: string, default = false): bool =
+  ## A bool prop, or default if it wasn't given.
+  let p = v.propValue(key)
+  if p.kind == pvBool: p.flag else: default
+
+func enumOf*(v: View | Modifier, key: string, default = ""): string =
+  ## An enum prop's value's name, or default if it wasn't given.
+  let p = v.propValue(key)
+  if p.kind == pvEnum: p.value else: default
 
 proc getModifier*(v: View, name: string): Option[Modifier] =
   ## The view's last modifier of this name, if it has one.
@@ -55,7 +118,7 @@ proc getModifier*(v: View, name: string): Option[Modifier] =
 
 proc toProp*(s: string): string = s
 proc intProp*(value: int): string = (if value == int.high: "infinity" else: $value)
-  ## An int prop: the number, or infinity for int.high (frame's infinity).
+  ## An int prop as text: the number, or infinity for int.high (frame's infinity). What a shape holds.
 proc checked*[T](value: T): T = value
   ## value, which must already be a T: what props use to check their type.
 
@@ -69,7 +132,7 @@ type
   Param* = object
     name*: string
     kind*: ParamKind
-    typ*: string       ## for a prop: "string" or "int"
+    typ*: string       ## for a prop: "string", "int", "bool" or a propEnum's name
     optional*: bool    ## for a prop: given by name, or left out
 
 const primitives = CacheTable"ui.primitives"  # name: its params, as (name, kind, typ, optional) tuples
@@ -176,12 +239,25 @@ proc collect(n, into: NimNode): NimNode =
     result.add collect(n[^1], into)
   else: result = newCall(bindSym"addView", into, n)
 
+proc checkedCall(typ: string, arg: NimNode): NimNode {.compileTime.} =
+  newCall(nnkBracketExpr.newTree(bindSym"checked", ident(typ)), arg)
+
 proc propCode*(typ: string, arg: NimNode): NimNode {.compileTime.} =
-  ## The string a prop of type typ holds for arg, checking arg's type: an int, the enum, or for a string anything
-  ## with a `toProp` (a route, say).
+  ## The PropValue a prop of type typ holds for arg, checking arg's type: an int, a bool, the enum, or for a string
+  ## anything with a `toProp` (a route, say).
+  result = if typ == "string": newCall(bindSym"textValue", newCall(ident"toProp", arg))
+           elif typ == "int": newCall(bindSym"intValue", checkedCall("int", arg))
+           elif typ == "bool": newCall(bindSym"boolValue", checkedCall("bool", arg))
+           else: newCall(bindSym"enumValue", newLit(typ), prefix(checkedCall(typ, arg), "$"))
+  result.copyLineInfo(arg)
+
+proc propText*(typ: string, arg: NimNode): NimNode {.compileTime.} =
+  ## The text a prop of type typ is for arg, checking arg's type as propCode does: what a component's shape holds
+  ## for a constant, which a platform writes into its code.
   result = if typ == "string": newCall(ident"toProp", arg)
-           elif typ == "int": newCall(bindSym"intProp", newCall(nnkBracketExpr.newTree(bindSym"checked", ident"int"), arg))
-           else: newCall(ident"toProp", newCall(nnkBracketExpr.newTree(bindSym"checked", ident(typ)), arg))
+           elif typ == "int": newCall(bindSym"intProp", checkedCall("int", arg))
+           elif typ == "bool": prefix(checkedCall("bool", arg), "$")
+           else: newCall(ident"toProp", checkedCall(typ, arg))
   result.copyLineInfo(arg)
 
 proc buildView*(kind: string, call: NimNode): NimNode {.compileTime.} =
@@ -214,10 +290,11 @@ proc parseParams(head: NimNode, what: string): NimNode {.compileTime.} =
       t = t[1]
     var pk = pkProp
     var typ = ""
-    if t.kind == nnkIdent and (t.eqIdent("string") or t.eqIdent("int") or enums.hasKey(t.strVal)): typ = t.strVal
+    if t.kind == nnkIdent and (t.eqIdent("string") or t.eqIdent("int") or t.eqIdent("bool") or enums.hasKey(t.strVal)):
+      typ = t.strVal
     elif t.eqIdent("View"): pk = pkView
     elif t.kind == nnkBracketExpr and t[0].eqIdent("varargs") and t[1].eqIdent("View"): pk = pkViews
-    else: error("params are string, int, a propEnum, Option of those, View or varargs[View]", p[1])
+    else: error("params are string, int, bool, a propEnum, Option of those, View or varargs[View]", p[1])
     if optional and pk != pkProp: error("only props can be optional", p[1])
     if not optional:
       if pk < seen or seen == pkViews: error("props come first, then views, then one varargs[View]", p)

@@ -24,8 +24,8 @@ when stackApp == "":
     ## the path the app is at for it, and the link the pointer is over.
     for m in view.modifiers:
       if m.name == "screenshot":
-        if m.prop("name") == "": (whole, at, pointer) = (true, m.prop("path"), m.prop("pointer"))
-        else: names.add m.prop("name")
+        if m.textOf("name") == "": (whole, at, pointer) = (true, m.textOf("path"), m.textOf("pointer"))
+        else: names.add m.textOf("name")
       for child in m.children: collect(child, names, whole, at, pointer)
     for child in view.children: collect(child, names, whole, at, pointer)
 

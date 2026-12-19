@@ -259,10 +259,6 @@ proc wrap*(text: string, width: int): seq[string] =
       line = word
     result.add line
 
-proc parseIntOr*(s: string, default = 0): int =
-  ## A number prop, or default where it has none.
-  try: parseInt(s) except ValueError: default
-
 proc navigationTitle*(view: View): string =
   ## The title the view gives what the window shows: the innermost navigationTitle in it, as in SwiftUI, the last
   ## child's first, as a split view's window has its page's title, not its sidebar's; or "".
@@ -274,4 +270,4 @@ proc navigationTitle*(view: View): string =
       let t = navigationTitle(c)
       if t != "": return t
   for i in countdown(view.modifiers.high, 0):
-    if view.modifiers[i].name == "navigationTitle": return view.modifiers[i].prop("title")
+    if view.modifiers[i].name == "navigationTitle": return view.modifiers[i].textOf("title")

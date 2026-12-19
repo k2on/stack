@@ -62,7 +62,6 @@ proc box*(view: View, render: Render): string =
 proc stack*(tag: string, view: View, render: Render, kind: string): string =
   ## A stack's element: its kind's class and its alignment's, and its spacing, when it has one, as its gap.
   var classes = kind
-  if view.prop("alignment") notin ["", "center"]: classes.add " align-" & view.prop("alignment")
-  let spacing = view.prop("spacing")
-  let gap = if spacing == "": "" else: " style=\"gap: " & rem(parseInt(spacing)) & "\""
+  if view.enumOf("alignment", "center") != "center": classes.add " align-" & view.enumOf("alignment")
+  let gap = if not view.has("spacing"): "" else: " style=\"gap: " & rem(view.intOf("spacing")) & "\""
   "<" & tag & attributes(view, classes) & gap & ">" & view.children.mapIt(render(it)).join("") & "</" & tag & ">"

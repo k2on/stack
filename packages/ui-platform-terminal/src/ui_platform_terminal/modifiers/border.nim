@@ -4,7 +4,7 @@ import ui
 import ../[layout, themes]
 
 proc wrap*(m: Modifier, inner: Node, ctx: Ctx, build: Build, view: View): Node =
-  let edges = m.prop("edges")
+  let edges = m.enumOf("edges")
   let top = edges in ["", "top", "vertical"]
   let bottom = edges in ["", "bottom", "vertical"]
   let leading = edges in ["", "leading", "horizontal"]

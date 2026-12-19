@@ -5,13 +5,13 @@ import ui
 import ../[cells, layout]
 
 proc node*(view: View, ctx: Ctx, build: Build): Node =
-  let on = if view.prop("on") == "": "true" else: view.prop("on")
-  let off = if view.prop("off") == "": "false" else: view.prop("off")
-  let isOn = view.prop("value") == on
+  let on = view.textOf("on", "true")
+  let off = view.textOf("off", "false")
+  let isOn = view.textOf("value") == on
   let asButton = ctx.toggleStyle == "button"
   let label = build(view.children[0], ctx)
-  let action = if view.prop("selection") == "": Action()
-               else: Action(kind: setValue, selection: view.prop("selection"), value: if isOn: off else: on)
+  let action = if not view.has("selection"): Action()
+               else: Action(kind: setValue, selection: view.textOf("selection"), value: if isOn: off else: on)
   let (before, after) = if asButton: (2, 2) else: (4, 0)
   result = Node()
   result.measure = proc (o: Offer): Size =

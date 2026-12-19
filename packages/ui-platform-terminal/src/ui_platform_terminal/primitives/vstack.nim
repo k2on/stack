@@ -7,8 +7,8 @@ import ../layout
 proc node*(view: View, ctx: Ctx, build: Build): Node =
   var kids: seq[Node]
   for child in view.children: kids.add build(child, ctx)
-  let alignment = case view.prop("alignment")
+  let alignment = case view.enumOf("alignment")
     of "leading": -1
     of "trailing": 1
     else: 0
-  stack(kids, vertical = true, cells(parseIntOr(view.prop("spacing")), vertical = true), alignment)
+  stack(kids, vertical = true, cells(view.intOf("spacing"), vertical = true), alignment)

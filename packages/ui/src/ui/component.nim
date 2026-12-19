@@ -321,7 +321,7 @@ proc constantsIn(n: NimNode, constants: seq[Constant]): NimNode =
   ## The shape's literal with each constant's placeholder replaced by the code that computes it.
   if n.kind == nnkStrLit and n.strVal.startsWith("\0"):
     let (typ, value) = constants[parseInt(n.strVal[1 .. ^1])]
-    return propCode(typ, value)
+    return propText(typ, value)
   result = n
   for i in 0 ..< n.len: result[i] = constantsIn(n[i], constants)
 

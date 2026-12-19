@@ -6,11 +6,11 @@ import ui
 import ../[cells, layout]
 
 proc node*(view: View, ctx: Ctx, build: Build): Node =
-  let value = view.prop("value")
+  let value = view.textOf("value")
   var look = ctx.look
   let font = view.getModifier("font")
   if font.isSome:
-    case font.get.prop("style")
+    case font.get.enumOf("style")
     of "largeTitle", "title", "title2", "title3", "headline": look.attrs.incl bold
     of "footnote", "caption", "caption2": look.attrs.incl dim
     else: discard

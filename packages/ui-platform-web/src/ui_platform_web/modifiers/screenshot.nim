@@ -5,7 +5,7 @@ import ui
 import ../base
 
 proc class*(m: Modifier): string =
-  if m.prop("name") == "": "" else: "accessibilityIdentifier-" & m.prop("name")
+  if m.textOf("name") == "": "" else: "accessibilityIdentifier-" & m.textOf("name")
 
 proc css*(): Css = @[]
 

@@ -27,7 +27,7 @@ proc plainClass*(m: Modifier): string =
   ## A modifier's class as most have it: its name and values, font-title or theme-mono; its name alone for one given
   ## no props, padding(); "" for one whose values are "", the default theme. A modifier whose class is otherwise
   ## says so in its own file, with a `class` proc (frame's, screenshot's).
-  let values = m.props.mapIt(it[1]).filterIt(it != "")
+  let values = m.props.mapIt($it[1]).filterIt(it != "")
   if values.len > 0: m.name & "-" & values.join("-") elif m.props.len == 0: m.name else: ""
 
 proc navigationTitle*(view: View): string =
@@ -42,7 +42,7 @@ proc navigationTitle*(view: View): string =
       let t = navigationTitle(c)
       if t != "": return t
   for i in countdown(view.modifiers.high, 0):
-    if view.modifiers[i].name == "navigationTitle": return view.modifiers[i].prop("title")
+    if view.modifiers[i].name == "navigationTitle": return view.modifiers[i].textOf("title")
   ""
 
 proc rule*(selector: string, declarations: openArray[string]): string =
