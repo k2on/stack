@@ -2,6 +2,7 @@
 // bytes.
 package dev.stack
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -108,8 +109,13 @@ class Msg(val facts: List<Triple<Long, String, Any>>) {
 
 /** The core, as the shell sees it: the model to show, which changes when the core asks the shell to render. */
 class Core {
+    /** The view model; a new one equal to the last (data classes) changes nothing, so nothing is redrawn. */
     var model by mutableStateOf(view())
         private set
+
+    /** The path shown, read on its own: what reads it (a sidebar's rows) is redrawn as the path changes, not as
+     *  the rest of the model does. */
+    val path: String by derivedStateOf { model.path }
 
     /** The app drawn dark, light or as the system is (system): the fact server's, for its screenshots. */
     var appearance by mutableStateOf("system")

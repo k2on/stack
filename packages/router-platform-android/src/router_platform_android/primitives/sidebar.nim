@@ -14,5 +14,5 @@ proc row*(v: ComposeView): string =
   ## A link in a sidebar: a NavigationDrawerItem, its label the link's; outside one, "", the link as it is.
   if v.env.get("sidebar") == "": return ""
   let path = v.props.prop("model") & ".toValue"
-  call("NavigationDrawerItem", ["label = " & lambda(v.children.join("\n")), "selected = core.model.path == " & path,
+  call("SidebarRow", ["label = " & lambda(v.children.join("\n")), "selected = core.path == " & path,
                                 "onClick = { core.navigate(" & path & ") }", arg("modifier", v.modifier)])

@@ -213,12 +213,15 @@ proc kotlinView*(shape: Shape, rules: openArray[KotlinRule] = rules,
 
 proc compose*(shape: Shape, rules: openArray[KotlinRule] = rules,
               mods: openArray[KotlinModifier] = modifiers): string =
-  ## The component's model classes, read from the core's view model, and its composable.
+  ## The component's model classes, read from the core's view model, and its composable. Each is an immutable value:
+  ## one equal to the one shown is the same, so Compose skips what didn't change, and the core's next view model
+  ## redraws only what did.
   for m in shape.models:
-    result.add "class " & m.name & "(r: Reader)"
-    if m.fields.len > 0:
-      result.add " {\n"
-      for f in m.fields: result.add "    val " & f.name & ": " & kotlinType(f) & " = " & reads(f) & "\n"
-      result.add "}"
-    result.add "\n\n"
+    if m.fields.len == 0:
+      result.add "@Immutable\nclass " & m.name & "(r: Reader) {\n    override fun equals(other: Any?) = other is " &
+        m.name & "\n    override fun hashCode() = 0\n}\n\n"
+      continue
+    result.add "@Immutable\ndata class " & m.name & "(\n"
+    for f in m.fields: result.add "    val " & f.name & ": " & kotlinType(f) & ",\n"
+    result.add ") {\n    constructor(r: Reader) : this(" & m.fields.mapIt(reads(it)).join(", ") & ")\n}\n\n"
   result.add kotlinView(shape, rules, mods)

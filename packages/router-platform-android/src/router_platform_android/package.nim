@@ -23,12 +23,14 @@ proc composeApp*(shapes: openArray[Shape], pageTypes: openArray[string], hasLayo
     "are its site's. */\nval appSite: String? = " & (if site == "": "null" else: kotlinString(site)) & "\n\n"
   # the screen: the path, a split view's columns and its column on a phone, the layout's model, then which page
   result.add "/** The view model the core gives: the screen, the path shown, a split view's columns and its column " &
-    "on a phone, the layout's\n *  model and the page's. */\nclass Model(r: Reader) {\n" &
-    "    val path: String = r.string()\n    val columns: String = r.string()\n    val compact: String = r.string()\n"
-  if hasLayout: result.add "    val layout: LayoutModel = LayoutModel(r)\n"
-  result.add "    val page: Any? = when (r.varint()) {\n"
-  for i, t in pageTypes: result.add "        " & $i & "L -> " & t & "Model(r)\n"
-  result.add "        else -> null\n    }\n}\n\n"
+    "on a phone, the layout's\n *  model and the page's. An immutable value, as each component's model is. */\n" &
+    "@Immutable\ndata class Model(\n    val path: String,\n    val columns: String,\n    val compact: String,\n"
+  if hasLayout: result.add "    val layout: LayoutModel,\n"
+  result.add "    val page: Any?,\n) {\n    constructor(r: Reader) : this(\n        r.string(), r.string(), r.string(),\n"
+  if hasLayout: result.add "        LayoutModel(r),\n"
+  result.add "        when (r.varint()) {\n"
+  for i, t in pageTypes: result.add "            " & $i & "L -> " & t & "Model(r)\n"
+  result.add "            else -> null\n        },\n    )\n}\n\n"
   # the title each page gives the screen
   result.add "/** The title the page gives the screen (its .navigationTitle), or \"\". */\nval Model.title: String\n" &
     "    get() = when (val page = page) {\n"

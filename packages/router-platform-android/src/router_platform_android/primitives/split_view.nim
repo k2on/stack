@@ -12,7 +12,7 @@ proc bar(b: Bars, title: string, back: bool): string =
   call("TopAppBar", [
     "title = " & (if title == "": "{}" else: "{ Text(" & title & ") }"),
     if back: "navigationIcon = {\n" &
-             ("if (navigator.scaffoldValue[ListDetailPaneScaffoldRole.List] == PaneAdaptedValue.Hidden) {\n" &
+             ("if (navigator.scaffoldDirective.maxHorizontalPartitions == 1) {\n" &
               ("IconButton(onClick = { core.showSidebar() }) {\n" &
                "    Icon(systemImage(\"arrow.left\"), contentDescription = \"Back\")\n}").indent(4) & "\n}").indent(4) &
              "\n}"
