@@ -82,8 +82,9 @@ proc appleDriver*(options: Table[string, string]): Driver =
   result.launch = proc (d: Device, port: int, facts: seq[Fact]) =
     if not d.compact:
       # this copy alone, by its process, its output in mac.log
-      app = startProcess("/bin/sh", args = ["-c", "exec \"$0\" > \"$1\" 2>&1", macApp / "Contents" / "MacOS" / o.name,
-                         o.work / "mac.log"],
+      # its saved windows ignored, so it opens as a screenshot wants it, whatever state it was last left in
+      app = startProcess("/bin/sh", args = ["-c", "exec \"$0\" -ApplePersistenceIgnoreState YES > \"$1\" 2>&1",
+                         macApp / "Contents" / "MacOS" / o.name, o.work / "mac.log"],
                          env = environment([("STACK_FACTS_PORT", $port), ("STACK_FACTS", json(facts)),
                                            ("STACK_WINDOW_SIZE", $d.size.width & "x" & $d.size.height)]))
     else:

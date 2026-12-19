@@ -1,5 +1,6 @@
-## The router in a terminal: the app's shell, the Elm loop over the app's data, as the web's single-page app is. It
-## draws the page the data names in the layout (see ui_platform_terminal), sending the terminal what changed, and
+## The router in a terminal: the app's shell, over the app's core (data's), as the web's single-page app is: it sends
+## the core what the reader does, as messages, and does what the core asks, its requests (render: the page the data
+## names drawn again). It draws that page in the layout (see ui_platform_terminal), sending the terminal what changed, and
 ## turns what the reader does into messages: links set the path shown (router's navigate), buttons, toggles and
 ## pickers what they name. The terminal is io's (a real one, or xterm.js in a page); this is the same on each.
 ##
@@ -50,6 +51,17 @@ proc factsMsg*(json: string): Msg =
       else: value(v.getStr)
     result.facts.add datom(Entity(f{"e"}.getInt(0)), f["a"].getStr, value)
 
+type Screen = object
+  ## The terminal's view model: the page the data names, and the router's state its layout reads from the data
+  ## (the path shown, the page drawn, the columns shown, a narrow screen's column), so a change to any is a render.
+  view: View
+  path, drawn, columns, compact: string
+
+proc screen(router: Router): proc (db: Db): Screen =
+  ## The core's view.
+  result = proc (db: Db): Screen =
+    Screen(view: screen(router, db), path: current(db), drawn: drawn(db), columns: columns(db), compact: compact(db))
+
 proc draw*(router: Router, db: Db, cols, rows: int, dark = false): Canvas =
   ## The app as the data has it, on a screen of that size.
   result = newCanvas(cols, rows)
@@ -67,7 +79,7 @@ type
   Shell = ref object
     router: Router
     io: Io
-    db: Db
+    core: Core[Screen]        ## the app's data, and its view model
     decoder: Decoder
     canvas: Canvas            ## as last drawn
     sent: Grid                ## what the terminal shows
@@ -102,8 +114,8 @@ proc show(s: Shell) =
   let (cols, rows) = s.io.size()
   var c = newCanvas(cols, rows)
   (c.focus, c.hover, c.scrolls) = ((if s.keyed: s.focus else: -1), s.hover, s.scrolls)
-  let view = screen(s.router, s.db)
-  draw(rules(s.db), view, c, Appearance(dark: s.dark))
+  let view = s.core.view.view
+  draw(rules(s.core.db), view, c, Appearance(dark: s.dark))
   if s.menu.len > 0:
     var m = s.menu[0]
     let r = menuRect(m)
@@ -136,14 +148,17 @@ proc hovered(s: Shell) =
     s.show()
 
 proc update(s: Shell, m: Msg) =
-  s.db = s.db.update(m)
-  s.show()
-  s.hovered()
+  ## Sends the core the message, and does what it asks, each request by its kind.
+  for r in s.core.update(m):
+    case r.kind
+    of render:
+      s.show()
+      s.hovered()
 
 proc go(s: Shell, path: string, remember = true) =
   ## Shows the page at the path, remembering the one shown, to go back to.
-  if remember and path != current(s.db):
-    s.back.add current(s.db)
+  if remember and path != current(s.core.db):
+    s.back.add current(s.core.db)
     s.ahead.setLen 0
   s.update(navigate(path))
 
@@ -238,10 +253,10 @@ proc key(s: Shell, e: Event) =
     let by = if e.key == "left": -1 else: 1
     if e.alt:
       if by < 0 and s.back.len > 0:
-        s.ahead.add current(s.db)
+        s.ahead.add current(s.core.db)
         s.go(s.back.pop, remember = false)
       elif by > 0 and s.ahead.len > 0:
-        s.back.add current(s.db)
+        s.back.add current(s.core.db)
         s.go(s.ahead.pop, remember = false)
     elif focused.group != 0:
       if s.moveFocus(by, group = focused.group): s.act(s.canvas.hits[s.focus].action, s.canvas.hits[s.focus].rect)
@@ -250,7 +265,7 @@ proc key(s: Shell, e: Event) =
   of "home": s.scroll(s.pageRegion, -1_000_000)
   of "end": s.scroll(s.pageRegion, 1_000_000)
   of "b":
-    if e.ctrl: s.update(sidebarVisibility.msg(if columns(s.db) == "detailOnly": "all" else: "detailOnly"))
+    if e.ctrl: s.update(sidebarVisibility.msg(if columns(s.core.db) == "detailOnly": "all" else: "detailOnly"))
   of "escape":
     if s.io.size().cols < compactWidth: s.update(compactColumn.msg("sidebar"))
   of "q":
@@ -338,7 +353,8 @@ proc start*(router: Router) =
       let c = draw(router, db, parseInt(size[0]), parseInt(size[1]), dark)
       echo (if ansiOut: diff(newGrid(0, 0), c.grid, trueColor) else: textOf(c.grid))
       quit 0
-  let s = Shell(router: router, io: io, focus: -1, hover: -1, dark: true)
+  let s = Shell(router: router, io: io, focus: -1, hover: -1, dark: true,
+                core: initCore(screen(router)))
   io.run(Handlers(
     bytes: proc (bytes: string) =
       for e in s.decoder.feed(bytes):

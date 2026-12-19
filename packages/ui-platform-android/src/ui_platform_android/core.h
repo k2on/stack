@@ -1,13 +1,14 @@
-// The app's core, as the Compose shell calls it, through core_jni.c. Messages and view
-// models are in data's binary format.
+// The app's core, as the Compose shell calls it, through core_jni.c. Messages, requests and
+// view models are in data's binary format.
 #include <stddef.h>
 #include <stdint.h>
 
 /// Starts the Nim runtime: once, before the other two.
 void NimMain(void);
 
-/// Sends the core a message and returns the effects it asks for, a bit each: 1 is render.
-uint32_t core_update(const uint8_t *msg, size_t len);
+/// Sends the core a message and returns what it asks the shell to do: a list of requests, each its kind's name
+/// ("render": show core_view again) and what that kind carries; the bytes stay valid until the next core_update.
+const uint8_t *core_update(const uint8_t *msg, size_t len, size_t *out_len);
 
 /// The view model; the bytes stay valid until the next core_update.
 const uint8_t *core_view(size_t *len);

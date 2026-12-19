@@ -141,13 +141,13 @@ import UIKit
     #if os(macOS)
     /// The window at STACK_WINDOW_SIZE ("900x450", in points), if the app was started with one, and not where it was
     /// last left (a window the user maximized): a tool's screenshots are the same size each time. Its size isn't
-    /// saved, so the user's own window is left as it was.
+    /// saved, so the user's own window is left as it was. (The driver also starts the app ignoring its saved
+    /// windows; a window made not restorable would have it open the next time with none.)
     static func sizeWindow() {
         let parts = (ProcessInfo.processInfo.environment["STACK_WINDOW_SIZE"] ?? "").split(separator: "x")
         guard parts.count == 2, let w = Double(parts[0]), let h = Double(parts[1]), w > 0, h > 0,
               let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) else { return }
         window.setFrameAutosaveName("")
-        window.isRestorable = false
         window.setContentSize(NSSize(width: w, height: h))
         window.center()
     }

@@ -121,10 +121,12 @@ var show: proc (screen: Screen)
 
 proc dispatch*(m: Msg) =
   ## The shell's side of the Elm loop: the core applies the message, the change goes to peers (e.g. the devtools),
-  ## and the shell does what the core asks: shows the new view model when it changed.
-  let effects = core.update(m)
+  ## and the shell does what the core asks, each request by its kind: render, the new view model shown.
+  let requests = core.update(m)
   send(core.patch)
-  if render in effects: show(core.view)
+  for r in requests:
+    case r.kind
+    of render: show(core.view)
 
 proc screen(router: Router): proc (db: Db): Screen =
   ## The core's view: the page the data names (drawn: the one at its path, unless it names another), drawn from

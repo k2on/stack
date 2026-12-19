@@ -15,8 +15,8 @@ object NimCore {
         System.loadLibrary("core")
     }
 
-    /** Sends the core a message; the effects it asks for, a bit each: 1 is render. */
-    @JvmStatic external fun update(msg: ByteArray): Int
+    /** Sends the core a message; what it asks the shell to do, its requests, valid until the next update. */
+    @JvmStatic external fun update(msg: ByteArray): ByteBuffer
 
     /** The view model, valid until the next update. */
     @JvmStatic external fun view(): ByteBuffer
@@ -114,8 +114,15 @@ class Core {
     /** The app drawn dark, light or as the system is (system): the fact server's, for its screenshots. */
     var appearance by mutableStateOf("system")
 
+    /** Sends the core a message, and does what it asks: each request, by its kind (render: show the view model). */
     fun update(msg: Msg) {
-        if (NimCore.update(msg.bytes) and 1 != 0) model = view()
+        val r = Reader(NimCore.update(msg.bytes))
+        for (kind in r.list { r.string() }) {
+            when (kind) {
+                "render" -> model = view()
+                else -> {}  // a request this shell doesn't know yet
+            }
+        }
     }
 
     /** Sets an attribute of the app; nothing for none (""). */

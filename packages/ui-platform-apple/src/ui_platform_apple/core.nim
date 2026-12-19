@@ -18,10 +18,13 @@ template exportCore*(viewModel: untyped) =
   ## first, which would make hidden symbols local, out of the app's reach.
   var appCore = initCore(viewModel)
   var viewBytes = binary(appCore.view)
-  proc coreUpdate(msg: pointer, len: csize_t): uint32 {.exportc: "core_update", dynlib.} =
-    let effects = appCore.update(msg, int(len))
-    if render in effects: viewBytes = binary(appCore.view)
-    effects.bits
+  var requestBytes: string
+  proc coreUpdate(msg: pointer, len: csize_t, outLen: ptr csize_t): pointer {.exportc: "core_update", dynlib.} =
+    let requests = appCore.update(msg, int(len))
+    if requests.renders: viewBytes = binary(appCore.view)
+    requestBytes = binary(requests)
+    outLen[] = csize_t(requestBytes.len)
+    addr requestBytes[0]  # never empty: a list starts with its length
   proc coreView(len: ptr csize_t): pointer {.exportc: "core_view", dynlib.} =
     len[] = csize_t(viewBytes.len)
     if viewBytes.len == 0: nil else: addr viewBytes[0]

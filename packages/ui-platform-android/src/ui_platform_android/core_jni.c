@@ -1,5 +1,6 @@
-// The core for Kotlin: core.h's functions as NimCore's (core.kt), over JNI. The view model and a code block's runs
-// are direct ByteBuffers over the core's bytes, which Kotlin reads in place, as Swift does, before the next call.
+// The core for Kotlin: core.h's functions as NimCore's (core.kt), over JNI. The requests, the view model and a code
+// block's runs are direct ByteBuffers over the core's bytes, which Kotlin reads in place, as Swift does, before the
+// next call.
 #include <jni.h>
 #include "core.h"
 
@@ -10,12 +11,13 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
     return JNI_VERSION_1_6;
 }
 
-JNIEXPORT jint JNICALL Java_dev_stack_NimCore_update(JNIEnv *env, jclass cls, jbyteArray msg) {
+JNIEXPORT jobject JNICALL Java_dev_stack_NimCore_update(JNIEnv *env, jclass cls, jbyteArray msg) {
     jsize len = (*env)->GetArrayLength(env, msg);
     jbyte *bytes = (*env)->GetByteArrayElements(env, msg, NULL);
-    uint32_t effects = core_update((const uint8_t *)bytes, (size_t)len);
+    size_t outLen = 0;
+    const uint8_t *requests = core_update((const uint8_t *)bytes, (size_t)len, &outLen);
     (*env)->ReleaseByteArrayElements(env, msg, bytes, JNI_ABORT);
-    return (jint)effects;
+    return (*env)->NewDirectByteBuffer(env, requests ? (void *)requests : &none, (jlong)outLen);
 }
 
 JNIEXPORT jobject JNICALL Java_dev_stack_NimCore_view(JNIEnv *env, jclass cls) {

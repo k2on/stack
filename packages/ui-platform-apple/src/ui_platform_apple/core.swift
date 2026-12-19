@@ -115,9 +115,17 @@ private extension Array where Element == UInt8 {
         applyLaunchFacts()
     }
 
+    /// Sends the core a message, and does what it asks: each request, by its kind (render: show the view model).
     func update(_ msg: Msg) {
-        let effects = msg.bytes.withUnsafeBufferPointer { core_update($0.baseAddress, $0.count) }
-        if effects & 1 != 0 { model = Core.view() }
+        var len = 0
+        let bytes = msg.bytes.withUnsafeBufferPointer { core_update($0.baseAddress, $0.count, &len) }
+        var r = Reader(UnsafeRawBufferPointer(start: bytes, count: len))
+        for kind in r.list({ $0.string() }) {
+            switch kind {
+            case "render": model = Core.view()
+            default: break  // a request this shell doesn't know yet
+            }
+        }
     }
 
     private static func view() -> Model {
