@@ -2,7 +2,8 @@
 ## option's label and ▾, which clicking (or Enter) opens: a list of the options over what is drawn, the chosen one
 ## marked, one clicked or chosen with the arrows and Enter setting its selection. With .pickerStyle(segmented), every
 ## option in a row, between │s, the chosen one in reverse video; with tabs, each one's symbol and label, the chosen
-## one bold and underlined, the others dim, a line under them all. Their options are each clicked, or, focused,
+## one bold and underlined, the others dim, a line under them all. Either is no wider than its room: where its row
+## is wider (a narrow screen), the part shown is the one with the chosen option. Their options are each clicked, or, focused,
 ## changed with the left and right arrows.
 import std/options
 import ui
@@ -24,7 +25,10 @@ proc node*(view: View, ctx: Ctx, build: Build): Node =
   proc optionsWidth(): int =
     if style notin ["segmented", "tabs"]: return width(chosen) + 2
     for i, (shown, _) in choices: result += width(shown) + (if tabs: 0 else: 2) + (if i > 0: gap else: 0)
-  leaf(proc (o: Offer): Size = (lead + optionsWidth(), if tabs: 2 else: 1),
+  proc size(o: Offer): Size =
+    let w = lead + optionsWidth()
+    ((if style in ["segmented", "tabs"] and o.w >= 0: min(w, o.w) else: w), (if tabs: 2 else: 1))
+  leaf(size,
     proc (c: var Canvas, r: Rect) =
       if label != "": c.put(r.x, r.y, label, ctx.look)
       var x = r.x + lead
@@ -36,13 +40,23 @@ proc node*(view: View, ctx: Ctx, build: Build): Node =
         if c.highlighted(i): c.mark(at, {reverse})
         return
       inc c.groups
+      let clip = c.clip
+      # scrolled so the chosen one is in its room, the rest clipped
+      var at, ending = x
+      for k, (shown, value) in choices:
+        if k > 0: at += gap
+        let w = width(shown) + (if tabs: 0 else: 2)
+        if value == view.prop("value"): ending = at + w
+        at += w
+      x -= max(0, ending - (r.x + r.w))
+      c.clip = c.clip * r
       for k, (shown, value) in choices:
         if k > 0:
           if not tabs: c.put(x + 1, r.y, "│", Look(fg: ctx.look.fg, attrs: {dim}))
           x += gap
         let isChosen = value == view.prop("value")
         let text = if tabs: shown else: " " & shown & " "
-        let at = rect(x, r.y, width(text), 1)
+        let at = rect(x, r.y, width(text), 1) * c.clip
         var look = ctx.look
         if tabs: look.attrs.incl(if isChosen: {bold, underline} else: {dim})
         elif isChosen: look.attrs.incl reverse
@@ -52,5 +66,6 @@ proc node*(view: View, ctx: Ctx, build: Build): Node =
         x += width(text)
       if tabs:
         var line = ""
-        for _ in r.x + lead ..< x: line.add "─"
-        c.put(r.x + lead, r.y + 1, line, Look(fg: ctx.look.fg, attrs: {dim})))
+        for _ in r.x + lead ..< min(x, r.x + r.w): line.add "─"
+        c.put(r.x + lead, r.y + 1, line, Look(fg: ctx.look.fg, attrs: {dim}))
+      c.clip = clip)
