@@ -33,5 +33,5 @@ template use*(a: App, p: Android) =
   when stackApp == "android":
     exportApp(a.router)
   elif stackApp == "":
-    a.command("build android", "", "its Gradle project, into " & p.dir, proc (args: seq[string]) =
-      writeApp(a.router, p.dir, p.bundle, title = a.name, site = a.site, main = a.main))
+    a.build("android", "", "its Gradle project, into " & p.dir, proc (args: seq[string]): Build =
+      gradleProject(a.router, p.dir, p.bundle, a.name, a.site, a.main))

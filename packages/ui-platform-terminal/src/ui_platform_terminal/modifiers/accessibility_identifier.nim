@@ -10,4 +10,4 @@ proc named*(name: string, inner: Node): Node =
     c.named.add (name, r, c.region)
     inner.draw(c, r)
 
-proc wrap*(m: Modifier, inner: Node, ctx: Ctx, build: Build, view: View): Node = named(m.prop("identifier"), inner)
+proc wrap*(m: Modifier, inner: Node, ctx: Ctx, build: Build, view: View): Node = named(m.textOf("identifier"), inner)

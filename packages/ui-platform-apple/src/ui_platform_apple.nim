@@ -133,7 +133,11 @@ proc swiftBody(sw: Swift, n: ShapeNode, model: string, depth: int): string =
       swiftBody(sw, n.body, item, depth + 1) & "\n}"
   of skChild:
     # a child's slots are trailing closures: Child(model: m.child) { slot } or, with several, labelled ones
-    var call = n.component[0].toUpperAscii & n.component[1 .. ^1] & "View(model: " & model & "." & n.slot & ")"
+    let typeName = n.component[0].toUpperAscii & n.component[1 .. ^1]
+    let childModel = if n.slot == ".": model
+                     elif n.slot != "": model & "." & n.slot
+                     else: typeName & "Model(" & swiftProps(n.args, model).mapIt(it[0] & ": " & it[1]).join(", ") & ")"
+    var call = typeName & "View(model: " & childModel & ")"
     for i, v in n.slotViews:
       let label = if i == 0: " " else: " " & n.slotNames[i] & ": "
       call.add label & "{\n" & swiftBody(sw, v, model, depth + 1).indent(4) & "\n}"
@@ -165,12 +169,27 @@ proc swiftView*(shape: Shape, rules: openArray[SwiftRule] = rules, mods: openArr
   "struct " & typeName & "View" & generic & ": View {\n    let model: " & shape.models[0].name & "\n" & slots & core &
     inits & "\n    var body: some View {\n" & body.indent(8) & "\n    }\n}\n"
 
-proc swiftui*(shape: Shape, rules: openArray[SwiftRule] = rules, mods: openArray[SwiftModifier] = modifiers): string =
-  ## The component's model structs, read from the core's view model, and its view.
+proc swiftModel*(m: ModelType): string =
+  ## A model struct, read from the core's view model, or made of its fields by a parent (link(r.path, ...)).
+  result = "struct " & m.name & " {\n"
+  for f in m.fields: result.add "    let " & f.name & ": " & swiftType(f) & "\n"
+  result.add "\n    init(" & m.fields.mapIt(it.name & ": " & swiftType(it)).join(", ") & ") {\n"
+  for f in m.fields: result.add "        self." & f.name & " = " & f.name & "\n"
+  result.add "    }\n"
+  result.add "\n    init(_ r: inout Reader) {\n"
+  for f in m.fields: result.add "        " & f.name & " = " & reads(f) & "\n"
+  result.add "    }\n}\n\n"
+
+proc swiftui*(shape: Shape, rules: openArray[SwiftRule] = rules, mods: openArray[SwiftModifier] = modifiers,
+              emitted: var seq[string]): string =
+  ## The component's model structs not emitted already (a child's model is in its parent's too), and its view.
   for m in shape.models:
-    result.add "struct " & m.name & " {\n"
-    for f in m.fields: result.add "    let " & f.name & ": " & swiftType(f) & "\n"
-    result.add "\n    init(_ r: inout Reader) {\n"
-    for f in m.fields: result.add "        " & f.name & " = " & reads(f) & "\n"
-    result.add "    }\n}\n\n"
+    if m.name notin emitted:
+      emitted.add m.name
+      result.add swiftModel(m)
   result.add swiftView(shape, rules, mods)
+
+proc swiftui*(shape: Shape, rules: openArray[SwiftRule] = rules, mods: openArray[SwiftModifier] = modifiers): string =
+  ## The component's model structs and its view.
+  var emitted: seq[string]
+  swiftui(shape, rules, mods, emitted)

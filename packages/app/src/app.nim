@@ -1,8 +1,7 @@
 ## An app, and what it is made of, in one list, in its main file:
 ##
-##   routePages("app")
 ##   app("Stack").with(
-##     router(),
+##     router(pages, layout),   # the app's pages, as values (see router)
 ##     themes(mono),
 ##     web(site = "https://example.com/", kind = spa),
 ##     apple(bundle = "com.example.app"),
@@ -17,6 +16,12 @@
 ##
 ##   nim r src/main.nim build web
 ##
+## A platform's build is a value, the files it makes (see build), which the command writes, or with --list lists, or
+## with --check checks against what is on disk:
+##
+##   nim r src/main.nim build web --list
+##   nim r src/main.nim build apple --check   # the files that would change, and an error if any would
+##
 ## Which build it is, is platform's stackApp: a platform's app build passes -d:stackApp=<its id> (the web's
 ## -d:stackApp=web, Apple's core -d:stackApp=apple, Android's -d:stackApp=android), which makes that platform the
 ## current one; without it, the build is the command line.
@@ -24,10 +29,11 @@
 ## The app's platforms, and the one this build is for, and its themes, are its pages' to read too (platforms,
 ## current, appThemes): which code to show, what they draw themselves, which themes to offer.
 import std/macros
-import ui, router, platform
+import ui, router, platform, build
+export build
 
 when not defined(js):
-  import std/[os, strutils]
+  import std/[os, sequtils, strutils]
 
 type
   Command* = object
@@ -41,46 +47,66 @@ type
     router*: Router
     themes*: Themes    ## the platform's own look, Themes(), unless its `with` names others
     site*: string      ## the URL of its site on the web, if it has one, which an Apple app's relative URLs are on
+    platforms*: seq[Platform]  ## in the order its `with` names them
     commands*: seq[Command]
     starts*: seq[proc ()]  ## what runs once every part is in: the web's app, in JavaScript
 
-var
-  chosenThemes: Themes
-  appPlatforms: seq[Platform]
-  currentPlatform: Platform
-  named = false  # whether a platform has said this build is for it
-
-proc platforms*(): seq[Platform] = appPlatforms
-  ## The app's platforms, in the order its `with` names them.
-
-proc current*(): Platform = currentPlatform
-  ## The platform this build is for, the one stackApp names, and natively the first.
-
-proc appThemes*(): Themes = chosenThemes
-  ## The app's themes: the default, then the others it can switch to.
+var installed: App
+  ## The app, once every part is in (see run): what its pages read. Set once, and never changed after.
 
 proc app*(name: string): App = App(name: name)
 
-proc register*(a: App, p: Platform) =
-  ## A platform of the app's: the current one if this build is its app (stackApp is its id).
-  appPlatforms.add p
-  if p.id == stackApp: (currentPlatform, named) = (p, true)
-  elif not named and appPlatforms.len == 1: currentPlatform = p
+proc currentOf*(platforms: openArray[Platform]): Platform =
+  ## Of the platforms, the one this build is for: the one stackApp names, and natively the first.
+  for p in platforms:
+    if p.id == stackApp: return p
+  if platforms.len > 0: platforms[0] else: Platform()
+
+proc installedApp(): App =
+  doAssert installed != nil, "the app is read before it has every part: read it once it runs"
+  installed
+
+proc platforms*(): seq[Platform] = installedApp().platforms
+  ## The app's platforms, in the order its `with` names them.
+
+proc current*(): Platform = currentOf(installedApp().platforms)
+  ## The platform this build is for, the one stackApp names, and natively the first.
+
+proc appThemes*(): Themes = installedApp().themes
+  ## The app's themes: the default, then the others it can switch to.
+
+proc register*(a: App, p: Platform) = a.platforms.add p
+  ## A platform of the app's.
 
 proc use*(a: App, r: Router) = a.router = r
   ## The app's pages.
 
-proc use*(a: App, t: Themes) =
+proc use*(a: App, t: Themes) = a.themes = t
   ## The app's themes.
-  a.themes = t
-  chosenThemes = t
 
 proc command*(a: App, name, args, about: string, run: proc (args: seq[string])) =
   ## A command of the app's, natively: `<app> name <args>`.
   a.commands.add Command(name: name, args: args, about: about, run: run)
 
+when not defined(js):
+  proc build*(a: App, name, args, about: string, make: proc (args: seq[string]): Build) =
+    ## A build of the app's, natively: `<app> build name <args>` writes it; with --list, lists its files; with
+    ## --check, lists those whose contents differ from what is on disk, and fails if any do.
+    a.command("build " & name, (args & " [--list|--check]").strip, about, proc (words: seq[string]) =
+      let flags = words.filterIt(it.startsWith("--"))
+      let b = make(words.filterIt(not it.startsWith("--")))
+      if "--list" in flags:
+        for o in b.outputs: echo o
+      elif "--check" in flags:
+        let changed = b.changed
+        for path in changed: echo path
+        if changed.len > 0: quit 1
+      else: write(b))
+
 proc run*(a: App) =
-  ## Once every part is in: what they start, as a platform's app; natively, the command the command line names.
+  ## Once every part is in: the app is installed, for its pages to read, then what its parts start, as a platform's
+  ## app; natively, the command the command line names.
+  installed = a
   for start in a.starts: start()
   when stackApp == "":
     let args = commandLineParams()

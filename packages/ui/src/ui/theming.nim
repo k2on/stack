@@ -1,5 +1,12 @@
-## Themes: design tokens (colors and type) that platforms turn into their native styling. A theme carries its
-## light and dark colors, and follows the system's light or dark mode live:
+## Themes: what a design is made of, which platforms turn into their native styling. A theme is three things that
+## change for different reasons:
+##   tokens     its values: colors for light and dark mode, the font design, text styles. What a designer edits;
+##              every platform takes them (CSS variables, SwiftUI's environment, Compose's theme).
+##   styles     how its parts look, a platform that draws its views itself (the web, a terminal) takes them: each
+##              names tokens (paint(accent)), not values, so the same styles go with any tokens.
+##   variants   how it differs in a context, as a compact window: layers of colors and styles over the rest, each
+##              platform applying them in their order where the context holds, as CSS media queries do.
+## It follows the system's light or dark mode live:
 ##
 ##   themes()                       # the platform's own look, and nothing to switch to
 ##   themes(mono)                   # the platform's own, or mono, which the app can switch to at runtime
@@ -8,16 +15,17 @@
 ## Theme(), named unstyled, sets nothing: text, colors and fonts are the platform's own (theme_standard has a
 ## theme with a font and colors for light and dark on every platform). A theme of your own sets only what it
 ## changes:
-##   const mono = Theme(name: "mono", design: some(monospaced))
-##   const brand = Theme(name: "brand", light: Palette(accent: "#1a7f37"), dark: Palette(accent: "#3fb950"))
-## and one with no dark mode gives the same palette for both.
+##   const mono = Theme(name: "mono", tokens: Tokens(design: some(monospaced)))
+##   const brand = Theme(name: "brand", tokens: Tokens(light: Palette(accent: "#1a7f37"), dark: Palette(accent: "#3fb950")))
+## and one with no dark mode gives the same palette for both. One theme made from another changes only what differs,
+## keeping its styles and variants: standard.with("mono", design = monospaced).
 ##
 ## Which theme is in use is the app's state: the platform shows the one it names.
 ##
 ## Every theme is compiled in, so switching costs no loading. On the web the tokens are CSS variables: light and
 ## dark switch through prefers-color-scheme and themes through a theme-name class, with no re-render. In
 ## SwiftUI colors resolve per light or dark mode as they draw, and switching theme rebuilds the root once.
-import std/options
+import std/[options, sequtils]
 import modifiers/[font, font_design, foreground_style, padding]
 export options
 
@@ -88,21 +96,27 @@ type
     part*: string
     state*: State
     style*: Style
+  Tokens* = object
+    ## A theme's values, each left out the platform's own.
+    light*: Palette                           ## colors in light mode
+    dark*: Palette                            ## colors in dark mode
+    design*: Option[FontDesign]               ## the font design for everything, or none for the platform's
+    typography*: seq[(TextStyle, TypeToken)]  ## text styles that differ from the platform's
+  Context* = enum
+    ## Where a variant of a theme applies.
+    compact  ## a compact window (SwiftUI's compact size class: a phone's, a narrow one)
   Variant* = object
-    ## How a theme differs in a compact window (SwiftUI's compact size class: a phone's, a narrow one): its colors
-    ## that differ, each left "" the regular one, and styles that replace the regular ones, part by part and state
-    ## by state, each property one leaves out the platform's own.
+    ## How a theme differs in a context: its colors that differ, each left "" the rest's, and styles that replace
+    ## the rest's, part by part and state by state, each property one leaves out the platform's own.
+    context*: Context
     light*: Palette
     dark*: Palette
     styles*: seq[PartStyle]
   Theme* = object
-    name* = "unstyled"                        ## for switching to it: letters, digits, - and _
-    light*: Palette                           ## colors in light mode
-    dark*: Palette                            ## colors in dark mode
-    design*: Option[FontDesign]               ## the font design for everything, or none for the platform's
-    styles*: seq[PartStyle]                   ## how its parts look where a platform draws them itself
-    compact*: Variant                         ## how it differs in a compact window
-    typography*: seq[(TextStyle, TypeToken)]  ## text styles that differ from the platform's
+    name* = "unstyled"       ## for switching to it: letters, digits, - and _
+    tokens*: Tokens          ## its values
+    styles*: seq[PartStyle]  ## how its parts look where a platform draws them itself
+    variants*: seq[Variant]  ## how it differs in contexts, applied in order
   Themes* = object
     ## The themes an app is built with: the default, and others it can switch to by name.
     default*: Theme
@@ -115,15 +129,41 @@ proc themes*(options: varargs[Theme], default = Theme()): Themes =
 
 proc all*(themes: Themes): seq[Theme] = @[themes.default] & themes.options
 
-proc adapts*(theme: Theme): bool = theme.light != theme.dark
+proc with*(theme: Theme, name: string, design: FontDesign): Theme =
+  ## The theme under another name in another font design, its colors, styles and variants the same.
+  result = theme
+  result.name = name
+  result.tokens.design = some(design)
+
+proc with*(theme: Theme, name: string, tokens: Tokens): Theme =
+  ## The theme under another name with other tokens, its styles and variants the same.
+  result = theme
+  result.name = name
+  result.tokens = tokens
+
+proc variant*(theme: Theme, context: Context): Variant =
+  ## How the theme differs in the context: its variant for it, or one that changes nothing.
+  result = Variant(context: context)
+  for v in theme.variants:
+    if v.context == context: return v
+
+proc variantStyles*(theme: Theme): seq[PartStyle] =
+  ## The styles of all its variants.
+  for v in theme.variants: result.add v.styles
+
+proc palettes*(theme: Theme): seq[Palette] =
+  ## Every palette it has: its light and dark ones, then each variant's.
+  result = @[theme.tokens.light, theme.tokens.dark]
+  for v in theme.variants: result.add [v.light, v.dark]
+
+proc adapts*(theme: Theme): bool = theme.tokens.light != theme.tokens.dark
   ## Whether it changes with light and dark mode.
 
 proc colored*(theme: Theme): bool =
   ## Whether it sets any color.
-  not (theme.light == Palette() and theme.dark == Palette() and theme.compact.light == Palette() and
-       theme.compact.dark == Palette())
+  theme.palettes.anyIt(it != Palette())
 
-proc followsSystem*(theme: Theme): bool = theme.adapts or theme.light.surface == ""
+proc followsSystem*(theme: Theme): bool = theme.adapts or theme.tokens.light.surface == ""
   ## Whether it is light or dark with the system, rather than always one of them.
 
 proc rgb*(hex: string): int =
@@ -138,8 +178,8 @@ proc rgb*(hex: string): int =
 
 proc isDark*(theme: Theme): bool =
   ## Whether a theme that doesn't adapt is a dark one, by its surface, so platform controls can match it.
-  if theme.light.surface == "": return false
-  let c = rgb(theme.light.surface)
+  if theme.tokens.light.surface == "": return false
+  let c = rgb(theme.tokens.light.surface)
   (c shr 16 and 255) * 299 + (c shr 8 and 255) * 587 + (c and 255) * 114 < 128_000
 
 proc colorOf*(p: Palette, role: ColorRole): string =
@@ -162,10 +202,10 @@ proc check*(themes: Themes) =
     for c in t.name:
       if c notin {'a'..'z', 'A'..'Z', '0'..'9', '-', '_'}: raise newException(ValueError, "a theme name is letters, digits, - and _: " & t.name)
     names.add t.name
-    for p in [t.light, t.dark, t.compact.light, t.compact.dark]:
+    for p in t.palettes:
       for role in ColorRole:
         if p.colorOf(role) != "": discard rgb(p.colorOf(role))
-    for s in t.styles & t.compact.styles:
+    for s in t.styles & t.variantStyles:
       for paint in [s.style.background, s.style.foreground, s.style.border]:
         if paint.isSome and paint.get.role.isNone: discard rgb(paint.get.hex)
 
@@ -187,11 +227,12 @@ proc styleOf*(theme: Theme, part: string, state: State): Option[Style] =
   for s in theme.styles:
     if s.part == part and s.state == state: return some(s.style)
 
-proc compactColor*(theme: Theme, role: ColorRole, dark: bool): string =
-  ## The theme's color for the role in a compact window: the compact one, or the regular one.
-  let c = (if dark: theme.compact.dark else: theme.compact.light).colorOf(role)
-  if c != "": c else: (if dark: theme.dark else: theme.light).colorOf(role)
+proc colorIn*(theme: Theme, context: Context, role: ColorRole, dark: bool): string =
+  ## The theme's color for the role in the context: its variant's, or the rest's.
+  let v = theme.variant(context)
+  let c = (if dark: v.dark else: v.light).colorOf(role)
+  if c != "": c else: (if dark: theme.tokens.dark else: theme.tokens.light).colorOf(role)
 
 proc typeToken*(theme: Theme, style: TextStyle): TypeToken =
-  for (s, t) in theme.typography:
+  for (s, t) in theme.tokens.typography:
     if s == style: return t

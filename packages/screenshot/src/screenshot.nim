@@ -24,8 +24,8 @@ when stackApp == "":
     ## the path the app is at for it, and the link the pointer is over.
     for m in view.modifiers:
       if m.name == "screenshot":
-        if m.prop("name") == "": (whole, at, pointer) = (true, m.prop("path"), m.prop("pointer"))
-        else: names.add m.prop("name")
+        if m.textOf("name") == "": (whole, at, pointer) = (true, m.textOf("path"), m.textOf("pointer"))
+        else: names.add m.textOf("name")
       for child in m.children: collect(child, names, whole, at, pointer)
     for child in view.children: collect(child, names, whole, at, pointer)
 
@@ -35,7 +35,7 @@ when stackApp == "":
       var names: seq[string]
       var whole = false  # the window's
       var at, pointer = ""
-      collect(router.show(page, Db()), names, whole, at, pointer)
+      collect(router.show(page, page.opened), names, whole, at, pointer)
       if whole:
         # at another path, the page drawn all the same (router/window)
         let path = if at == "": @[(toProp(location), page.path)]
@@ -58,7 +58,7 @@ when stackApp == "":
     for p in platforms:
       if p.id == words[0]:
         let devices = options.getOrDefault("devices").split(',').filterIt(it != "")
-        let missing = take(p, p.driver(options), marked(router), words[1],
+        let missing = take(p, p.driverFor(options), marked(router), words[1],
                            parseInt(getEnv("STACK_SCREENSHOT_PORT", "8775")), appearances, devices = devices)
         if missing > 0: quit $missing & " screenshots not taken"
         return

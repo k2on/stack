@@ -4,8 +4,8 @@ import ../[cells, layout, symbols]
 
 proc shown*(option: View): string =
   ## What an option shows: its symbol, if the terminal draws it, and its label.
-  let glyph = symbol(option.prop("systemImage"))
-  (if glyph == "": "" else: glyph & " ") & option.prop("label")
+  let glyph = symbol(option.textOf("systemImage"))
+  (if glyph == "": "" else: glyph & " ") & option.textOf("label")
 
 proc node*(view: View, ctx: Ctx, build: Build): Node =
   let s = shown(view)

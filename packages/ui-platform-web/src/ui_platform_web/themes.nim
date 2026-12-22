@@ -1,10 +1,7 @@
 ## The themes as CSS variables, which the classes of primitives and modifiers use.
 import std/[sequtils, strutils]
 import ui
-import common
-
-proc ruleSet(selector: string, declarations: openArray[string]): string =
-  selector & " {\n" & declarations.mapIt("  " & it & ";\n").join("") & "}\n"
+import base
 
 proc colors(p: Palette, under: openArray[Palette]): seq[string] =
   ## The palette's colors, and initial for a role it leaves to the platform that one it sits over sets.
@@ -14,7 +11,7 @@ proc colors(p: Palette, under: openArray[Palette]): seq[string] =
 
 proc typeVars(t: Theme): seq[string] =
   ## A theme's design and text styles as CSS variables.
-  result = @["--design: " & (if t.design.isSome: fontFamily($t.design.get) else: "initial")]
+  result = @["--design: " & (if t.tokens.design.isSome: fontFamily($t.tokens.design.get) else: "initial")]
   for style in TextStyle:
     let base = fontStyle($style)
     let tok = t.typeToken(style)
@@ -63,29 +60,29 @@ proc styleVars(styles: openArray[PartStyle]): seq[(string, string)] =
 
 proc styleDeclarations(t, over: Theme): seq[string] =
   ## The theme's style variables, and initial for one the theme it is over sets that it doesn't, in a regular
-  ## window or a compact one, so the part's own value shows.
+  ## any context, so the part's own value shows.
   let mine = styleVars(t.styles)
   for (name, value) in mine: result.add name & ": " & value
-  for (name, _) in styleVars(over.styles & over.compact.styles):
+  for (name, _) in styleVars(over.styles & over.variantStyles):
     if not mine.anyIt(it[0] == name): result.add name & ": initial"
 
-proc compactDeclarations(t: Theme): seq[string] =
-  ## How the theme differs in a compact window: its compact light colors, and its compact styles, each in place of
-  ## the regular one for its part and state, so a property that one sets and this one doesn't is the part's own.
+proc variantDeclarations(t: Theme, v: Variant): seq[string] =
+  ## How the theme differs in the variant's context: its light colors, and its styles, each in place of the rest's
+  ## for its part and state, so a property that one sets and this one doesn't is the part's own.
   for role in ColorRole:
-    if t.compact.light.colorOf(role) != "": result.add "--" & $role & ": " & t.compact.light.colorOf(role)
-  let compact = styleVars(t.compact.styles)
-  for (name, value) in compact: result.add name & ": " & value
+    if v.light.colorOf(role) != "": result.add "--" & $role & ": " & v.light.colorOf(role)
+  let mine = styleVars(v.styles)
+  for (name, value) in mine: result.add name & ": " & value
   for s in t.styles:
-    if t.compact.styles.anyIt(it.part == s.part and it.state == s.state):
+    if v.styles.anyIt(it.part == s.part and it.state == s.state):
       for (name, _) in styleVars([s]):
-        if not compact.anyIt(it[0] == name): result.add name & ": initial"
+        if not mine.anyIt(it[0] == name): result.add name & ": initial"
 
-proc compactDark(t: Theme): seq[string] =
-  ## The theme's dark colors in a compact window, for each role its compact colors change.
+proc variantDark(t: Theme, v: Variant): seq[string] =
+  ## The theme's dark colors in the variant's context, for each role the variant's colors change.
   for role in ColorRole:
-    if t.compact.light.colorOf(role) != "" or t.compact.dark.colorOf(role) != "":
-      let c = t.compactColor(role, dark = true)
+    if v.light.colorOf(role) != "" or v.dark.colorOf(role) != "":
+      let c = if v.dark.colorOf(role) != "": v.dark.colorOf(role) else: t.tokens.dark.colorOf(role)
       result.add "--" & $role & ": " & (if c == "": "initial" else: c)
 
 proc declarations(t, over: Theme): seq[string] =
@@ -94,32 +91,34 @@ proc declarations(t, over: Theme): seq[string] =
   # a theme with no colors of its own leaves the page the browser's (normal: light, as a page with no theme is)
   if t.colored: result.add "color-scheme: " & (if t.followsSystem: "light dark" elif t.isDark: "dark" else: "light")
   elif over.colored: result.add "color-scheme: normal"
-  result.add colors(t.light, [over.light, over.dark, over.compact.light, over.compact.dark])
+  result.add colors(t.tokens.light, over.palettes)
   let under = typeVars(over)
   for i, v in typeVars(t):
     if v != under[i]: result.add v
   result.add styleDeclarations(t, over)
 
-proc stylesheet*(themes: Themes): string =
+proc stylesheet*(themes: Themes): seq[CssRule] =
   ## The themes as CSS variables: the default's on :root, and each one's for an element showing it (its
   ## theme-name class, from .theme) and for the page holding that element, so the page's colors follow; the dark
-  ## colors under prefers-color-scheme, so the browser switches them live; and in a compact window (compactWidth),
-  ## how each differs there.
+  ## colors under prefers-color-scheme, so the browser switches them live; and each variant, in its order, where
+  ## its context's media query holds (a compact window's, compactWidth). Each rule is spread, apart, as they hold
+  ## many variables.
   check(themes)
-  result = "\n" & rule(all(themes).mapIt(".theme-" & it.name).join(", "), ["color: var(--primary)", "font-family: var(--design)"])
+  result.add cssRule(all(themes).mapIt(".theme-" & it.name).join(", "), ["color: var(--primary)", "font-family: var(--design)"],
+                     spread = true)
   for i, t in all(themes):
     let named = ".theme-" & t.name
     let sel = (if i == 0: ":root, " else: "") & ":root:has(" & named & "), " & named
     let over = if i == 0: Theme() else: themes.default
     let declared = declarations(t, over)
-    if declared.len > 0: result.add "\n" & ruleSet(sel, declared)
-    let dark = colors(t.dark, [t.light, over.light, over.dark])
+    if declared.len > 0: result.add cssRule(sel, declared, spread = true)
+    let dark = colors(t.tokens.dark, [t.tokens.light, over.tokens.light, over.tokens.dark])
     if (t.adapts or over.adapts) and dark.len > 0:
-      result.add "\n@media (prefers-color-scheme: dark) {\n" & ruleSet(sel, dark).strip(leading = false).indent(2) & "\n}\n"
-    let compact = compactDeclarations(t)
-    if compact.len > 0:
-      result.add "\n@media " & compactWidth & " {\n" & ruleSet(sel, compact).strip(leading = false).indent(2) & "\n}\n"
-    let compactDarkColors = compactDark(t)
-    if compactDarkColors.len > 0:
-      result.add "\n@media " & compactWidth & " and (prefers-color-scheme: dark) {\n" &
-        ruleSet(sel, compactDarkColors).strip(leading = false).indent(2) & "\n}\n"
+      result.add cssRule(sel, dark, ["@media (prefers-color-scheme: dark)"], spread = true)
+    for v in t.variants:
+      let declared = variantDeclarations(t, v)
+      if declared.len > 0: result.add cssRule(sel, declared, ["@media " & media(v.context)], spread = true)
+      let darkColors = variantDark(t, v)
+      if darkColors.len > 0:
+        result.add cssRule(sel, darkColors, ["@media " & media(v.context) & " and (prefers-color-scheme: dark)"],
+                           spread = true)

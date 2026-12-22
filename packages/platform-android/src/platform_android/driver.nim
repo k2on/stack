@@ -1,4 +1,4 @@
-## Android's driver: builds an app's Gradle project (as router_platform_android's writeApp writes it), its debug
+## Android's driver: builds an app's Gradle project (as router_platform_android's gradleProject makes it), its debug
 ## build, with its own application id, so a copy of the app someone is running is left as it is, and starts it with
 ## its fact server on a port (see platform/protocol), forwarded from this computer, in the emulator: the one running,
 ## or the AVD's, started now with no window, read-only, so the AVD is left as it is, and stopped when the tool is

@@ -1,7 +1,7 @@
 ## .font(style): sized by the theme's variables in rem, so it follows the reader's text size. The text primitive
 ## also picks its element by the style (see primitives/text).
 import ui
-import ../common
+import ../base
 
 proc css*(): Css =
   for style in TextStyle:

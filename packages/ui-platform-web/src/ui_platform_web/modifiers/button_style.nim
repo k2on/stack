@@ -1,6 +1,6 @@
 ## .buttonStyle(style), inherited: borderless buttons (and links) show only their label. The rule has no weight
 ## (:where), so the view's own modifiers, its foreground style, still apply.
-import ../common
+import ../base
 
 proc css*(): Css = @[]
 

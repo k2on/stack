@@ -44,8 +44,8 @@ proc wrapped(lines: seq[seq[Run]], width: int): seq[seq[Run]] =
     result.add row
 
 proc node*(view: View, ctx: Ctx, build: Build): Node =
-  let code = view.prop("code")
-  let all = lines(code, view.prop("language"), ctx)
+  let code = view.textOf("code")
+  let all = lines(code, view.textOf("language"), ctx)
   leaf(proc (o: Offer): Size =
       let shown = wrapped(all, o.w)
       var w = 0

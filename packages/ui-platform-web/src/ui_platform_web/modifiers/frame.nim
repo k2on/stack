@@ -1,9 +1,21 @@
-## .frame(maxWidth, maxHeight, alignment): a box of its own around the view (see render), as SwiftUI's: a flex
+## .frame(maxWidth, maxHeight, alignment): a box of its own around the view (its `box`), as SwiftUI's: a flex
 ## column that places the view by its alignment. With a max width it is that wide when there's room, and with a
 ## max height that high; with infinity, it takes all the room there is. Its sizes are any number, so its rules are made for the
 ## classes a page uses: frame-w700-leading.
 import std/strutils
-import ../common
+import ui
+import ../base
+
+proc class*(m: Modifier): string =
+  ## frame and its values, each saying which it is, as either size may be left out: frame-w700-leading,
+  ## frame-winfinity-hinfinity-topLeading.
+  result = "frame"
+  for (k, v) in m.props:
+    result.add "-" & (if k == "maxWidth": "w" elif k == "maxHeight": "h" else: "") & $v
+
+proc box*(m: Modifier, inside: View, render: Render): Box =
+  ## A div of its own, around the view with the modifiers before the frame.
+  (@["frame"], "")
 
 proc css*(): Css = @[]
 

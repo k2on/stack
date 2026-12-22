@@ -1,4 +1,4 @@
-## The router on the web. Natively, it writes each route as an HTML file. Compiled to JavaScript (nim js), `start`
+## The router on the web. Natively, it draws each route as an HTML file, in a build (pages, spa). Compiled to JavaScript (nim js), `start`
 ## turns those pages into a single-page app: links and back/forward render the route in place, and every
 ## navigation goes through the shared fact log, which devtools can read.
 import std/[sequtils, strutils]
@@ -13,19 +13,13 @@ proc routerRules(source: string, db: Db): seq[Rule] =
   ## How the router's views are drawn on the page at source, with the router's state in the data.
   eachFile("router_platform_web/primitives", file.html(source, db))
 
-proc routerStylesheet(): string =
+proc routerStylesheet(): seq[CssRule] =
   ## The rules for the router's views: each file's, with $ for the view's class, so they can style what's around
   ## it too (a toolbar on a splitView). A selector after at-rules, each with its {, as "@media (...) { $ > x", is the
-  ## rule inside them; "@keyframes name { to" is a keyframe.
+  ## rule inside them; "@keyframes name { to" is a keyframe (see parsedCss).
   for (kind, css) in eachFile("router_platform_web/primitives",
                               (kind, when compiles(file.css): file.css() else: default(ClassCss))):
-    for (selector, declarations) in css:
-      let s = selector.replace("$", "." & kind)
-      if s.startsWith("@") and '{' in s:
-        let parts = s.split('{')
-        result.add parts[0 ..< ^1].mapIt(it.strip & " { ").join("") & rule(parts[^1].strip, declarations).strip &
-          " }".repeat(parts.len - 1) & "\n"
-      else: result.add rule(s, declarations)
+    for (selector, declarations) in css: result.add parsedCss(selector.replace("$", "." & kind), declarations)
 
 proc documentTitle*(router: Router, page: Page, db: Db, site: string): string =
   ## The page's <title>: its navigationTitle, else its name, and the site's after it; the site's alone where they're
@@ -55,61 +49,69 @@ proc html*(router: Router, page: Page, db: Db): string =
 
 when not defined(js):
   import std/os
+  import build
 
-  proc document(router: Router, page: Page, site, css, script: string): string =
-    ## The page as a whole HTML document, indented to read.
+  type Drawn* = object
+    ## A page drawn once, with what its document needs: its title, its HTML, which CSS switches between the states
+    ## its controls set (see switches), and the classes it uses in any of them.
+    page*: Page
+    title*: string
+    html*: string
+    classes*: seq[string]
+    switched: Switched
+
+  proc drawn*(router: Router, page: Page, site: string): Drawn =
+    ## The page as it opens, drawn once.
+    let db = page.opened
+    let s = switched(router, page, db)
+    let html = render(routerRules(page.path, db) & rules, s.view)
+    var classes = classesIn(html)
+    for c in s.classes:
+      if c notin classes: classes.add c
+    Drawn(page: page, title: documentTitle(router, page, db, site), html: html, classes: classes, switched: s)
+
+  proc switching*(d: Drawn, css: seq[CssRule]): seq[CssRule] =
+    ## The rules that switch the page's controls, from the rest of its stylesheet.
+    stylesheet(d.switched, css)
+
+  proc stylesheet*(classes: seq[string], themes: Themes): seq[CssRule] =
+    ## A page's rules: the page's own, the router's views', those of the classes it uses, and the themes'.
+    pageStylesheet() & routerStylesheet() & ui_platform_web.stylesheet(classes) & stylesheet(themes)
+
+  proc document*(d: Drawn, site: string, css: seq[CssRule], script: string): string =
+    ## The page as a whole HTML document, indented to read, with its stylesheet, and the script, if any.
     var style = "\n"
-    for line in css.strip(leading = false).splitLines: style.add (if line == "": "\n" else: "    " & line & "\n")
+    for line in ($css).strip(leading = false).splitLines: style.add (if line == "": "\n" else: "    " & line & "\n")
     "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n" &
       "  <meta charset=\"utf-8\">\n" &
       "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" &
       "  <meta name=\"application-name\" content=\"" & escapeAttribute(site) & "\">\n" &
-      "  <title>" & escapeHtml(documentTitle(router, page, Db(), site)) & "</title>\n" &
+      "  <title>" & escapeHtml(d.title) & "</title>\n" &
       "  <style>" & style & "  </style>\n" &
-      "</head>\n<body>\n" & pretty("<main>" & html(router, page, Db()) & "</main>", 1) & "\n" &
-      (if script == "": "" else: "  <script src=\"" & up(page.path) & script & "\"></script>\n") &
+      "</head>\n<body>\n" & pretty("<main>" & d.html & "</main>", 1) & "\n" &
+      (if script == "": "" else: "  <script src=\"" & up(d.page.path) & script & "\"></script>\n") &
       "</body>\n</html>\n"
 
-  proc writePages(router: Router, dir, site, themeCss, script: string) =
-    ## Each page with the rules for the classes it uses and those its controls switch to (see switches), and the
-    ## rules that switch them; in the app, which shows every page in place, any page's.
-    proc classes(page: Page): seq[string] =
-      result = classesIn(html(router, page, Db()))
-      for c in switched(router, page, Db()).classes:
-        if c notin result: result.add c
-    proc switching(page: Page, css: string): string =
-      stylesheet(switched(router, page, Db()), css)
-    var siteClasses: seq[string]
-    for page in router.pages:
-      for c in classes(page):
-        if c notin siteClasses: siteClasses.add c
-    let siteCss = pageStylesheet() & routerStylesheet() & stylesheet(siteClasses) & themeCss
-    var siteSwitching: seq[string]  # each rule once, an at-rule's block whole
-    for page in router.pages:
-      var rule = ""
-      var depth = 0
-      for line in switching(page, siteCss).splitLines:
-        if line == "": continue
-        rule.add line & "\n"
-        depth += line.count('{') - line.count('}')
-        if depth == 0:
-          if rule notin siteSwitching: siteSwitching.add rule
-          rule = ""
-    for page in router.pages:
-      let css = if script == "": pageStylesheet() & routerStylesheet() & stylesheet(classes(page)) & themeCss
-                else: siteCss
-      let switches = if script == "": switching(page, css) else: siteSwitching.join("")
-      let path = dir / file(page.path)
-      createDir(parentDir(path))
-      writeFile(path, document(router, page, site, css & switches, script))
+  proc pages*(router: Router, themes: Themes, site, dir: string): Build =
+    ## Plain pages, in dir, with plain links between them: each with the rules of the classes it uses, and those
+    ## that switch its controls without JavaScript.
+    for d in router.pages.mapIt(drawn(router, it, site)):
+      let css = stylesheet(d.classes, themes)
+      result.outputs.add text(dir / file(d.page.path), document(d, site, css & d.switching(css), ""))
 
-  proc write*(router: Router, dir: string, theme = Themes(), title = "") =
-    ## Static pages, with plain links between them, styled by the theme or themes; title is the site's.
-    writePages(router, dir, title, stylesheet(theme), "")
-
-  proc writeSpa*(router: Router, dir: string, theme = Themes(), title = "") =
-    ## Pages that load app.js, the app compiled with nim js, which calls start.
-    writePages(router, dir, title, stylesheet(theme), "app.js")
+  proc spa*(router: Router, themes: Themes, site, dir: string): Build =
+    ## Pages, in dir, that load app.js (the app compiled with nim js, which platform_web adds), which shows every
+    ## page in place: so each has every page's rules, and the rules that switch every page's controls, each once.
+    let all = router.pages.mapIt(drawn(router, it, site))
+    var classes: seq[string]
+    for d in all:
+      for c in d.classes:
+        if c notin classes: classes.add c
+    let css = stylesheet(classes, themes)
+    var switching: seq[CssRule]
+    for d in all: switching.add d.switching(css)
+    let shared = css & switching.deduplicate
+    for d in all: result.outputs.add text(dir / file(d.page.path), document(d, site, shared, "app.js"))
 
 else:
   import std/options

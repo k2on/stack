@@ -2,7 +2,7 @@
 ## the view (its ::after), as SwiftUI's border is an overlay, so it takes no room and nothing inside covers it, as
 ## a picture filling the view would the view's own shadow. Its class is border, or border-<edges>.
 import std/strutils
-import ../common
+import ../base
 
 proc css*(): Css = @[]
 

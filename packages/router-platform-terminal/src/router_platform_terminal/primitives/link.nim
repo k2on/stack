@@ -11,8 +11,8 @@ proc node*(db: Db): Rule =
   for r in ui_platform_terminal.rules:
     if r.kind == "button": button = r
   ("button", proc (view: View, ctx: Ctx, build: Build): Node =
-    if view.prop("selection") != toProp(location): return button.node(view, ctx, build)
-    let path = view.prop("value")
+    if view.textOf("selection") != toProp(location): return button.node(view, ctx, build)
+    let path = view.textOf("value")
     let inList = ctx.list
     var inner = ctx
     if inList: inner.look = Look()  # a row's text is the text's color, not a link's

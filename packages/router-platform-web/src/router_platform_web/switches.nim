@@ -55,40 +55,43 @@ proc controlsIn(v: View): seq[Control] =
   ## The pickers and toggles in the view that set an attribute, the first of each attribute's.
   var found: seq[Control]
   each(v, proc (x: View) =
-    let a = x.prop("selection")
+    let a = x.textOf("selection")
     if a == "" or found.anyIt(it.attribute == a): return
     var c = Control(attribute: a)
     if x.kind == "picker":
-      let radios = x.modifiers.anyIt(it.name == "pickerStyle" and it.prop("style") in ["segmented", "tabs"])
+      let radios = x.modifiers.anyIt(it.name == "pickerStyle" and it.enumOf("style") in ["segmented", "tabs"])
       for o in x.children:
-        c.values.add o.prop("value")
+        c.values.add o.textOf("value")
         c.conditions.add(
-          if radios: "input[type=radio][data-selection=" & cssString(a) & "][value=" & cssString(o.prop("value")) & "]:checked"
-          else: "select[data-selection=" & cssString(a) & "] option[value=" & cssString(o.prop("value")) & "]:checked")
+          if radios: "input[type=radio][data-selection=" & cssString(a) & "][value=" & cssString(o.textOf("value")) & "]:checked"
+          else: "select[data-selection=" & cssString(a) & "] option[value=" & cssString(o.textOf("value")) & "]:checked")
     elif x.kind == "toggle":
       let box = "input[type=checkbox][data-selection=" & cssString(a) & "]"
-      c.values = @[(if x.prop("on") == "": "true" else: x.prop("on")), (if x.prop("off") == "": "false" else: x.prop("off"))]
+      c.values = @[x.textOf("on", "true"), x.textOf("off", "false")]
       c.conditions = @[box & ":checked", box & ":not(:checked)"]
     else: return
-    c.current = max(0, c.values.find(x.prop("value")))
+    c.current = max(0, c.values.find(x.textOf("value")))
     found.add c)
   found
 
 proc plain(v: View, attributes: seq[string]): View =
   ## The view without its controls' values for the attributes: what they show chosen is the browser's.
   result = v
-  if v.kind in ["picker", "toggle"] and v.prop("selection") in attributes:
+  if v.kind in ["picker", "toggle"] and v.textOf("selection") in attributes:
     result.props = v.props.filterIt(it[0] != "value")
   result.children = v.children.mapIt(plain(it, attributes))
   for m in result.modifiers.mitems: m.children = m.children.mapIt(plain(it, attributes))
 
+proc spelled(props: seq[(string, PropValue)]): string = $props.mapIt((it[0], $it[1]))
+  ## The props as text, each value as a class spells it.
+
 proc shape(v: View): string =
-  ## What two views must share to be merged as one: all but their modifiers' values, except a title's, a frame's or
-  ## a toolbar's, which are drawn as more than a class.
-  result = v.kind & $v.props & "|" & $v.children.len
+  ## What two views must share to be merged as one: all but their modifiers' values, except a title's and a box's
+  ## (a frame's, a toolbar's), which are drawn as more than a class.
+  result = v.kind & spelled(v.props) & "|" & $v.children.len
   for m in v.modifiers:
     result.add "|" & m.name & ":" & $m.children.len
-    if m.name in ["navigationTitle", "frame", "toolbar"]: result.add $m.props
+    if m.name == "navigationTitle" or isBox(m): result.add spelled(m.props)
 
 proc condition(m: Merge, states: seq[int]): string =
   ## A :root selector matching in the states given and only them: a :has() for each control they don't leave free,
@@ -156,7 +159,7 @@ proc merge(m: var Merge, views, plains: seq[View], states: seq[int]): seq[View] 
       if (cls, state) notin m.hidden: m.hidden.add (cls, state)
       for v in merge(m, at.mapIt(views[it]), at.mapIt(plains[it]), at.mapIt(states[it])):
         var tagged = v
-        tagged.modifiers.add Modifier(name: "when", props: @[("value", cls["when-".len .. ^1])])
+        tagged.modifiers.add Modifier(name: "when", props: @[("value", textValue(cls["when-".len .. ^1]))])
         result.add tagged
     return
   # one way: the view as the state most like the data's draws it, its modifiers' classes switched for the others
@@ -185,7 +188,7 @@ proc merge(m: var Merge, views, plains: seq[View], states: seq[int]): seq[View] 
           found = true
       if not found: groups.add (classes, @[states[i]])
     for (classes, at) in groups: m.restyled.add (mark, m.condition(at), classes)
-    v.modifiers.insert(Modifier(name: "switch", props: @[("value", mark["switch-".len .. ^1])]), changed[^1] + 1)
+    v.modifiers.insert(Modifier(name: "switch", props: @[("value", textValue(mark["switch-".len .. ^1]))]), changed[^1] + 1)
   @[v]
 
 proc switched*(show: proc (db: Db): View, db: Db): Switched =
@@ -240,7 +243,7 @@ proc switched*(show: proc (db: Db): View, db: Db): Switched =
     if merged.len == 1:
       var seen: seq[string]
       each(merged[0], proc (x: View) =
-        let a = x.prop("selection")
+        let a = x.textOf("selection")
         if x.kind in ["picker", "toggle"] and a in attributes:
           if a in seen: twice.add a else: seen.add a)
     else: twice = attributes  # the page itself drawn more than once: none of it
@@ -288,39 +291,24 @@ proc restyle(sel, cls, state, mark: string): string =
     result = result[0 ..< i] & by & result[i + cls.len + 1 .. ^1]
     i = classAt(result, cls, i + by.len)
 
-proc restyled(css, cls, state, mark: string): string =
-  ## css's rules for the class, as they apply to the switch- class in the state.
-  var i = 0
-  while i < css.len:
-    while i < css.len and css[i] in Whitespace: inc i
-    if i >= css.len: break
-    let open = css.find('{', i)
-    if open < 0: break
-    let prelude = css[i ..< open].strip
-    if prelude.startsWith("@"):
-      var depth = 1
-      var close = open + 1
-      while close < css.len and depth > 0:
-        if css[close] == '{': inc depth
-        elif css[close] == '}': dec depth
-        inc close
-      let inner = restyled(css[open + 1 ..< close - 1], cls, state, mark)
-      if inner.strip != "": result.add prelude & " {\n" & inner.indent(2) & "}\n"
-      i = close
-    else:
-      let close = css.find('}', open)
-      var selectors: seq[string]
-      for s in splitTop(prelude):
-        if classAt(s, cls, 0) >= 0:
-          let r = restyle(s, cls, state, mark)
-          if r != "": selectors.add r
-      if selectors.len > 0: result.add selectors.join(", ") & " " & css[open .. close].strip & "\n"
-      i = close + 1
+proc restyled(css: seq[CssRule], cls, state, mark: string): seq[CssRule] =
+  ## css's rules for the class, as they apply to the switch- class in the state: each with the selectors that
+  ## name it, restyled, in the same at-rules.
+  for r in css:
+    var selectors: seq[string]
+    for s in splitTop(r.selector):
+      if classAt(s, cls, 0) >= 0:
+        let restyled = restyle(s, cls, state, mark)
+        if restyled != "": selectors.add restyled
+    if selectors.len > 0:
+      var rule = r
+      rule.selector = selectors.join(", ")
+      result.add rule
 
-proc stylesheet*(s: Switched, css: string): string =
+proc stylesheet*(s: Switched, css: seq[CssRule]): seq[CssRule] =
   ## The rules that make the page follow its controls: css is the rest of its stylesheet, whose rules for the
   ## classes a state gives are applied to the switch- class in that state.
   for (cls, state) in s.hidden:
-    if state != ":root": result.add ":root:not(" & state & ") ." & cls & " { display: none !important }\n"
+    if state != ":root": result.add cssRule(":root:not(" & state & ") ." & cls, ["display: none !important"])
   for (mark, state, classes) in s.restyled:
     for cls in classes: result.add restyled(css, cls, state, mark)

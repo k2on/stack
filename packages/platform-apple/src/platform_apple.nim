@@ -37,5 +37,5 @@ template use*(a: App, p: Apple) =
   when stackApp == "apple":
     exportApp(a.router)
   elif stackApp == "":
-    a.command("build apple", "", "its Swift package, into " & p.dir, proc (args: seq[string]) =
-      writeApp(a.router, p.dir, a.themes, title = a.name, site = a.site, main = a.main))
+    a.build("apple", "", "its Swift package, into " & p.dir, proc (args: seq[string]): Build =
+      swiftPackage(a.router, p.dir, a.themes, a.name, a.site, a.main))

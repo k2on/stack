@@ -1,10 +1,10 @@
 ## The app's shell on Apple platforms: its root Swift file, with a SwiftUI view for every component (see
 ## ui_platform_apple's swiftui) and CoreView, which shows the page the core names in the layout; and the Swift
-## package holding it with the app's Nim core, written out by writeApp.
+## package holding it with the app's Nim core, as a build (swiftPackage).
 import std/[os, sequtils, strutils]
-import ui, ui_platform_apple
+import ui, ui_platform_apple, build
 
-proc swiftApp*(shapes: openArray[Shape], pageTypes: openArray[string], hasLayout: bool, theme: Themes,
+proc swiftApp*(shapes: openArray[Shape], pageTypes: openArray[string], layout: string, theme: Themes,
                rules: openArray[SwiftRule], mods: openArray[SwiftModifier],
                support: openArray[string] = [support]): string =
   ## One Swift file for an app whose core gives the screen as the router encodes it (see router's Router.screen):
@@ -15,11 +15,11 @@ proc swiftApp*(shapes: openArray[Shape], pageTypes: openArray[string], hasLayout
   # the screen: the layout's model, then which page and its model
   result.add "/// The view model the core gives: the screen, the path shown, a split view's columns and its column on a phone, the layout's model and the\n/// page.\n" &
     "struct Model {\n    let path: String\n    let columns: String\n    let compact: String\n"
-  if hasLayout: result.add "    let layout: LayoutModel\n"
+  if layout != "": result.add "    let layout: " & layout & "Model\n"
   result.add "    let page: Page\n\n    enum Page {\n"
   for i, t in pageTypes: result.add "        case page" & $i & "(" & t & "Model)\n"
   result.add "        case missing\n    }\n\n    init(_ r: inout Reader) {\n        path = r.string()\n        columns = r.string()\n        compact = r.string()\n"
-  if hasLayout: result.add "        layout = LayoutModel(&r)\n"
+  if layout != "": result.add "        layout = " & layout & "Model(&r)\n"
   result.add "        switch r.varint() {\n"
   for i, t in pageTypes: result.add "        case " & $i & ": page = .page" & $i & "(" & t & "Model(&r))\n"
   result.add "        default: page = .missing\n        }\n    }\n}\n\n"
@@ -28,54 +28,41 @@ proc swiftApp*(shapes: openArray[Shape], pageTypes: openArray[string], hasLayout
     "    var body: some View {\n        switch page {\n"
   for i, t in pageTypes: result.add "        case .page" & $i & "(let m): " & t & "View(model: m)\n"
   result.add "        case .missing: Text(\"No page at \" + core.model.path)\n        }\n    }\n}\n\n"
-  let screen = if hasLayout: "LayoutView(model: core.model.layout) { PageView(page: core.model.page) }"
+  let screen = if layout != "": layout & "View(model: core.model.layout) { PageView(page: core.model.page) }"
                else: "PageView(page: core.model.page)"
   result.add "/// The app's root: the core's screen, drawn as it changes. Put it in a window: WindowGroup { CoreView() }.\n" &
     "public struct CoreView: View {\n    @State private var core = Core()\n\n    public init() {}\n\n" &
     "    public var body: some View {\n        ThemeRoot { " & screen & " }\n" &
     "            .environment(core)\n            .onAppear { core.serveFacts() }\n    }\n}\n"
   # every component, once
-  var seen: seq[string]
+  var seen, emitted: seq[string]
   for shape in shapes:
     if shape.typeName in seen: continue
     seen.add shape.typeName
-    result.add "\n" & swiftui(shape, rules, mods)
+    result.add "\n" & swiftui(shape, rules, mods, emitted)
   result.add "\n" & coreSupport
   result.add "\n" & swiftTheme(theme) & "\n" & themesSupport
   for s in support: result.add "\n" & s
 
-proc writePackage*(dir, name, library, main: string) =
+proc swiftPackage*(dir, name, library, main: string): Build =
   ## A Swift package for any Apple platform, in dir: the library <name>UI, with CoreView, for an app of any
   ## platform to show in its window; an executable, <name>, that does (swift run, on a Mac); and NimCore, the app's
   ## Nim core as C, which Swift builds for whatever it targets. main is the app's Nim file, built with -d:stackApp=apple
-  ## so it exports its core (exportCore), and with any flags in STACK_CORE_FLAGS, split at spaces, as
-  ## -d:screenshotBranch=http://localhost:8792/ for a preview.
+  ## so it exports its core (exportCore). NimCore is the build's own, so a C file the core no longer has goes.
   let core = dir / "Sources" / "NimCore"
-  removeDir(core)
-  createDir(core / "include")
-  writeFile(core / "include" / "core.h", coreHeader)
-  let nim = getCurrentCompilerExe()
-  let cache = dir / ".nimcache"
-  removeDir(cache)
-  if execShellCmd(quoteShellCommand(@[nim, "c", "--compileOnly", "--hints:off", "--app:staticlib", "--noMain",
-      "-d:release", "-d:stackApp=apple", "--os:macosx", "--cpu:arm64", "--nimcache:" & cache] &
-      getEnv("STACK_CORE_FLAGS").splitWhitespace & @[main])) != 0:
-    raise newException(OSError, "couldn't compile the core: " & main)
-  for f in walkFiles(cache / "*.c"): copyFile(f, core / f.extractFilename.replace("@", "_"))
-  copyFile(nim.parentDir.parentDir / "lib" / "nimbase.h", core / "nimbase.h")
-  removeDir(cache)
-  createDir(dir / "Sources" / (name & "UI"))
-  writeFile(dir / "Sources" / (name & "UI") / (name & "UI.swift"), library)
-  createDir(dir / "Sources" / name)
-  writeFile(dir / "Sources" / name / "App.swift", "import SwiftUI\nimport " & name & "UI\n\n@main\n" &
-    "struct " & name & "App: App {\n    var body: some Scene {\n        WindowGroup(" & swiftString(name) &
-    ") { CoreView() }\n    }\n}\n")
-  writeFile(dir / "Package.swift", "// swift-tools-version:5.9\n// Generated by router_platform_apple.\n" &
-    "import PackageDescription\n\nlet package = Package(\n    name: " & swiftString(name) & ",\n" &
-    "    platforms: [.macOS(.v14), .iOS(.v17), .watchOS(.v10), .tvOS(.v17), .visionOS(.v1)],\n" &
-    "    products: [\n        .library(name: " & swiftString(name & "UI") & ", targets: [" & swiftString(name & "UI") &
-    "]),\n        .executable(name: " & swiftString(name) & ", targets: [" & swiftString(name) & "]),\n    ],\n" &
-    "    targets: [\n        .target(name: \"NimCore\", cSettings: [.unsafeFlags([\"-fno-strict-aliasing\", \"-w\"])]),\n" &
-    "        .target(name: " & swiftString(name & "UI") & ", dependencies: [\"NimCore\"]),\n" &
-    "        .executableTarget(name: " & swiftString(name) & ", dependencies: [" & swiftString(name & "UI") & "]),\n" &
-    "    ]\n)\n")
+  build([
+    text(core / "include" / "core.h", coreHeader),
+    nimCore(core, main, ["-d:stackApp=apple", "--os:macosx", "--cpu:arm64"]),
+    text(dir / "Sources" / (name & "UI") / (name & "UI.swift"), library),
+    text(dir / "Sources" / name / "App.swift", "import SwiftUI\nimport " & name & "UI\n\n@main\n" &
+      "struct " & name & "App: App {\n    var body: some Scene {\n        WindowGroup(" & swiftString(name) &
+      ") { CoreView() }\n    }\n}\n"),
+    text(dir / "Package.swift", "// swift-tools-version:5.9\n// Generated by router_platform_apple.\n" &
+      "import PackageDescription\n\nlet package = Package(\n    name: " & swiftString(name) & ",\n" &
+      "    platforms: [.macOS(.v14), .iOS(.v17), .watchOS(.v10), .tvOS(.v17), .visionOS(.v1)],\n" &
+      "    products: [\n        .library(name: " & swiftString(name & "UI") & ", targets: [" & swiftString(name & "UI") &
+      "]),\n        .executable(name: " & swiftString(name) & ", targets: [" & swiftString(name) & "]),\n    ],\n" &
+      "    targets: [\n        .target(name: \"NimCore\", cSettings: [.unsafeFlags([\"-fno-strict-aliasing\", \"-w\"])]),\n" &
+      "        .target(name: " & swiftString(name & "UI") & ", dependencies: [\"NimCore\"]),\n" &
+      "        .executableTarget(name: " & swiftString(name) & ", dependencies: [" & swiftString(name & "UI") & "]),\n" &
+      "    ]\n)\n")], owns = [core])

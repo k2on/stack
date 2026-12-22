@@ -2,7 +2,7 @@
 ## primitives/picker). Tabs are as shadcn's: each option's icon and label, the radio itself hidden, in the
 ## secondary color, the chosen one's in the text's and underlined, a line under them all; scrolling sideways, with
 ## no scroll bar, where they're wider than their room (a phone's).
-import ../common
+import ../base
 
 proc css*(): Css = @[]
 

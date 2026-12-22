@@ -1,7 +1,7 @@
 ## .aspectRatio(width, height): CSS aspect-ratio, its height from its width. Its ratios are any numbers, so its rules
 ## are made for the classes a page uses: aspectRatio-16-9.
 import std/strutils
-import ../common
+import ../base
 
 proc css*(): Css = @[]
 

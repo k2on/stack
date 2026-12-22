@@ -6,13 +6,14 @@ import ui
 import ../[cells, layout]
 
 proc node*(view: View, ctx: Ctx, build: Build): Node =
-  let value = view.prop("value")
+  let value = textProps(view).value
   var look = ctx.look
   let font = view.getModifier("font")
   if font.isSome:
-    case font.get.prop("style")
-    of "largeTitle", "title", "title2", "title3", "headline": look.attrs.incl bold
-    of "footnote", "caption", "caption2": look.attrs.incl dim
+    case fontProps(font.get).style
+    of TextStyle.largeTitle, TextStyle.title, TextStyle.title2, TextStyle.title3, TextStyle.headline:
+      look.attrs.incl bold
+    of TextStyle.footnote, TextStyle.caption, TextStyle.caption2: look.attrs.incl dim
     else: discard
   leaf(proc (o: Offer): Size =
       let lines = wrap(value, o.w)

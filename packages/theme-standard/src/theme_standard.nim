@@ -61,11 +61,11 @@ const
                            borderWidth: some(0.5), borders: {bottom}), scrolled)]
     ## An iPhone's list, in points
 
-const standard* = Theme(name: "standard", light: light, dark: dark, design: some(sansSerif), styles: mac,
-                        compact: Variant(light: phoneLight, dark: phoneDark, styles: phone))
+const standard* = Theme(name: "standard", tokens: Tokens(light: light, dark: dark, design: some(sansSerif)),
+                        styles: mac, variants: @[Variant(context: compact, light: phoneLight, dark: phoneDark,
+                                                         styles: phone)])
   ## The system's sans-serif font (system-ui on the web), in light and dark, with a Mac window's look, and an
   ## iPhone's in a compact window.
 
-const mono* = Theme(name: "mono", light: light, dark: dark, design: some(monospaced), styles: mac,
-                    compact: Variant(light: phoneLight, dark: phoneDark, styles: phone))
+const mono* = standard.with("mono", design = monospaced)
   ## The standard theme in the system's monospaced font.

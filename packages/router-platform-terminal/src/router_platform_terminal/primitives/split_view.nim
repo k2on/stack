@@ -7,7 +7,8 @@
 ##
 ## Under 80 columns, where there's room for one, it's a stack, as on a phone: the list, titled by the sidebar's
 ## navigationTitle, or the page with a back button (‹ and the list's title) in its bar, which shows the list. Which is
-## shown is the data's (router/compactColumn); a link shows the page (router's navigate).
+## shown is the data's (router/compactColumn); a link shows the page, as its path is newer (router's compact).
+import std/options
 import data, ui, ui_platform_terminal, router
 import ui_platform_terminal/modifiers/toolbar
 
@@ -19,16 +20,11 @@ proc node*(db: Db): Rule =
     let title = navigationTitle(view.children[0])
     let list = scrolling("sidebar", build(view.children[0], ctx))
     # the page without its toolbar, which is its column's bar
-    var page = view.children[1]
-    var items: seq[View]
-    var hasBar = false
-    for m in page.modifiers:
-      if m.name == "toolbar": (hasBar, items) = (true, m.children)
-    var kept: seq[Modifier]
-    for m in page.modifiers:
-      if m.name != "toolbar": kept.add m
-    let pageTitle = navigationTitle(page)
-    page.modifiers = kept
+    let toolbar = view.children[1].placed("toolbar", deep = false)
+    let hasBar = toolbar.isSome
+    let items = if hasBar: toolbar.get.children else: @[]
+    let pageTitle = navigationTitle(view.children[1])
+    let page = view.children[1].without("toolbar")
     let detail = scrolling("page " & drawn(db), build(page, ctx), centered = true)
     let drawBar = bar(pageTitle, items, ctx, build)
     let drawBackBar = bar("", items, ctx, build)  # on a narrow screen, the back button where the title is

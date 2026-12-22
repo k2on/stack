@@ -5,7 +5,7 @@ import ui
 import ../common
 
 proc html*(view: View, render: Render): string =
-  element("section", view, "<h3 class=\"sectionHeader\">" & escapeHtml(view.prop("header")) & "</h3>" &
+  element("section", view, "<h3 class=\"sectionHeader\">" & escapeHtml(view.textOf("header")) & "</h3>" &
     view.children.mapIt(render(it)).join(""), "section")
 
 proc css*(): Css = @[("", @["display: flex", "flex-direction: column", "align-items: flex-start"]),

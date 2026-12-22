@@ -10,9 +10,9 @@ proc html*(source: string, db: Db): Rule =
   for r in rules:
     if r.kind == "button": button = r.html
   ("button", Html(proc (view: View, render: Render): string =
-    if view.prop("selection") != toProp(location): return button(view, render)
+    if view.textOf("selection") != toProp(location): return button(view, render)
     # the page shown: the app's path, which may not be this page's when it draws another (router/window)
-    let current = if view.prop("value") == db.latest(location, source): " aria-current=\"page\"" else: ""
-    "<a href=\"" & up(source) & file(view.prop("value")) & "\" data-path=\"" & escapeAttribute(view.prop("value")) &
+    let current = if view.textOf("value") == db.latest(location, source): " aria-current=\"page\"" else: ""
+    "<a href=\"" & up(source) & file(view.textOf("value")) & "\" data-path=\"" & escapeAttribute(view.textOf("value")) &
       "\"" & attributes(view) & current & ">" &
       render(view.children[0]) & "</a>"))

@@ -1,20 +1,20 @@
 ## The web's platform: views as HTML, drawn by router_platform_web's rules (ui's primitives and the router's), in a
 ## browser. As part of an app (see app): web(site, kind), which in JavaScript runs its pages, and natively is the
-## command `build web`, its pages, as a single-page app's (spa: they load app.js, the app's main, which it compiles
-## with nim js) or plain pages (pages, with plain links). Its driver, for tools, is platform_web/driver; an app (JavaScript, or an
-## Apple app's core) has none.
+## command `build web`, its pages (a build, see app's build), as a single-page app's (spa: they load app.js, the
+## app's main, which it compiles with nim js) or plain pages (pages, with plain links). Its driver, for tools, is
+## platform_web/driver; an app (JavaScript, or an Apple app's core) has none.
 import ui, ui_platform_web, router_platform_web
 import platform, app
 export platform
 when stackApp == "":
-  import std/[os, osproc]
+  import std/os
+  import build
   import platform_web/driver
 
-  proc compileApp*(main, dir: string) =
+  proc appJs*(main, dir: string): Output =
     ## The app's main compiled with nim js, the Nim compiler this was built with, as dir/app.js.
-    let command = quoteShellCommand([getCurrentCompilerExe(), "js", "--hints:off", "-d:release",
-                                     "-d:stackApp=web", "-o:" & dir / "app.js", main])
-    if execCmd(command) != 0: quit "failed: " & command
+    let command = nimCommand("js", main, ["-d:release", "-d:stackApp=web"], dir / "app.js")
+    made(dir / "app.js", quoteShellCommand(command), proc (path: string) = run(command))
 
 const browser* = Device(id: "browser", name: "Browser", size: (1000, 500), compact: false, inputs: {cursor, keyboard})
   ## a desktop browser's window, 2:1 as the docs' screenshots are
@@ -42,9 +42,8 @@ template use*(a: App, w: Web) =
   when stackApp == "web":
     a.starts.add proc () = start(a.router)
   elif stackApp == "":
-    a.command("build web", "", "its pages, into " & w.dir & (if w.kind == spa: ", with app.js" else: ""),
-      proc (args: seq[string]) =
-        if w.kind == spa:
-          writeSpa(a.router, w.dir, a.themes, title = a.name)
-          compileApp(a.main, w.dir)
-        else: write(a.router, w.dir, a.themes, title = a.name))
+    a.build("web", "", "its pages, into " & w.dir & (if w.kind == spa: ", with app.js" else: ""),
+      proc (args: seq[string]): Build =
+        case w.kind
+        of spa: router_platform_web.spa(a.router, a.themes, a.name, w.dir) & build([appJs(a.main, w.dir)])
+        of pages: router_platform_web.pages(a.router, a.themes, a.name, w.dir))

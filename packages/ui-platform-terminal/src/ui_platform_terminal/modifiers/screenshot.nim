@@ -5,4 +5,4 @@ import ../layout
 import accessibility_identifier
 
 proc wrap*(m: Modifier, inner: Node, ctx: Ctx, build: Build, view: View): Node =
-  if m.prop("name") == "": inner else: named(m.prop("name"), inner)
+  if m.textOf("name") == "": inner else: named(m.textOf("name"), inner)

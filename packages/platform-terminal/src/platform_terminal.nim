@@ -7,10 +7,11 @@ import data, ui, router_platform_terminal, ui_platform_terminal
 import platform, app
 export platform
 when stackApp == "":
-  import std/[os, osproc, strutils]
+  import std/[os, strutils]
+  import build
   import platform_terminal/[driver, page]
 
-  proc buildTerminal*(main, name, dir, web: string, args: seq[string]) =
+  proc terminalBuild*(main, name, dir, web: string, args: seq[string]): build.Build =
     ## The app compiled for a terminal, the Nim compiler this was built with compiling it: natively, as
     ## dir/<name>, and to JavaScript, as web/app.js, with the page and xterm.js beside it. `native` or `web`
     ## builds that one alone.
@@ -20,20 +21,15 @@ when stackApp == "":
     for c in name:
       if c in {'a'..'z', 'A'..'Z', '0'..'9', '-', '_'}: program.add c.toLowerAscii
     if program == "": program = "app"
-    proc compile(backend, output: string) =
-      let command = quoteShellCommand([getCurrentCompilerExe(), backend, "--hints:off", "-d:release",
-                                       "-d:stackApp=terminal", "-o:" & output, main])
-      if execCmd(command) != 0: quit "failed: " & command
+    proc compiled(backend, output: string): Output =
+      let command = nimCommand(backend, main, ["-d:release", "-d:stackApp=terminal"], output)
+      made(output, quoteShellCommand(command), proc (path: string) = run(command))
     if which in ["all", "native"]:
-      createDir(dir)
-      compile("c", dir / program)
+      result.outputs.add compiled("c", dir / program)
     if which in ["all", "web"]:
-      createDir(web)
-      compile("js", web / "app.js")
-      writeFile(web / "index.html", page(name))
-      writeFile(web / "xterm.js", xtermJs)
-      writeFile(web / "xterm.css", xtermCss)
-      writeFile(web / "xterm.LICENSE", xtermLicense)
+      result.outputs.add [compiled("js", web / "app.js"), text(web / "index.html", page(name)),
+                          text(web / "xterm.js", xtermJs), text(web / "xterm.css", xtermCss),
+                          text(web / "xterm.LICENSE", xtermLicense)]
 
 const
   terminalWindow* = Device(id: "terminal", name: "Terminal", size: (1000, 500), compact: false,
@@ -62,5 +58,5 @@ template use*(a: App, t: Terminal) =
   when stackApp == "terminal":
     a.starts.add proc () = start(a.router)
   elif stackApp == "":
-    a.command("build terminal", "[native|web]", "the app for a terminal, into " & t.dir & ", and in a page, into " &
-              t.web, proc (args: seq[string]) = buildTerminal(a.main, a.name, t.dir, t.web, args))
+    a.build("terminal", "[native|web]", "the app for a terminal, into " & t.dir & ", and in a page, into " & t.web,
+            proc (args: seq[string]): build.Build = terminalBuild(a.main, a.name, t.dir, t.web, args))

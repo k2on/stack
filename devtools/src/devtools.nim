@@ -14,7 +14,7 @@ proc view(db: Db): View =
     rows.add hstack(text("#" & $i), text(" · "), text($d.e), text(" · "), text(d.a), text(" · "), text($d.v))
   vstack(rows)
 
-const css = "<style>" & stylesheet() & "</style>"
+const css = "<style>" & $stylesheet() & "</style>"
 
 proc html(): string = css & html(view(replica.db))
 

@@ -6,7 +6,7 @@ import ../common
 
 proc html*(view: View, render: Render): string =
   var runs = ""
-  for t in highlight(view.prop("code"), view.prop("language")):
+  for t in highlight(view.textOf("code"), view.textOf("language")):
     runs.add(if t.kind == plain: escapeHtml(t.text)
              else: "<span class=\"syntax-" & $t.kind & "\">" & escapeHtml(t.text) & "</span>")
   element("pre", view, "<code>" & runs & "</code>", "codeBlock")
