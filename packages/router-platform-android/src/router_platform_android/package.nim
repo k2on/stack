@@ -1,8 +1,8 @@
 ## The app's shell on Android: its Kotlin file, with a composable for every component (see ui_platform_android's
 ## compose) and CoreView, which shows the page the core names in the layout, and MainActivity, which shows it; and
-## the Gradle project holding them with the app's Nim core, written out by writeApp.
+## the Gradle project holding them with the app's Nim core, as a build (gradleProject).
 import std/[os, strutils]
-import ui, ui_platform_android
+import ui, ui_platform_android, build
 
 const imports = ["androidx.compose.foundation.*", "androidx.compose.foundation.layout.*",
   "androidx.compose.material3.*", "androidx.compose.material3.adaptive.*",
@@ -178,35 +178,23 @@ target_link_libraries(core log m)
 target_link_options(core PRIVATE "-Wl,-z,max-page-size=16384")
 """)]
 
-proc writeProject*(dir, name, bundle, app: string, support: openArray[(string, string)], main: string) =
+proc gradleProject*(dir, name, bundle, app: string, support: openArray[(string, string)], main: string): Build =
   ## A Gradle project for Android, in dir: the app, an activity showing CoreView, with every component; its
   ## support, a Kotlin file each; the fact server in its debug build; and the app's Nim core as C, which the NDK
   ## builds for each ABI. main is the app's Nim file, built with -d:stackApp=android so it exports its core
-  ## (exportCore), and with any flags in STACK_CORE_FLAGS, split at spaces. What it wrote last is replaced, but not
-  ## what Gradle built, so a build is incremental.
+  ## (exportCore). app/src is the build's own, so what it made last is replaced, but not what Gradle built, so a
+  ## build is incremental.
   let src = dir / "app" / "src"
-  removeDir(src)
-  for (file, text) in gradle(name, bundle): (createDir(parentDir(dir / file)); writeFile(dir / file, text))
   let kotlin = src / "main" / "kotlin" / "dev" / "stack"
-  createDir(kotlin)
-  writeFile(kotlin / "App.kt", app)
-  writeFile(kotlin / "MainActivity.kt", mainActivity)
-  writeFile(kotlin / "Core.kt", coreSupport)
-  for (kind, text) in support: writeFile(kotlin / (kind[0].toUpperAscii & kind[1 .. ^1] & ".kt"), text)
-  for (build, text) in [("debug", factServer), ("release", noFactServer)]:
-    createDir(src / build / "kotlin" / "dev" / "stack")
-    writeFile(src / build / "kotlin" / "dev" / "stack" / "FactServer.kt", text)
   let cpp = src / "main" / "cpp"
-  createDir(cpp / "nim")
-  writeFile(cpp / "core.h", coreHeader)
-  writeFile(cpp / "core_jni.c", coreJni)
-  let nim = getCurrentCompilerExe()
-  let cache = dir / ".nimcache"
-  removeDir(cache)
-  if execShellCmd(quoteShellCommand(@[nim, "c", "--compileOnly", "--hints:off", "--app:staticlib", "--noMain",
-      "-d:release", "-d:stackApp=android", "-d:androidNDK", "--os:android", "--cpu:arm64", "--nimcache:" & cache] &
-      getEnv("STACK_CORE_FLAGS").splitWhitespace & @[main])) != 0:
-    raise newException(OSError, "couldn't compile the core: " & main)
-  for f in walkFiles(cache / "*.c"): copyFile(f, cpp / "nim" / f.extractFilename.replace("@", "_"))
-  copyFile(nim.parentDir.parentDir / "lib" / "nimbase.h", cpp / "nimbase.h")
-  removeDir(cache)
+  result = build([], owns = [src])
+  for (file, content) in gradle(name, bundle): result.outputs.add text(dir / file, content)
+  result.outputs.add [text(kotlin / "App.kt", app), text(kotlin / "MainActivity.kt", mainActivity),
+                      text(kotlin / "Core.kt", coreSupport)]
+  for (kind, content) in support:
+    result.outputs.add text(kotlin / (kind[0].toUpperAscii & kind[1 .. ^1] & ".kt"), content)
+  for (variant, content) in [("debug", factServer), ("release", noFactServer)]:
+    result.outputs.add text(src / variant / "kotlin" / "dev" / "stack" / "FactServer.kt", content)
+  result.outputs.add [text(cpp / "core.h", coreHeader), text(cpp / "core_jni.c", coreJni),
+                      nimCore(cpp / "nim", main, ["-d:stackApp=android", "-d:androidNDK", "--os:android",
+                                                  "--cpu:arm64"], nimbase = cpp / "nimbase.h")]

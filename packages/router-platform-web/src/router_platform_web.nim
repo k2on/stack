@@ -1,4 +1,4 @@
-## The router on the web. Natively, it writes each route as an HTML file. Compiled to JavaScript (nim js), `start`
+## The router on the web. Natively, it draws each route as an HTML file, in a build (pages, spa). Compiled to JavaScript (nim js), `start`
 ## turns those pages into a single-page app: links and back/forward render the route in place, and every
 ## navigation goes through the shared fact log, which devtools can read.
 import std/[sequtils, strutils]
@@ -49,6 +49,7 @@ proc html*(router: Router, page: Page, db: Db): string =
 
 when not defined(js):
   import std/os
+  import build
 
   type Drawn* = object
     ## A page drawn once, with what its document needs: its title, its HTML, which CSS switches between the states
@@ -91,16 +92,16 @@ when not defined(js):
       (if script == "": "" else: "  <script src=\"" & up(d.page.path) & script & "\"></script>\n") &
       "</body>\n</html>\n"
 
-  proc pages*(router: Router, themes: Themes, site: string): seq[(string, string)] =
-    ## Plain pages, with plain links between them: each with the rules of the classes it uses, and those that
-    ## switch its controls without JavaScript. Each is its file's path, under the site's folder, and its text.
+  proc pages*(router: Router, themes: Themes, site, dir: string): Build =
+    ## Plain pages, in dir, with plain links between them: each with the rules of the classes it uses, and those
+    ## that switch its controls without JavaScript.
     for d in router.pages.mapIt(drawn(router, it, site)):
       let css = stylesheet(d.classes, themes)
-      result.add (file(d.page.path), document(d, site, css & d.switching(css), ""))
+      result.outputs.add text(dir / file(d.page.path), document(d, site, css & d.switching(css), ""))
 
-  proc spa*(router: Router, themes: Themes, site: string): seq[(string, string)] =
-    ## Pages that load app.js, the app compiled with nim js, which shows every page in place: so each has every
-    ## page's rules, and the rules that switch every page's controls, each once.
+  proc spa*(router: Router, themes: Themes, site, dir: string): Build =
+    ## Pages, in dir, that load app.js (the app compiled with nim js, which platform_web adds), which shows every
+    ## page in place: so each has every page's rules, and the rules that switch every page's controls, each once.
     let all = router.pages.mapIt(drawn(router, it, site))
     var classes: seq[string]
     for d in all:
@@ -110,19 +111,7 @@ when not defined(js):
     var switching: seq[CssRule]
     for d in all: switching.add d.switching(css)
     let shared = css & switching.deduplicate
-    for d in all: result.add (file(d.page.path), document(d, site, shared, "app.js"))
-
-  proc write*(router: Router, dir: string, theme = Themes(), title = "") =
-    ## Static pages, with plain links between them, styled by the theme or themes; title is the site's.
-    for (path, text) in pages(router, theme, title):
-      createDir(parentDir(dir / path))
-      writeFile(dir / path, text)
-
-  proc writeSpa*(router: Router, dir: string, theme = Themes(), title = "") =
-    ## Pages that load app.js, the app compiled with nim js, which calls start.
-    for (path, text) in spa(router, theme, title):
-      createDir(parentDir(dir / path))
-      writeFile(dir / path, text)
+    for d in all: result.outputs.add text(dir / file(d.page.path), document(d, site, shared, "app.js"))
 
 else:
   import std/options

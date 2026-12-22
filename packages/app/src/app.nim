@@ -16,6 +16,12 @@
 ##
 ##   nim r src/main.nim build web
 ##
+## A platform's build is a value, the files it makes (see build), which the command writes, or with --list lists, or
+## with --check checks against what is on disk:
+##
+##   nim r src/main.nim build web --list
+##   nim r src/main.nim build apple --check   # the files that would change, and an error if any would
+##
 ## Which build it is, is platform's stackApp: a platform's app build passes -d:stackApp=<its id> (the web's
 ## -d:stackApp=web, Apple's core -d:stackApp=apple, Android's -d:stackApp=android), which makes that platform the
 ## current one; without it, the build is the command line.
@@ -23,10 +29,11 @@
 ## The app's platforms, and the one this build is for, and its themes, are its pages' to read too (platforms,
 ## current, appThemes): which code to show, what they draw themselves, which themes to offer.
 import std/macros
-import ui, router, platform
+import ui, router, platform, build
+export build
 
 when not defined(js):
-  import std/[os, strutils]
+  import std/[os, sequtils, strutils]
 
 type
   Command* = object
@@ -80,6 +87,21 @@ proc use*(a: App, t: Themes) = a.themes = t
 proc command*(a: App, name, args, about: string, run: proc (args: seq[string])) =
   ## A command of the app's, natively: `<app> name <args>`.
   a.commands.add Command(name: name, args: args, about: about, run: run)
+
+when not defined(js):
+  proc build*(a: App, name, args, about: string, make: proc (args: seq[string]): Build) =
+    ## A build of the app's, natively: `<app> build name <args>` writes it; with --list, lists its files; with
+    ## --check, lists those whose contents differ from what is on disk, and fails if any do.
+    a.command("build " & name, (args & " [--list|--check]").strip, about, proc (words: seq[string]) =
+      let flags = words.filterIt(it.startsWith("--"))
+      let b = make(words.filterIt(not it.startsWith("--")))
+      if "--list" in flags:
+        for o in b.outputs: echo o
+      elif "--check" in flags:
+        let changed = b.changed
+        for path in changed: echo path
+        if changed.len > 0: quit 1
+      else: write(b))
 
 proc run*(a: App) =
   ## Once every part is in: the app is installed, for its pages to read, then what its parts start, as a platform's

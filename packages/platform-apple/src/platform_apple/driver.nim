@@ -1,4 +1,4 @@
-## Apple's driver: builds an app's Swift package (as router_platform_apple's writeApp writes it) for a Mac and for
+## Apple's driver: builds an app's Swift package (as router_platform_apple's swiftPackage makes it) for a Mac and for
 ## the iOS simulator, bundles each as an app with its own id, so a copy of the app someone is running is left as it
 ## is, and starts it with its fact server on a port (see platform/protocol): on the Mac, as a process of the tool's;
 ## on an iPhone, in the simulator, the iPhone it has booted, which stays booted, or its first, booted now. It needs
