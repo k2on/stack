@@ -9,10 +9,10 @@ proc escapeAttribute*(s: string): string = escapeHtml(s).replace("\"", "&quot;")
 
 type
   Render* = proc (view: View): string
+    ## The HTML for a view inside the one being drawn.
   Box* = tuple[classes: seq[string], before: string]
     ## What a modifier that is a box of its own around its view (a frame, a toolbar) draws: the box's classes of
     ## its own, before the classes of it and the modifiers after it, and the HTML in it before the view.
-    ## The HTML for a view inside the one being drawn.
   Html* = proc (view: View, render: Render): string
     ## The HTML for a view, given how to draw the views inside it.
   Rule* = tuple[kind: string, html: Html]
@@ -25,6 +25,37 @@ type
     ## The CSS for one class of a modifier whose values can be anything (padding's lengths): (a selector, with $
     ## for the class's, declarations).
     ## A CSS rule for a class views render with; a page's stylesheet has those of the classes it uses.
+  CssRule* = object
+    ## A CSS rule as data, until a page is written: a stylesheet is a seq of them, so two are the same rule when
+    ## they are equal, and a rule can be restyled (see router_platform_web's switches) by its selector.
+    within*: seq[string]       ## the at-rules it is in, outermost first: @media (max-width: 40rem)
+    selector*: string          ## or a keyframe's step: to
+    declarations*: seq[string]
+    spread*: bool              ## written apart, a declaration a line, as a theme's many variables are
+
+proc cssRule*(selector: string, declarations: openArray[string], within: openArray[string] = [],
+              spread = false): CssRule =
+  CssRule(within: @within, selector: selector, declarations: @declarations, spread: spread)
+
+proc parsedCss*(selector: string, declarations: openArray[string]): CssRule =
+  ## A rule whose selector may start in at-rules, each with its {, as a part's CSS writes one:
+  ## "@media (max-width: 40rem) { $ > x" is $ > x inside the media query; "@keyframes name { to" a keyframe.
+  if not (selector.startsWith("@") and '{' in selector): return cssRule(selector, declarations)
+  let parts = selector.split('{')
+  cssRule(parts[^1].strip, declarations, parts[0 ..< ^1].mapIt(it.strip))
+
+proc `$`*(r: CssRule): string =
+  ## The rule as CSS: on a line, in its at-rules; spread, apart, a declaration a line, its at-rules around it.
+  if not r.spread:
+    return r.within.mapIt(it & " { ").join("") & r.selector & " { " & r.declarations.join("; ") & " }" &
+      " }".repeat(r.within.len) & "\n"
+  var body = r.selector & " {\n" & r.declarations.mapIt("  " & it & ";\n").join("") & "}"
+  for i in countdown(r.within.high, 0): body = r.within[i] & " {\n" & body.indent(2) & "\n}"
+  "\n" & body & "\n"
+
+proc `$`*(rules: seq[CssRule]): string =
+  ## A stylesheet: its rules as CSS, in order.
+  for r in rules: result.add $r
 
 proc plainClass*(m: Modifier): string =
   ## A modifier's class as most have it: its name and values, font-title or theme-mono; its name alone for one given
@@ -32,9 +63,6 @@ proc plainClass*(m: Modifier): string =
   ## says so in its own file, with a `class` proc (frame's, screenshot's).
   let values = m.props.mapIt($it[1]).filterIt(it != "")
   if values.len > 0: m.name & "-" & values.join("-") elif m.props.len == 0: m.name else: ""
-
-proc rule*(selector: string, declarations: openArray[string]): string =
-  selector & " { " & declarations.join("; ") & " }\n"
 
 proc rem*(px: int): string =
   formatFloat(px / 16, ffDecimal, 4).strip(leading = false, chars = {'0'}).strip(leading = false, chars = {'.'}) & "rem"

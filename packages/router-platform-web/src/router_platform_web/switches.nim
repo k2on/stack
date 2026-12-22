@@ -291,39 +291,24 @@ proc restyle(sel, cls, state, mark: string): string =
     result = result[0 ..< i] & by & result[i + cls.len + 1 .. ^1]
     i = classAt(result, cls, i + by.len)
 
-proc restyled(css, cls, state, mark: string): string =
-  ## css's rules for the class, as they apply to the switch- class in the state.
-  var i = 0
-  while i < css.len:
-    while i < css.len and css[i] in Whitespace: inc i
-    if i >= css.len: break
-    let open = css.find('{', i)
-    if open < 0: break
-    let prelude = css[i ..< open].strip
-    if prelude.startsWith("@"):
-      var depth = 1
-      var close = open + 1
-      while close < css.len and depth > 0:
-        if css[close] == '{': inc depth
-        elif css[close] == '}': dec depth
-        inc close
-      let inner = restyled(css[open + 1 ..< close - 1], cls, state, mark)
-      if inner.strip != "": result.add prelude & " {\n" & inner.indent(2) & "}\n"
-      i = close
-    else:
-      let close = css.find('}', open)
-      var selectors: seq[string]
-      for s in splitTop(prelude):
-        if classAt(s, cls, 0) >= 0:
-          let r = restyle(s, cls, state, mark)
-          if r != "": selectors.add r
-      if selectors.len > 0: result.add selectors.join(", ") & " " & css[open .. close].strip & "\n"
-      i = close + 1
+proc restyled(css: seq[CssRule], cls, state, mark: string): seq[CssRule] =
+  ## css's rules for the class, as they apply to the switch- class in the state: each with the selectors that
+  ## name it, restyled, in the same at-rules.
+  for r in css:
+    var selectors: seq[string]
+    for s in splitTop(r.selector):
+      if classAt(s, cls, 0) >= 0:
+        let restyled = restyle(s, cls, state, mark)
+        if restyled != "": selectors.add restyled
+    if selectors.len > 0:
+      var rule = r
+      rule.selector = selectors.join(", ")
+      result.add rule
 
-proc stylesheet*(s: Switched, css: string): string =
+proc stylesheet*(s: Switched, css: seq[CssRule]): seq[CssRule] =
   ## The rules that make the page follow its controls: css is the rest of its stylesheet, whose rules for the
   ## classes a state gives are applied to the switch- class in that state.
   for (cls, state) in s.hidden:
-    if state != ":root": result.add ":root:not(" & state & ") ." & cls & " { display: none !important }\n"
+    if state != ":root": result.add cssRule(":root:not(" & state & ") ." & cls, ["display: none !important"])
   for (mark, state, classes) in s.restyled:
     for cls in classes: result.add restyled(css, cls, state, mark)

@@ -3,9 +3,6 @@ import std/[sequtils, strutils]
 import ui
 import base
 
-proc ruleSet(selector: string, declarations: openArray[string]): string =
-  selector & " {\n" & declarations.mapIt("  " & it & ";\n").join("") & "}\n"
-
 proc colors(p: Palette, under: openArray[Palette]): seq[string] =
   ## The palette's colors, and initial for a role it leaves to the platform that one it sits over sets.
   for role in ColorRole:
@@ -100,27 +97,28 @@ proc declarations(t, over: Theme): seq[string] =
     if v != under[i]: result.add v
   result.add styleDeclarations(t, over)
 
-proc stylesheet*(themes: Themes): string =
+proc stylesheet*(themes: Themes): seq[CssRule] =
   ## The themes as CSS variables: the default's on :root, and each one's for an element showing it (its
   ## theme-name class, from .theme) and for the page holding that element, so the page's colors follow; the dark
   ## colors under prefers-color-scheme, so the browser switches them live; and each variant, in its order, where
-  ## its context's media query holds (a compact window's, compactWidth).
+  ## its context's media query holds (a compact window's, compactWidth). Each rule is spread, apart, as they hold
+  ## many variables.
   check(themes)
-  result = "\n" & rule(all(themes).mapIt(".theme-" & it.name).join(", "), ["color: var(--primary)", "font-family: var(--design)"])
+  result.add cssRule(all(themes).mapIt(".theme-" & it.name).join(", "), ["color: var(--primary)", "font-family: var(--design)"],
+                     spread = true)
   for i, t in all(themes):
     let named = ".theme-" & t.name
     let sel = (if i == 0: ":root, " else: "") & ":root:has(" & named & "), " & named
     let over = if i == 0: Theme() else: themes.default
     let declared = declarations(t, over)
-    if declared.len > 0: result.add "\n" & ruleSet(sel, declared)
+    if declared.len > 0: result.add cssRule(sel, declared, spread = true)
     let dark = colors(t.tokens.dark, [t.tokens.light, over.tokens.light, over.tokens.dark])
     if (t.adapts or over.adapts) and dark.len > 0:
-      result.add "\n@media (prefers-color-scheme: dark) {\n" & ruleSet(sel, dark).strip(leading = false).indent(2) & "\n}\n"
+      result.add cssRule(sel, dark, ["@media (prefers-color-scheme: dark)"], spread = true)
     for v in t.variants:
       let declared = variantDeclarations(t, v)
-      if declared.len > 0:
-        result.add "\n@media " & media(v.context) & " {\n" & ruleSet(sel, declared).strip(leading = false).indent(2) & "\n}\n"
+      if declared.len > 0: result.add cssRule(sel, declared, ["@media " & media(v.context)], spread = true)
       let darkColors = variantDark(t, v)
       if darkColors.len > 0:
-        result.add "\n@media " & media(v.context) & " and (prefers-color-scheme: dark) {\n" &
-          ruleSet(sel, darkColors).strip(leading = false).indent(2) & "\n}\n"
+        result.add cssRule(sel, darkColors, ["@media " & media(v.context) & " and (prefers-color-scheme: dark)"],
+                           spread = true)

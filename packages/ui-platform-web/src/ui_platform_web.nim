@@ -26,13 +26,13 @@ proc classRules(): seq[ClassRule] =
 
 type CssFor = proc (value: string): ClassCss {.nimcall.}
 
-proc stylesheet*(used: openArray[string]): string =
+proc stylesheet*(used: openArray[string]): seq[CssRule] =
   ## The rules for the classes views render with (see `attributes`) that are in `used`. Values come from the
   ## theme's variables, with the platform's defaults when a page has no theme. Inherited modifiers are CSS
   ## properties that inherit too, so they reach everything inside. Sizes are in rem, so they follow the reader's
   ## text size.
   for (name, selector, declarations) in classRules():
-    if name in used: result.add rule(selector, declarations)
+    if name in used: result.add cssRule(selector, declarations)
   # modifiers whose values can be anything (padding's lengths) make the rules for the classes used
   for (kind, cssFor) in eachFile("ui_platform_web/modifiers",
                                  (kind, CssFor(when compiles(file.cssFor("")): file.cssFor else: nil))):
@@ -40,11 +40,11 @@ proc stylesheet*(used: openArray[string]): string =
     for name in used:
       if name == kind or name.startsWith(kind & "-"):
         for (selector, declarations) in cssFor(name[kind.len .. ^1].strip(trailing = false, chars = {'-'})):
-          result.add rule(selector.replace("$", "." & name), declarations)
+          result.add cssRule(selector.replace("$", "." & name), declarations)
 
-proc stylesheet*(): string =
+proc stylesheet*(): seq[CssRule] =
   ## The rules for every class, for HTML that isn't known ahead, e.g. views rendered as the app runs.
-  for (_, selector, declarations) in classRules(): result.add rule(selector, declarations)
+  for (_, selector, declarations) in classRules(): result.add cssRule(selector, declarations)
 
 proc classesIn*(html: string): seq[string] =
   ## The class names used in rendered HTML, each once, so a page's stylesheet can have just those.
@@ -61,17 +61,17 @@ const flexible = ".picker:not(.fixedSize), .hstack:has(> .spacer), [class*='fram
   ## Views that take the width they're given: a picker, a row with a spacer, a frame as wide as there's room for,
   ## and anything with one of those in it.
 
-proc pageStylesheet*(): string =
+proc pageStylesheet*(): seq[CssRule] =
   ## A whole page's look: the theme's colors and design for its body and links, or the browser's where it sets none.
-  rule("body", ["margin: 0", "color: var(--primary, CanvasText)", "background: var(--surface, Canvas)",
-                "font-family: var(--design)"]) &
-    rule("a", ["color: var(--accent, LinkText)"]) &
+  @[cssRule("body", ["margin: 0", "color: var(--primary, CanvasText)", "background: var(--surface, Canvas)",
+                   "font-family: var(--design)"]),
+    cssRule("a", ["color: var(--accent, LinkText)"]),
     # the page is a window: it centers what it shows, as SwiftUI centers a window's view
-    rule("main", ["display: flex", "flex-direction: column", "align-items: center", "justify-content: center",
-                  "min-height: 100vh"]) &
+    cssRule("main", ["display: flex", "flex-direction: column", "align-items: center", "justify-content: center",
+                     "min-height: 100vh"]),
     # a view with something flexible in it (a spacer, a picker) takes the width a column gives it, or a row's
     # spare room, as in SwiftUI
-    rule(":is(.vstack, .frame, main) > :is(" & flexible & ")", ["align-self: stretch"]) &
-    rule(".hstack > :is(" & flexible & ")", ["flex-grow: 1"]) &
+    cssRule(":is(.vstack, .frame, main) > :is(" & flexible & ")", ["align-self: stretch"]),
+    cssRule(".hstack > :is(" & flexible & ")", ["flex-grow: 1"]),
     # a picker takes a row's spare room before a spacer does, as on macOS
-    rule(".hstack:has(> .picker:not(.fixedSize)) > .spacer", ["flex-grow: 0"])
+    cssRule(".hstack:has(> .picker:not(.fixedSize)) > .spacer", ["flex-grow: 0"])]
